@@ -101,3 +101,36 @@
 .zi.touch .zi-slot { width: 54px; height: 54px; font-size: 20px; }
 .zi.touch .zi-slot small { display: none; }
 .zi.touch .zi-team { display: none; }
+
+/* MONSTER MODE */
+.zi-monstergo { background: linear-gradient(135deg, #ff9a1a, #e0381a); color: #fff; box-shadow: 0 4px 0 #8a2a0a; }
+.zi-truck { position: absolute; right: 20px; bottom: 100px; width: 76px; height: 76px; border: 0; border-radius: 50%; color: #fff; font-size: 32px; padding: 0; display: grid; place-items: center; touch-action: none; background: radial-gradient(circle, #1a1f28 0 57%, transparent 58%), conic-gradient(#ffa030 var(--p, 0%), rgba(10, 12, 16, .7) 0); }
+.zi-truck b { line-height: 1; }
+.zi-truck small { position: absolute; right: -2px; bottom: -4px; background: #ffd45a; color: #2a1606; border-radius: 8px; font-size: 12px; font-weight: 900; padding: 1px 7px; }
+.zi-truck.ready { background: linear-gradient(135deg, #ff9a1a, #e0381a); animation: zi-ready .8s ease-in-out infinite; }
+@keyframes zi-ready { 50% { box-shadow: 0 0 0 8px rgba(255, 160, 40, .5); } }
+.zi-try { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); border: 0; border-radius: 16px; background: linear-gradient(135deg, #ff9a1a, #e0381a); color: #fff; font-weight: 900; font-size: 20px; padding: 10px 22px; box-shadow: 0 4px 0 #8a2a0a; }
+.zi-try small { display: block; font-size: 12px; opacity: .9; }
+.zi-boss { position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%); width: min(420px, 60vw); text-align: center; font-size: 14px; letter-spacing: .15em; color: #ff8a6a; text-shadow: 0 1px 3px #000; }
+.zi-boss i { display: block; height: 12px; border-radius: 6px; background: #2a1010; border: 2px solid #fff; overflow: hidden; }
+.zi-boss em { display: block; height: 100%; background: linear-gradient(90deg, #ff3a1a, #ffa030); transition: width .2s; }
+.zi.in-truck .zi-bar i { background: linear-gradient(#ffc040, #ff7a1a); }
+.zi.touch .zi-truck { bottom: 272px; right: 18px; width: 68px; height: 68px; }
+.zi.touch .zi-truck small { display: none; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .zi.touch .zi-hint { white-space: normal; width: 46vw; left: 12px; transform: none; bottom: 250px; }
+  .zi.touch .zi-wave { top: calc(max(12px, env(safe-area-inset-top)) + 106px); font-size: 17px; padding: 6px 12px; min-width: 0; width: max-content; max-width: 90vw; }
+  .zi.touch .zi-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
+  .zi.touch .zi-boss { top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 8px; transform: none; width: 46vw; font-size: 11px; }
+}
+
+
+/* the cure */
+.zi-cure { position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%); background: rgba(10, 50, 34, .85); border: 2px solid #7dffb0; color: #d8ffe8; padding: 5px 12px; border-radius: 12px; font-weight: 800; font-size: 14px; white-space: nowrap; }
+.zi-slot.cure { border-color: #7dffb0; }
+.zi-slot.cure.poor { border-color: rgba(255,255,255,.22); }
+.zi-slot.cure.near { background: rgba(20, 110, 70, .85); animation: zi-near .6s ease-in-out infinite alternate; }
+@keyframes zi-near { to { transform: translateY(-6px) scale(1.08); } }
+@media (max-width: 640px) { .zi.touch .zi-slots { gap: 4px; } .zi.touch .zi-slot { width: 50px; height: 50px; } }

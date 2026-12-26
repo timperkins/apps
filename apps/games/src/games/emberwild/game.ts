@@ -78,7 +78,10 @@ export interface SaveData {
   relics: Relic[];
   won: boolean;
   name: string;
+  /** Friends' heroes, by the id of their device, so they get their things back next time. */
+  guests?: Record<string, GuestSave>;
 }
+export interface GuestSave { hp: number; maxHp: number; inv: Stock; hot: (ItemId | null)[]; sel: number; spawn: [number, number]; relics: Relic[]; at: number }
 
 /** Everything that belongs to one hero. The Game's own fields hold the hero being run right now. */
 export const HERO_KEYS = [
@@ -89,6 +92,8 @@ type HeroKey = (typeof HERO_KEYS)[number];
 export type Hero = { [K in HeroKey]: Game[K] } & {
   /** 0 is the host (or you on your own), 1 to 3 are friends. */
   slot: number;
+  /** On the host: which device this friend plays on. */
+  guest?: string;
   /** Counts the host moving this hero (waking up after a knock-out), so the friend's game follows. */
   tp: number;
   /** Where a friend last said they are, to glide toward. */
@@ -205,6 +210,7 @@ export class Game {
       for (const r of save.relics) this.relics.add(r);
       this.won = save.won;
       this.name = save.name || this.name;
+      this.guests = save.guests ?? {};
     } else {
       this.give('wood', 0);
     }
@@ -247,6 +253,28 @@ export class Game {
       sel: 0, spawn: [this.world.home.x + 0.5, this.world.home.y + 0.5], relics: new Set(), swing: 0, swingDir: 0, atkCd: 0, bowCd: 0, invuln: 0,
       mining: null, swimming: false, gliding: false, moving: false, lastLand: [px, py], dead: 0, stepT: 0, name: `Player ${slot + 1}`,
     };
+  }
+  /** On the host: friends' heroes from earlier, by device. */
+  guests: Record<string, GuestSave> = {};
+  /** Remembers friend `h`'s things. Call it when they leave and when the world is saved. */
+  keepGuest(h: Hero) {
+    if (!h.guest) return;
+    this.as(h, () => {
+      this.guests[h.guest!] = {
+        hp: Math.max(1, this.hp), maxHp: this.maxHp, inv: { ...this.inv }, hot: [...this.hot], sel: this.sel, spawn: [...this.spawn], relics: [...this.relics], at: Date.now(),
+      };
+    });
+    const old = Object.entries(this.guests).sort((a, b) => b[1].at - a[1].at).slice(12);
+    for (const [id] of old) delete this.guests[id];
+  }
+  /** Friend `h` said which device they're on: they get back what they had here. Returns true if there was something. */
+  welcomeBack(h: Hero, id: string) {
+    if (h.guest || this.others.some((o) => o.guest === id)) return false;
+    h.guest = id;
+    const s = Object.hasOwn(this.guests, id) ? this.guests[id] : undefined;
+    if (!s) return false;
+    Object.assign(h, { hp: s.hp, maxHp: s.maxHp, inv: { ...s.inv }, hot: [...s.hot], sel: s.sel, spawn: [...s.spawn], relics: new Set(s.relics) });
+    return true;
   }
   other(slot: number) {
     return this.others.find((h) => h.slot === slot);
@@ -374,6 +402,7 @@ export class Game {
 
   save(): SaveData {
     const w = this.world;
+    for (const h of this.others) this.keepGuest(h);
     return {
       v: 1,
       seed: w.seed,
@@ -395,6 +424,7 @@ export class Game {
       relics: [...this.relics],
       won: this.won,
       name: this.name,
+      guests: this.guests,
     };
   }
 

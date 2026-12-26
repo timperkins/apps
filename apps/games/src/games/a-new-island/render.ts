@@ -1,4 +1,6 @@
 // Drawing for A New Island: the island, everyone on it, cutscenes, the HUD and the map.
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
+import { nameTag, type Other } from '../../net/together';
 import { mazeWalls, mazeSpots, MAZE_X0, MAZE_Y0, MAZE_W, MAZE_H } from './world';
 import { T, W, H, CX, CY, ARENA_IN, ARENA_OUT, DEEP, SHALLOW, SAND, GRASS, FOREST, PATH, STONE, WALL, DIRT, PLAZA, ROCK, type Box } from './world';
 import type { Game, Knight, Npc, Boss, Cut } from './game';
@@ -26,6 +28,10 @@ const TILE_COL: Record<number, string[]> = {
   [PLAZA]: ['#b9ae98', '#b2a690', '#c0b59f'],
   [ROCK]: ['#5fa84a', '#5aa246'],
 };
+
+/** What everyone on the island sends: where they are, which way they face, and if they're swinging. */
+export interface IslandSeen { x: number; y: number; face: number; mov: boolean; sw: boolean }
+export type IslandFriend = Other<IslandSeen> & { view: IslandSeen };
 
 export class Renderer {
   ctx: CanvasRenderingContext2D;
@@ -192,6 +198,9 @@ export class Renderer {
     this.z = Math.max(0.8, Math.min(1.5, Math.min(w, h) / 600));
   }
 
+  /** Friends walking the same island. */
+  friends: IslandFriend[] = [];
+
   render(dpr: number, touch: boolean, bare = false) {
     const g = this.g;
     const ctx = this.ctx;
@@ -334,6 +343,13 @@ export class Renderer {
     if (g.boss && g.boss.alpha > 0) {
       const b = g.boss;
       objs.push({ y: b.y + 30, draw: () => drawDragon(ctx, b, g.time) });
+    }
+    for (const f of this.friends) {
+      const v = f.view;
+      objs.push({ y: v.y, draw: () => {
+        drawBlocky(ctx, v.x, v.y, 38, lookOf(f.char), { look: Math.cos(v.face), back: Math.sin(v.face) < -0.6, walk: stride(g.time * 12, !!v.mov, Math.cos(v.face)), arms: v.sw ? 1 : 0 });
+        nameTag(ctx, f, v.x, v.y - 46, 11);
+      } });
     }
     objs.sort((a, b) => a.y - b.y);
     for (const o of objs) o.draw();
@@ -584,6 +600,14 @@ export class Renderer {
       ctx.fillText(txt, 12, y);
       y += 18;
     }
+    const next = g.nextStop();
+    if (next) {
+      ctx.fillStyle = 'rgba(0,0,0,.5)';
+      ctx.fillText(`➤ ${next.text}`, 13, y + 1);
+      ctx.fillStyle = '#ffd84a';
+      ctx.fillText(`➤ ${next.text}`, 12, y);
+      y += 18;
+    }
     if (g.flags.mazeRisen && !g.flags.mazeDone) {
       ctx.fillStyle = '#e0b0ff';
       ctx.fillText('• Get through the maze south of the colosseum', 12, y);
@@ -607,6 +631,14 @@ export class Renderer {
     ctx.arc(px, py, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (next) { // the next place blinks on the map
+      const nx = mx + (next.x / (W * T)) * mm, ny = my + (next.y / (H * T)) * mm;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 5 + Math.sin(performance.now() / 200) * 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd84a';
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffb0b0';
@@ -802,7 +834,7 @@ export class Renderer {
     ctx.fillText('Map of the island', w / 2, my - 12);
     ctx.font = '13px system-ui, sans-serif';
     ctx.fillStyle = '#c8b8e0';
-    ctx.fillText('! = new quest · ✓ = quest ready to hand in · gold rings = where to go · press M to close', w / 2, Math.min(h - 8, my + size + 20));
+    ctx.fillText('! = new quest · ✓ = quest ready to hand in · gold rings = where to go' + (matchMedia('(pointer: coarse)').matches ? ' · tap 🗺️ to close' : ' · press M to close'), w / 2, Math.min(h - 8, my + size + 20));
   }
 
   private cutUI(cut: Cut, touch: boolean) {
@@ -1007,43 +1039,12 @@ function drawFlyingSword(ctx: CanvasRenderingContext2D, x: number, y: number, ro
 }
 
 export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, body: string, hair: string, face: number, walkT: number, moving: boolean, hero = false) {
-  const bob = moving ? Math.sin(walkT * 12) : 0;
   const left = Math.cos(face) < 0;
-  const back = Math.sin(face) < -0.6;
-  ctx.fillStyle = 'rgba(0,0,0,.25)';
-  ctx.beginPath();
-  ctx.ellipse(x, y, 10, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // legs
-  ctx.fillStyle = '#3a3048';
-  ctx.fillRect(x - 5, y - 8 + Math.max(0, bob) * 2, 4, 8 - Math.max(0, bob) * 2);
-  ctx.fillRect(x + 1, y - 8 + Math.max(0, -bob) * 2, 4, 8 - Math.max(0, -bob) * 2);
-  // body
-  ctx.fillStyle = body;
-  roundRect(ctx, x - 7, y - 21, 14, 14, 4);
-  ctx.fill();
-  ctx.fillStyle = '#5a3418';
-  ctx.fillRect(x - 7, y - 11, 14, 2);
-  if (hero) {
+  drawBlocky(ctx, x, y, 38, { skin: '#f1c9a0', hair, shirt: body, pants: '#3a3048', shoes: '#5a3418' }, { look: Math.cos(face), back: Math.sin(face) < -0.6, walk: stride(walkT * 12, moving, Math.cos(face)) });
+  if (hero) { // the red scarf
     ctx.fillStyle = '#d9483a';
-    ctx.fillRect(x - 6, y - 22, 12, 3);
-    ctx.fillRect(x + (left ? 3 : -6), y - 21, 3, 6 + bob);
-  }
-  // head
-  ctx.fillStyle = '#f1c9a0';
-  ctx.beginPath();
-  ctx.arc(x, y - 29, 7.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = hair;
-  ctx.beginPath();
-  if (back) ctx.arc(x, y - 29, 7.8, 0, Math.PI * 2);
-  else ctx.arc(x, y - 31, 7.8, Math.PI * 1.02, Math.PI * 1.98);
-  ctx.fill();
-  if (!back) {
-    ctx.fillStyle = '#1a1020';
-    const ox = Math.cos(face) * 2.5;
-    ctx.fillRect(x - 3.5 + ox, y - 29, 2, 2.5);
-    ctx.fillRect(x + 1.5 + ox, y - 29, 2, 2.5);
+    ctx.fillRect(x - 7, y - 24, 14, 3);
+    ctx.fillRect(x + (left ? 3 : -6), y - 22, 3, 7 + (moving ? Math.sin(walkT * 12) : 0));
   }
 }
 

@@ -1,0 +1,158 @@
+// War, without a screen: tiny dwarfs (speed, space, double damage, mage blasts) and raids. `npm run war-check`
+import { MAX_PLAYERS, UNITS, squadLimit } from '../src/games/war/data';
+import { Host, STEP } from '../src/games/war/sim';
+
+let bad = 0;
+const ok = (what: string, pass: boolean, info: unknown = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${what} ${info}`); if (!pass) bad++; };
+const K = Object.fromEntries(UNITS.map((d, k) => [d.key, k]));
+// the parts of the game that are private outside of tests
+type U = { id: number; owner: number; k: number; n: number; x: number; y: number; hp: number; max: number; go: boolean; raid: number; dead: boolean; tgt: unknown };
+type Inside = { units: U[]; step(dt: number): void; spawnUnit(p: unknown, k: number, lvl: number): void; hurt(e: unknown, d: number, by: number, src?: number): void; squadHits(u: U): number; nextEvent: number };
+function war(n: number) {
+  const h = new Host(), me = h.addHuman('Me');
+  const foes = Array.from({ length: n - 1 }, (_, i) => h.addHuman(`Foe ${i + 1}`));
+  h.start(); h.tick(3.1);
+  const x = h as unknown as Inside;
+  x.nextEvent = Infinity; // no meteors or ogres in the middle of a measurement
+  for (const p of [me, ...foes]) p.hold = true;
+  const run = (s: number) => { for (let i = 0; i < Math.round(s / STEP); i++) x.step(STEP); };
+  const count = (id: number, f: (u: U) => boolean = () => true) => x.units.filter((u) => u.owner === id && f(u)).reduce((s, u) => s + x.squadHits(u), 0);
+  return { h, x, me, foes, run, count };
+}
+
+{ // one every 0.1 seconds, ten to a space
+  const { h, x, me, run, count } = war(2);
+  me.gold = 1e6; h.act(me.id, 'line', K.tiny);
+  run(10);
+  const n = count(me.id);
+  ok('10 seconds makes about 100 tiny dwarfs', n >= 98 && n <= 102, n);
+  ok('they take a tenth of a space each', Math.abs(h.army(me) - n / 10) < 1e-6, h.army(me));
+  ok('and walk in packs of ten', x.units.length <= 12, x.units.length);
+  for (let i = 0; i < 4; i++) h.act(me.id, 'lineup', 0);
+  for (let i = 0; i < 5; i++) h.act(me.id, 'barracks');
+  const a = count(me.id); run(5);
+  ok('a maxed line really is faster than the game ticks', count(me.id) - a > 180, count(me.id) - a);
+}
+{ // damage
+  const { x, me, foes: [foe] } = war(2);
+  const hit = (k: number, src: number) => {
+    x.units = []; x.spawnUnit(foe, k, 1);
+    const u = x.units[0], hp = u.hp;
+    x.hurt(u, 1, me.id, src);
+    return hp - u.hp;
+  };
+  for (const k of ['giant', 'mage']) ok(`double damage to a ${k}`, Math.abs(hit(K[k], K.tiny) - 2) < 1e-9);
+  for (const k of ['dwarf', 'warrior', 'dragon']) ok(`normal damage to a ${k}`, Math.abs(hit(K[k], K.tiny) - 1) < 1e-9);
+  ok('a mage blast barely gets through', Math.abs(hit(K.tiny, K.mage) - 0.025) < 1e-9);
+  x.units = []; x.spawnUnit(foe, K.tiny, 1);
+  x.hurt(x.units[0], UNITS[K.mage].dmg, me.id, K.mage);
+  ok('even one alone survives a mage blast', !x.units[0].dead);
+  x.hurt(x.units[0], UNITS[K.warrior].dmg, me.id, K.warrior);
+  ok('but not a warrior', x.units[0].dead);
+}
+{ // clumps get hurt one by one, except by explosions
+  const { x, me, foes: [foe] } = war(2);
+  const area = (x as unknown as { area(x: number, y: number, r: number, d: number, o: number, air: boolean, b: boolean, src?: number, n?: number): void; buildGrid(): void });
+  const clump = (k: number, n: number) => { x.units = []; x.spawnUnit(foe, k, 1); const u = x.units[0], per = u.hp; u.n = n; u.hp = u.max = per * n; u.x = u.y = 0; return u; };
+  const left = (u: U) => (u.dead ? 0 : x.squadHits(u));
+  let u = clump(K.tiny, 10); x.hurt(u, 60, me.id);
+  ok('one big hit beats one tiny dwarf, not the pack', left(u) === 9, left(u));
+  u = clump(K.warrior, 1000); x.hurt(u, 5000, me.id);
+  ok('or one warrior in a big squad', left(u) === 999, left(u));
+  x.hurt(u, 60, me.id); x.hurt(u, 60, me.id);
+  ok('two half hits on the same one beat them', left(u) === 998, left(u));
+  (x.hurt as (e: U, d: number, by: number, s: number, n: number) => void)(u, 60, me.id, K.warrior, 21);
+  ok('21 hits, two each: ten beaten and one hurt', left(u) === 988, left(u));
+  u = clump(K.tiny, 10); area.buildGrid(); area.area(0, 0, 55, 60, me.id, true, true);
+  ok('a cannonball blows up the whole pack', u.dead);
+  u = clump(K.warrior, 1000); area.buildGrid(); area.area(0, 0, 55, 500, me.id, true, true);
+  ok('and ten out of a big squad', left(u) === 990, left(u));
+  u = clump(K.tiny, 10); area.buildGrid(); for (let i = 0; i < 3; i++) area.area(0, 0, 45, 18, me.id, true, true, K.mage);
+  ok('a pack of tiny dwarfs shrugs off three mage blasts', left(u) >= 5, left(u));
+  u = clump(K.archer, 5); area.buildGrid(); for (let i = 0; i < 5; i++) area.area(0, 0, 45, 18, me.id, true, true, K.mage);
+  ok('mages still beat a group of archers', left(u) <= 1, left(u));
+}
+{ // a big army takes less room, but isn't one dot
+  const { x, me, run } = war(2);
+  for (let i = 0; i < 120; i++) x.spawnUnit(me, K.warrior, 1);
+  run(25);
+  const cx = x.units.reduce((s, u) => s + u.x, 0) / x.units.length, cy = x.units.reduce((s, u) => s + u.y, 0) / x.units.length;
+  const spread = Math.sqrt(x.units.reduce((s, u) => s + (u.x - cx) ** 2 + (u.y - cy) ** 2, 0) / x.units.length);
+  const gap = x.units.reduce((s, u) => s + Math.min(...x.units.filter((o) => o !== u).map((o) => Math.hypot(o.x - u.x, o.y - u.y))), 0) / x.units.length;
+  ok('120 warriors stand close but apart', gap > 5 && gap < 14, `spread ${spread.toFixed(0)}, ${gap.toFixed(1)} between neighbours`);
+}
+{ // the same gold's worth of time: they beat mages, but lose to warriors for their price
+  const fight = (mine: [string, number], theirs: [string, number]) => {
+    let won = 0, lost = 0;
+    for (let g = 0; g < 9; g++) {
+      const { x, me, foes: [foe], run, count } = war(2);
+      for (const [p, [key, n], at] of [[me, mine, -60], [foe, theirs, 60]] as const) {
+        const from = x.units.length;
+        for (let i = 0; i < n; i++) x.spawnUnit(p, K[key], 1);
+        for (const u of x.units.slice(from)) { u.x = at; u.y = (u.id % 9) * 14 - 60; u.go = true; }
+      }
+      for (const p of [me, foe]) p.hero.x = 9999;
+      for (let t = 0; t < 60 && count(me.id) && count(foe.id); t++) run(1);
+      if (!count(foe.id)) won++; else if (!count(me.id)) lost++;
+    }
+    return `${won} won, ${lost} lost`;
+  };
+  // [what 24 seconds of a tiny dwarf line makes, against 24 seconds of the other line]
+  console.log('     tiny dwarfs vs mages:', fight(['tiny', 240], ['mage', 3]));
+  console.log('     tiny dwarfs vs warriors:', fight(['tiny', 240], ['warrior', 5]));
+  console.log('     10 tiny dwarfs vs 1 warrior:', fight(['tiny', 10], ['warrior', 1]));
+}
+{ // raids
+  const { h, x, me, foes, run, count } = war(4);
+  const far = foes[1];
+  for (let i = 0; i < 40; i++) x.spawnUnit(me, K.tiny, 1);
+  for (let i = 0; i < 12; i++) x.spawnUnit(me, K.warrior, 1);
+  for (let i = 0; i < 5; i++) x.spawnUnit(me, K.archer, 1);
+  const counts = UNITS.map(() => 0); counts[K.tiny] = 25; counts[K.warrior] = 4;
+  ok('no raid on yourself', h.raid(me.id, me.id, counts) !== '');
+  ok('no empty raid', h.raid(me.id, far.id, UNITS.map(() => 0)) !== '' && h.raid(me.id, far.id, [-5, NaN]) !== '');
+  me.hold = false;
+  ok('a raid goes out', h.raid(me.id, far.id, counts) === '');
+  const out = (k: number) => count(me.id, (u) => u.k === k && u.raid === far.id), home = (k: number) => count(me.id, (u) => u.k === k && u.raid < 0 && !u.go);
+  ok('exactly the ones you picked', out(K.tiny) === 25 && out(K.warrior) === 4 && out(K.archer) === 0, [out(K.tiny), out(K.warrior)]);
+  ok('the rest are home, nobody lost', home(K.tiny) === 15 && home(K.warrior) === 8 && home(K.archer) === 5 && me.hold);
+  const d = (u: U) => Math.hypot(u.x - far.castle.x, u.y - far.castle.y);
+  const raiders = x.units.filter((u) => u.raid === far.id), was = Math.min(...raiders.map(d));
+  for (const f of foes) { f.castle.hp = f.castle.max = 1e9; }
+  run(12);
+  const now = Math.min(...raiders.filter((u) => !u.dead).map(d));
+  ok('they walk to that castle', now < was - 200, [was, now].map(Math.round));
+  ok('the rest stay home for longer than a charge', (run(20), home(K.archer) === 5));
+  for (let i = 0; i < 10; i++) x.spawnUnit(me, K.tiny, 1);
+  counts.fill(0); counts[K.tiny] = 10; h.raid(me.id, far.id, counts);
+  far.castle.hp = 0.001; x.hurt(far.castle, 1, me.id);
+  run(0.1);
+  ok('raiders head home when it falls', !x.units.some((u) => u.raid >= 0), h.phase);
+  h.raid(me.id, foes[0].id, counts);
+  ok('you can call a raid back', h.act(me.id, 'recall') === '' && !x.units.some((u) => u.raid >= 0) && h.act(me.id, 'recall') !== '');
+}
+{ // big squads split too, and lots of little raids can't flood the map
+  const { h, x, me, foes, run, count } = war(2);
+  me.gold = 1e6;
+  for (let i = 0; i < 6; i++) h.act(me.id, 'line', K.tiny);
+  run(60);
+  const n = count(me.id), c = UNITS.map(() => 0); c[K.tiny] = 1;
+  let sent = 0; while (sent < 5000 && !h.raid(me.id, foes[0].id, c)) sent++;
+  ok('thousands of raids of one are stopped', sent < 300 && x.units.length < squadLimit(2) * 1.6, [sent, x.units.length]);
+  ok('and nobody goes missing', count(me.id) === n, n);
+}
+{ // speed: five players with ten maxed tiny dwarf lines each, all fighting in the middle
+  const { h, x, me, foes, run } = war(MAX_PLAYERS);
+  for (const p of [me, ...foes]) {
+    p.castle.hp = p.castle.max = 1e9; p.gold = 1e9; p.hold = false;
+    for (let i = 0; i < 10; i++) h.act(p.id, 'line', K.tiny);
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 4; j++) h.act(p.id, 'lineup', i);
+    for (let i = 0; i < 5; i++) h.act(p.id, 'barracks');
+  }
+  run(30);
+  const t = performance.now(); let worst = 0;
+  for (let i = 0; i < 300; i++) { const a = performance.now(); x.step(STEP); worst = Math.max(worst, performance.now() - a); }
+  const ms = (performance.now() - t) / 300;
+  ok('a step stays quick with a huge army', ms < 10, `${ms.toFixed(2)} ms on average, ${worst.toFixed(1)} worst, ${x.units.length} squads, ${Math.round([me, ...foes].reduce((s, p) => s + h.army(p), 0) * 10)} tiny dwarfs`);
+}
+process.exit(bad ? 1 : 0);

@@ -510,3 +510,13 @@ button.ghost.gold { border-color: #ffd34a; color: #ffd34a; }
 .svspace .filtgrid { grid-template-columns: repeat(8, 1fr); max-height: 46vh; overflow-y: auto; }
 .svspace .slot.on { border-color: #9fdcff; background: rgba(159, 220, 255, .22); box-shadow: 0 0 0 1px #9fdcff inset; }
 .svspace .ghost.on { border-color: #9fdcff; color: #9fdcff; }
+
+/* Words for a keyboard or for a finger (this page has its own CSS). */
+.for-touch { display: none !important; }
+@media (pointer: coarse) { .for-keys { display: none !important; } .for-touch { display: revert !important; } }
+
+/* Phones: nothing you have to read is smaller than 13px. */
+@media (pointer: coarse) {
+  .pad button small, .pad.compact .pad-acts small, #protectBtn small, #ironBtn small, #shop .card .kind, .svammo button small, .svshop .svitem small,
+  .svres small, .svrecipe .seg button small, .craftq i, .seg.mrecs button small, #svLabBtn, #svBpBtn, .slot small, .slot em { font-size: 13px; opacity: 1; }
+}

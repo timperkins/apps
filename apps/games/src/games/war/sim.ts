@@ -3,8 +3,8 @@
 import {
   BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
-  OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
-  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, squadLimit,
+  COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
+  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, spaceOf, squadLimit, CRAM, BLAST_HITS,
 } from './data';
 
 export { MAX_PLAYERS };
@@ -15,7 +15,9 @@ export interface Ent {
   id: number; owner: number; kind: 'unit' | 'hero' | 'tower' | 'castle' | 'boss';
   x: number; y: number; hp: number; max: number; r: number; fly: boolean; dead: boolean;
 }
-interface Unit extends Ent { kind: 'unit'; k: number; lvl: number; n: number; base: number; cd: number; tgt: Ent | null; retarget: number; atk: number; face: number; buff: number; go: boolean; side: number }
+interface Unit extends Ent { kind: 'unit'; k: number; lvl: number; n: number; base: number; cd: number; tgt: Ent | null; retarget: number; atk: number; face: number; buff: number; go: boolean; side: number;
+  /** On a raid: the player whose castle this soldier was sent to (-1: not raiding). */
+  raid: number }
 interface Tower extends Ent { kind: 'tower'; tier: number; slot: number; cd: number; aim: number }
 interface Castle extends Ent { kind: 'castle'; lvl: number; cd: number; aim: number }
 interface Hero extends Ent {
@@ -53,7 +55,9 @@ export type ToHost =
   | { t: 'hello'; name: string; banner: number }
   | { t: 'mv'; x: number; y: number }
   | { t: 'go'; x: number; y: number }
-  | { t: 'do'; a: string; n?: number };
+  | { t: 'do'; a: string; n?: number }
+  /** Send some soldiers to raid player `to`: how many of each kind, in the order of UNITS. */
+  | { t: 'raid'; to: number; c: number[] };
 
 export interface SnapP { id: number; gold: number; inc: number; hp: number; alive: boolean; hx: number; hy: number; hhp: number; dead: number; cry: boolean; face: number; atk: boolean; repairCd: number; cryCd: number; reinforceCd: number; wave: number }
 export interface Snap {
@@ -111,10 +115,12 @@ export class Host {
   boss: (Ent & { cd: number; tgt: Ent | null }) | null = null;
   chest: { x: number; y: number; left: number } | null = null;
   event: { k: string; left: number } | null = null;
+  private behind = new Set<number>();
+  private toldBehind = new Set<number>();
   nextEvent = 0;
   winner = -1;
   private fx: Fx[] = [];
-  private hits: { at: number; tgt: Ent | null; x: number; y: number; dmg: number; owner: number; splash: number; air: boolean }[] = [];
+  private hits: { at: number; tgt: Ent | null; x: number; y: number; dmg: number; owner: number; splash: number; air: boolean; src: number; n: number }[] = [];
   private meteors: { at: number; x: number; y: number }[] = [];
   private nextId = 1;
   private nextPid = 1;
@@ -205,6 +211,7 @@ export class Host {
     const order = ps.sort(() => Math.random() - 0.5);
     order.forEach((p, i) => this.setUp(p, i));
     this.units = []; this.hits = []; this.meteors = []; this.boss = null; this.chest = null; this.event = null;
+    this.behind.clear(); this.toldBehind.clear();
     this.clock = 0; this.nextEvent = 95; this.winner = -1; this.otSaid = false;
     this.phase = 'count'; this.left = 3;
     return true;
@@ -248,7 +255,23 @@ export class Host {
     let inc = (BASE_INCOME + p.ext * EXT_INCOME * drillMult(p.drill));
     if (p.bot) inc *= DIFFS[p.diff].income;
     if (this.event?.k === 'rush') inc *= 2;
+    if (this.behind.has(p.id)) inc *= COMEBACK.pay;
     return inc;
+  }
+  /** What a player's mines make, before any bonus. */
+  private digs(p: Player) { return BASE_INCOME + p.ext * EXT_INCOME * drillMult(p.drill); }
+  /** Comeback gold: a minute in, anyone earning far less than the leader gets paid more until they catch up. */
+  private checkBehind(ps: Player[]) {
+    if (this.clock < COMEBACK.from) return;
+    const top = Math.max(...ps.map((p) => this.digs(p)));
+    for (const p of ps) {
+      const was = this.behind.has(p.id), now = this.digs(p) < top * (was ? COMEBACK.stop : COMEBACK.start);
+      if (now === was) continue;
+      if (now) {
+        this.behind.add(p.id);
+        if (!p.bot && !this.toldBehind.has(p.id)) { this.toldBehind.add(p.id); this.say('📈 Comeback gold! You earn 40% more until you catch up.', p.id); }
+      } else this.behind.delete(p.id);
+    }
   }
   extPrice(p: Player) { return Math.round(extCost(p.ext) * (p.banner === 2 ? 0.9 : 1)); }
   private pay(p: Player, cost: number) {
@@ -370,6 +393,13 @@ export class Host {
         if (!p.hold) p.waveT = Math.min(p.waveT, WAVE);
         return '';
       }
+      case 'recall': {
+        let any = false;
+        for (const u of this.units) if (u.owner === p.id && !u.dead && u.raid >= 0) { this.goHome(u); any = true; }
+        if (!any) return 'Nobody is out on a raid';
+        this.say('🏠 Your raiders are coming home.', p.id);
+        return '';
+      }
       case 'cry': {
         if (p.cryCd > 0 || p.hero.dead) return 'Not ready';
         p.cryCd = CRY_CD; p.cryT = CRY_TIME;
@@ -385,6 +415,45 @@ export class Host {
     }
     return 'Unknown';
   }
+
+  /**
+   * Sends some soldiers to raid the castle you pick, `counts` of each kind (in the order of UNITS). Soldiers waiting
+   * at home go first, then ones already marching. Everyone else stays home: Hold turns on.
+   */
+  raid(id: number, to: number, counts: number[]): string {
+    const p = this.players.get(id), foe = this.players.get(to);
+    if (!p || !p.alive || this.phase !== 'war') return 'Not now';
+    if (!foe || !foe.alive || to === id) return 'Pick a castle to raid';
+    const mine = this.units.filter((u) => u.owner === id && !u.dead && u.raid < 0).sort((a, b) => Number(a.go) - Number(b.go));
+    // every raid can split a squad in two, so don't let hundreds of little raids slow the game down
+    if (this.units.reduce((n, u) => n + (u.owner === id && !u.dead ? 1 : 0), 0) > squadLimit(this.n) * 1.5) return 'Too many groups are out already';
+    let sent = 0;
+    UNITS.forEach((_, k) => {
+      let want = Math.floor(Number(counts[k]) || 0);
+      for (const u of mine) {
+        if (want <= 0) break;
+        if (u.k !== k) continue;
+        const have = this.squadHits(u), n = Math.min(want, have);
+        const r = n < have ? this.split(u, n) : u;
+        r.raid = to; r.go = true; r.tgt = null;
+        want -= n; sent += n;
+      }
+    });
+    if (!sent) return 'Pick some soldiers to send';
+    p.hold = true;
+    this.say(`🚩 ${sent.toLocaleString()} soldier${sent > 1 ? 's' : ''} marched out to raid ${foe.name}! The rest stay home.`, id);
+    this.say(`🚨 ${p.name} sent a raid to your castle!`, to);
+    return '';
+  }
+  /** Takes `n` soldiers out of a squad into a squad of their own. */
+  private split(u: Unit, n: number): Unit {
+    const per = u.max / u.n, hp = u.hp * (n / this.squadHits(u));
+    const s: Unit = { ...u, id: this.nextId++, n, max: per * n, hp, r: unitR(u.k, n), side: rnd(-1, 1) };
+    u.n -= n; u.max -= per * n; u.hp -= hp; u.r = unitR(u.k, u.n);
+    this.units.push(s);
+    return s;
+  }
+  private goHome(u: Unit) { u.raid = -1; u.go = false; u.tgt = null; }
 
   /** Hero steering: a direction (from keys), or a place to walk to (a tap). */
   move(id: number, x: number, y: number) {
@@ -436,6 +505,7 @@ export class Host {
     if (this.clock > OVERTIME && !this.otSaid) { this.otSaid = true; this.say('⏰ Overtime! The ground shakes: castles crumble, no more repairs, and soldiers hit harder every minute.'); }
     // Overtime: the ground shakes and castles crumble a little more every minute, so every war ends
     const crumble = this.clock > OVERTIME ? 0.003 * (1 + (this.clock - OVERTIME) / 60) : 0;
+    this.checkBehind(ps);
     for (const p of ps) {
       if (crumble) { p.castle.hp -= p.castle.max * crumble * dt; if (p.castle.hp <= 0) { this.kill(p.castle, -1); if (this.phase !== 'war') return; continue; } }
       p.gold += this.income(p) * dt;
@@ -461,10 +531,10 @@ export class Host {
     this.units = this.units.filter((u) => !u.dead);
   }
 
-  /** How many soldiers a player has (a squad counts each soldier in it). */
+  /** How much army space a player uses (a squad counts each soldier in it, and ten tiny dwarfs are one). */
   army(p: Player) {
     let n = 0;
-    for (const u of this.units) if (u.owner === p.id && !u.dead) n += u.n;
+    for (const u of this.units) if (u.owner === p.id && !u.dead) n += spaceOf(u.k, u.n);
     return n;
   }
   private spawnLines(p: Player, dt: number) {
@@ -474,11 +544,13 @@ export class Host {
       const fast = p.banner === 7 && (d.key === 'mage' || d.key === 'dragon') ? 0.8 : 1;
       const every = d.every * LINE_SPEED[l.lvl - 1] * fast * barracksSpeed(p.barracks);
       l.t += dt;
-      if (l.t < every) continue;
-      if (count >= ARMY_MAX) { l.t = every; continue; }
-      l.t -= every;
-      count++;
-      this.spawnUnit(p, l.k, l.lvl);
+      // tiny dwarfs come faster than the game ticks, so more than one can be ready
+      while (l.t >= every) {
+        if (count >= ARMY_MAX) { l.t = every; break; }
+        l.t -= every;
+        count += spaceOf(l.k, 1);
+        this.spawnUnit(p, l.k, l.lvl);
+      }
     }
   }
   /** Everyone waiting at the flag charges at the enemy. */
@@ -492,27 +564,30 @@ export class Host {
   /** For bots: a time in the past once nearly the whole army is waiting at the flag (otherwise the future). */
   private lastFull(p: Player) {
     let wait = 0;
-    for (const u of this.units) if (u.owner === p.id && !u.go) wait += u.n;
+    for (const u of this.units) if (u.owner === p.id && !u.go) wait += spaceOf(u.k, u.n);
     return wait >= 40 + 15 * p.castle.lvl + 4 * this.clock / 60 ? -Infinity : Infinity;
   }
   private spawnUnit(p: Player, k: number, lvl: number) {
     const d = UNITS[k], f = this.front(p, 70), side = rnd(-40, 40);
-    const max = Math.round(d.hp * lineStat(lvl) * (1 + SMITH_STEP * p.smithA));
+    const full = d.hp * lineStat(lvl) * (1 + SMITH_STEP * p.smithA), max = d.pack ? full : Math.round(full);
+    const join = (u: Unit) => { u.n++; u.max += max; u.hp += max; u.r = unitR(k, u.n); };
+    const waiting = (u: Unit) => u.owner === p.id && !u.dead && !u.go && u.k === k && dist2(u, p.castle) < 500 * 500;
+    // tiny dwarfs fill up a pack first: one pack is one space
+    if (d.pack) {
+      const pack = this.units.find((u) => waiting(u) && u.lvl === lvl && u.n < d.pack!);
+      if (pack) { join(pack); return; }
+    }
     // a big army: join the smallest squad of the same soldier waiting at the flag
     let own = 0;
     for (const u of this.units) if (u.owner === p.id && !u.dead) own++;
     if (own >= squadLimit(this.n)) {
       let best: Unit | null = null;
-      for (const u of this.units) if (u.owner === p.id && !u.dead && !u.go && u.k === k && (!best || u.n < best.n)) best = u;
-      if (best) {
-        best.n++; best.max += max; best.hp += max;
-        best.r = UNITS[k].r * squadSize(best.n);
-        return;
-      }
+      for (const u of this.units) if (waiting(u) && (!best || u.n < best.n)) best = u;
+      if (best) { join(best); return; }
     }
     this.units.push({
       id: this.nextId++, owner: p.id, kind: 'unit', k, lvl, n: 1, base: max, x: f.x - Math.sin(f.a) * side, y: f.y + Math.cos(f.a) * side,
-      hp: max, max, r: d.r, fly: !!d.fly, dead: false, cd: rnd(0, d.cd), tgt: null, retarget: 0, atk: -9, face: 1, buff: 0, go: false, side: rnd(-1, 1),
+      hp: max, max, r: d.r, fly: !!d.fly, dead: false, cd: rnd(0, d.cd), tgt: null, retarget: 0, atk: -9, face: 1, buff: 0, go: false, side: rnd(-1, 1), raid: -1,
     });
   }
 
@@ -618,7 +693,7 @@ export class Host {
   }
 
   /** A squad hits once for each soldier still standing in it. */
-  private squadHits(u: Unit) { return u.n <= 1 ? 1 : Math.max(1, Math.ceil(u.hp / (u.max / u.n))); }
+  private squadHits(u: Unit) { return u.n <= 1 ? 1 : Math.max(1, Math.min(u.n, Math.ceil(u.hp / (u.max / u.n) - 1e-6))); }
   private dmgMul(owner: number, buffed: boolean) {
     const p = this.players.get(owner);
     return (p?.banner === 4 ? 1.1 : 1) * (1 + SMITH_STEP * (p?.smithW ?? 0)) * (buffed ? 1.5 : 1) * this.otMul();
@@ -627,6 +702,8 @@ export class Host {
   private stepUnit(u: Unit, dt: number) {
     const d = UNITS[u.k], owner = this.players.get(u.owner);
     if (!owner || !owner.alive) { u.dead = true; return; }
+    // the castle they were raiding fell: march home
+    if (u.raid >= 0 && !this.players.get(u.raid)?.alive) this.goHome(u);
     const buffed = u.buff > this.clock;
     const ranged = d.range > 40;
     const aggro = Math.max(140, d.range + 60);
@@ -659,19 +736,19 @@ export class Host {
         u.cd = d.cd;
         u.atk = this.clock;
         u.face = t.x < u.x ? -1 : 1;
-        const dmg = d.dmg * lineStat(u.lvl) * this.dmgMul(u.owner, buffed) * this.squadHits(u);
-        if (ranged) this.shoot(u.x, u.y, t, dmg, u.owner, d.splash ?? 0, d.shot === 'arrow' ? 0 : d.shot === 'orb' ? 1 : 2, d.shot === 'fire' ? 320 : 480);
-        else if (d.splash) { this.area(t.x, t.y, d.splash, dmg, u.owner, false, true); this.fx.push(['b', Math.round(t.x), Math.round(t.y), d.splash]); }
-        else this.hurt(t, dmg, u.owner);
+        const dmg = d.dmg * lineStat(u.lvl) * this.dmgMul(u.owner, buffed), n = this.squadHits(u);
+        if (ranged) this.shoot(u.x, u.y, t, dmg, u.owner, d.splash ?? 0, d.shot === 'arrow' ? 0 : d.shot === 'orb' ? 1 : 2, d.shot === 'fire' ? 320 : 480, u.k, n);
+        else if (d.splash) { this.area(t.x, t.y, d.splash, dmg, u.owner, false, true, u.k, n); this.fx.push(['b', Math.round(t.x), Math.round(t.y), d.splash]); }
+        else this.hurt(t, dmg, u.owner, u.k, n);
       }
     } else if (!u.go) {
       // waiting at the flag in front of the castle for the next charge
-      const f = this.front(owner, 175 + (u.id % 5) * 14), side = u.side * 110;
+      const f = this.front(owner, 175 + (u.id % 5) * 14), side = u.side * 80;
       const x = f.x - Math.sin(f.a) * side, y = f.y + Math.cos(f.a) * side;
       const d2 = Math.sqrt(dist2(u, { x, y }));
       if (d2 > 4) this.walk(u, x, y, sp * 0.8, d2);
     } else {
-      const g = this.goalFor(owner);
+      const g = u.raid >= 0 ? this.players.get(u.raid)!.castle : this.goalFor(owner);
       if (g) this.walk(u, g.x, g.y, sp, Math.sqrt(dist2(u, g)));
     }
   }
@@ -688,7 +765,7 @@ export class Host {
       if (u.dead) continue;
       this.near(u.x, u.y, u.r * 2 + 4, (o) => {
         if (o === u || o.kind !== 'unit' || o.fly !== u.fly) return;
-        const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy, min = (u.r + o.r) * 0.85;
+        const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy, min = (u.r + o.r) * CRAM;
         if (d2 >= min * min || d2 < 0.0001) return;
         const d = Math.sqrt(d2), push = (min - d) * 0.25;
         u.x += (dx / d) * push; u.y += (dy / d) * push;
@@ -705,9 +782,9 @@ export class Host {
     }
   }
 
-  private shoot(x: number, y: number, t: Ent, dmg: number, owner: number, splash: number, style: number, speed: number) {
+  private shoot(x: number, y: number, t: Ent, dmg: number, owner: number, splash: number, style: number, speed: number, src = -1, n = 1) {
     const d = Math.sqrt((t.x - x) ** 2 + (t.y - y) ** 2), dur = Math.max(0.08, d / speed);
-    this.hits.push({ at: this.clock + dur, tgt: t, x: t.x, y: t.y, dmg, owner, splash, air: true });
+    this.hits.push({ at: this.clock + dur, tgt: t, x: t.x, y: t.y, dmg, owner, splash, air: true, src, n });
     this.fx.push(['a', Math.round(x), Math.round(y), Math.round(t.x), Math.round(t.y), Math.round(dur * 100), style]);
   }
   private landHits() {
@@ -717,24 +794,35 @@ export class Host {
       this.hits.splice(i, 1);
       if (h.splash) {
         const x = h.tgt && !h.tgt.dead ? h.tgt.x : h.x, y = h.tgt && !h.tgt.dead ? h.tgt.y : h.y;
-        this.area(x, y, h.splash, h.dmg, h.owner, h.air, true);
+        this.area(x, y, h.splash, h.dmg, h.owner, h.air, true, h.src, h.n);
         this.fx.push(['b', Math.round(x), Math.round(y), h.splash]);
-      } else if (h.tgt && !h.tgt.dead) this.hurt(h.tgt, h.dmg, h.owner);
+      } else if (h.tgt && !h.tgt.dead) this.hurt(h.tgt, h.dmg, h.owner, h.src, h.n);
     }
   }
-  /** Hurts every enemy of `owner` around a point (owner -2: everyone, like meteors). */
-  private area(x: number, y: number, r: number, dmg: number, owner: number, air: boolean, buildings: boolean) {
+  /** An explosion: hurts every enemy of `owner` around a point (owner -2: everyone, like meteors). `n` explosions at once. */
+  private area(x: number, y: number, r: number, dmg: number, owner: number, air: boolean, buildings: boolean, src = -1, n = 1) {
     const hit = (e: Ent) => {
       if (e.owner === owner || e.dead || (e.fly && !air)) return;
       if ((e.x - x) ** 2 + (e.y - y) ** 2 > (r + e.r) ** 2) return;
-      this.hurt(e, dmg, owner);
+      this.hurt(e, dmg, owner, src, n * this.blastHits(e));
     };
     this.near(x, y, r + 30, hit);
     if (buildings) this.buildings(hit);
   }
 
-  private hurt(e: Ent, dmg: number, by: number) {
+  /** How many soldiers one explosion hits in this squad (1 for anything else). */
+  private blastHits(e: Ent) { return e.kind === 'unit' ? Math.min(BLAST_HITS, this.squadHits(e as Unit)) : 1; }
+  /**
+   * `n` hits of `dmg` each. `src` is the kind of soldier that did it (-1: a hero, tower, meteor or the ogre). Soldiers in
+   * a squad get hurt one by one: each hit lands on one soldier, and what's left of a hit that beats them is wasted.
+   */
+  private hurt(e: Ent, dmg: number, by: number, src = -1, n = 1) {
     if (e.dead) return;
+    if (e.kind === 'unit' && src >= 0) {
+      const d = UNITS[(e as Unit).k], from = UNITS[src];
+      if (from.strong?.includes(d.key)) dmg *= 2;
+      if (from.key === 'mage') dmg *= d.magic ?? 1;
+    }
     if (e.kind === 'hero') {
       const p = this.players.get(e.owner);
       if (p) dmg *= 1 - 0.07 * p.heroLv[1];
@@ -742,9 +830,19 @@ export class Host {
     }
     // soldiers are built for sieges: buildings take more from them
     if ((e.kind === 'castle' || e.kind === 'tower') && by >= 0) dmg *= 1.4;
-    e.hp -= dmg;
-    if (e.hp <= 0) this.kill(e, by);
+    e.hp -= e.kind === 'unit' ? this.oneByOne(e as Unit, dmg, n) : dmg * n;
+    if (e.hp <= 1e-9) this.kill(e, by);
   }
+
+  /** Health a squad loses to `n` hits of `dmg`, each on the soldier in front. */
+  private oneByOne(u: Unit, dmg: number, n: number) {
+    const per = u.max / u.n, front = this.frontHp(u), first = Math.max(1, Math.ceil(front / dmg - 1e-6));
+    if (n < first) return dmg * n;
+    const each = Math.max(1, Math.ceil(per / dmg - 1e-6)), left = n - first;
+    return Math.min(u.hp, front + Math.floor(left / each) * per + (left % each) * dmg);
+  }
+  /** Health of the soldier in front, the one getting hurt. */
+  private frontHp(u: Unit) { return u.hp - (this.squadHits(u) - 1) * (u.max / u.n); }
 
   private kill(e: Ent, by: number) {
     e.dead = true; e.hp = 0;
@@ -752,7 +850,7 @@ export class Host {
     if (e.kind === 'unit') {
       const u = e as Unit;
       this.fx.push(['d', Math.round(e.x), Math.round(e.y), e.owner]);
-      if (killer) { killer.kills += u.n; this.give(killer, (Math.round(UNITS[u.k].cost * 0.06) + 1) * u.n, e.x, e.y); }
+      if (killer) { killer.kills += Math.max(1, Math.round(spaceOf(u.k, u.n))); this.give(killer, (UNITS[u.k].bounty ?? Math.round(UNITS[u.k].cost * 0.06) + 1) * u.n, e.x, e.y); }
     } else if (e.kind === 'hero') {
       const p = this.players.get(e.owner)!;
       const h = e as Hero;
@@ -859,10 +957,7 @@ export class Host {
         h.cd = HERO_CD * 0.9 ** tr;
         h.atk = this.clock;
         h.face = t.x < h.x ? -1 : 1;
-        const dmg = this.heroDmg(p) * (p.cryT > 0 ? 1.3 : 1);
-        this.hurt(t, dmg, p.id);
-        // a wide swing hits others next to it a little
-        this.near(t.x, t.y, 40, (o) => { if (o !== t && o.owner !== p.id && !o.dead && dist2(o, t) < 40 * 40) this.hurt(o, dmg * 0.4, p.id); });
+        this.hurt(t, this.heroDmg(p) * (p.cryT > 0 ? 1.3 : 1), p.id);
       }
     }
   }
@@ -909,7 +1004,7 @@ export class Host {
           const along = (e.x - tw.x) * ux + (e.y - tw.y) * uy;
           if (along < 0 || along > L) return;
           const off = Math.abs((e.x - tw.x) * uy - (e.y - tw.y) * ux);
-          if (off < e.r + 10) this.hurt(e, dmg, p.id);
+          if (off < e.r + 10) this.hurt(e, dmg, p.id, -1, this.blastHits(e));
         });
         this.fx.push(['r', Math.round(tw.x), Math.round(tw.y - 20), Math.round(ex), Math.round(ey)]);
       } else this.shoot(tw.x, tw.y - 20, t, dmg, p.id, d.splash ?? 0, d.splash ? 5 : 4, d.splash ? 420 : 640);
@@ -1031,7 +1126,7 @@ export class Host {
     const U: number[] = [];
     for (const u of this.units) {
       if (u.dead) continue;
-      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((u.hp / u.max) * 99), (this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (this.squadHits(u) << 3));
+      U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((this.frontHp(u) / (u.max / u.n)) * 99 - 1e-6), (this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0) | (this.squadHits(u) << 4));
     }
     const TW: number[] = [];
     for (const p of this.players.values()) {
@@ -1065,6 +1160,12 @@ export class Host {
 
 /** Squads look a little bigger as they grow. */
 export function squadSize(n: number) { return n <= 1 ? 1 : 1 + Math.min(1, Math.log10(n) / 3) * 0.9; }
+
+/** How wide a squad of `n` soldiers of kind `k` is. A pack spreads out until it's full, then grows like any squad. */
+export function unitR(k: number, n: number) {
+  const { r, pack } = UNITS[k];
+  return pack ? r * Math.sqrt(Math.min(n, pack)) * squadSize(n / pack) : r * squadSize(n);
+}
 
 export function cleanName(s: unknown) {
   return String(s ?? '').replace(/[<>]/g, '').trim().slice(0, 16) || 'Player';

@@ -1,16 +1,18 @@
 // Castle Wars (first called Stack & Siege): build your castle block by block, then fire cannons, catapults and fire mortars at
 // rival kingdoms until their king falls. Wins pay gold for bigger land and stronger pieces.
 // Real physics (planck.js): walls crumble, towers topple and kings get bonked.
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, unlockAudio } from './audio';
 import {
   KINGDOMS, LAND, PIECES, PIECE_ORDER, PLAYER_COLOR, PLAYER_DARK, START_GOLD, STARTER, WEAPONS,
   buildBotCastle, canPlace, cellAt, cleanDesign, designCost, isWeapon, loseReward, removeAt, winReward,
   type Design, type PieceKind, type WeaponKind,
 } from './data';
-import { Battle, arcPoints, type Part } from './sim';
+import { CARDS, Battle, arcPoints, type Part } from './sim';
 import { Renderer, toWorld, type Camera } from './render';
 
 const SAVE_KEY = 'stack-siege-save-v1';
@@ -22,6 +24,8 @@ interface Save {
   design: Design;
   beaten: number; // how many kingdoms in a row you've beaten
   wins: number;
+  /** Battles lost in a row: each one makes the next loss pay more, so you can catch up. */
+  losses?: number;
   seed: number;
 }
 
@@ -97,6 +101,7 @@ const game: GameModule = {
     let screen: Screen = 'title';
     let level = 0; // kingdom being fought
     let rival: Design = [];
+    let foe: { id: number; name: string; w: number } | null = null; // the friend whose castle you attack, or null for a kingdom
     let battle: Battle | null = null;
     let demo: Battle | null = null;
     let tool: PieceKind | 'erase' = 'stone';
@@ -196,6 +201,38 @@ const game: GameModule = {
       demo.autoBoth = true;
     }
 
+    // Friends: attack the castle a friend built. Their real castle is safe, you fight a copy of it.
+    const friends = together<{ w: number }>(root, { game: 'stack-siege', unit: ' 🏆', mix: (_a, b) => b, onChange: () => { friends.playing(true); if (screen === 'map') friendRow(); } });
+    friends.playing(true);
+    friends.score(save.wins);
+    friends.listen<{ to: number }>('look', (from, d) => { if (d?.to === friends.me) friends.send('castle', { to: from.id, land: save.land, d: save.design }); });
+    friends.listen<{ to: number; land: number; d: Design }>('castle', (from, d) => {
+      if (d?.to !== friends.me || screen !== 'map' || !Array.isArray(d.d)) return;
+      const lot = LAND[Math.max(0, Math.min(LAND.length - 1, Math.floor(Number(d.land)) || 0))];
+      const theirs = cleanDesign(d.d.slice(0, 600), lot.w, lot.h);
+      if (!theirs.some((c) => c.k === 'king')) { friends.say(`${from.name}’s castle has no king yet!`); return; }
+      level = Math.min(save.beaten, KINGDOMS.length - 1);
+      save.seed++;
+      rival = theirs;
+      foe = { id: from.id, name: from.name, w: lot.w };
+      setScreen('build');
+    });
+    friends.listen<{ to: number; won: boolean }>('fought', (from, d) => {
+      if (d?.to === friends.me) friends.say(d.won ? `💥 ${from.name} knocked down a copy of your castle! Make it stronger!` : `🛡️ Your castle was too strong for ${from.name}!`);
+    });
+    function friendRow() {
+      const row = screenEl.querySelector<HTMLElement>('.ss-friends');
+      if (!row) return;
+      row.replaceChildren(...friends.others().map((f) => {
+        const b = document.createElement('button');
+        b.className = 'ss-small';
+        b.textContent = `⚔️ Attack ${f.name}’s castle`;
+        b.style.borderColor = f.color;
+        b.onclick = () => { play('click'); friends.send('look', { to: f.id }); };
+        return b;
+      }));
+    }
+
     function showTitle() {
       screenEl.innerHTML = `
         <div class="ss-title">
@@ -225,11 +262,13 @@ const game: GameModule = {
         <div class="ss-panel ss-map">
           <h2>${all ? '👑 You rule every kingdom! 👑' : 'Pick a kingdom to attack'}</h2>
           <p>${all ? 'Fight any of them again for more gold, and keep making your castle bigger.' : 'Beat a kingdom to unlock the next one. Every battle pays gold, even if you lose.'}</p>
+          <div class="ss-row ss-friends"></div>
           <div class="ss-kgrid">${cards}</div>
           <div class="ss-row"><button class="ss-small" data-a="title">⬅ Back</button><button class="ss-small" data-a="reset">Start over</button></div>
         </div>`;
+      friendRow();
       screenEl.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => {
-        b.onclick = () => { play('click'); level = Number(b.dataset.k); save.seed++; rival = buildBotCastle(level, save.seed); setScreen('build'); };
+        b.onclick = () => { play('click'); level = Number(b.dataset.k); foe = null; save.seed++; rival = buildBotCastle(level, save.seed); setScreen('build'); };
       });
       screenEl.querySelector<HTMLButtonElement>('[data-a="title"]')!.onclick = () => setScreen('title');
       const reset = screenEl.querySelector<HTMLButtonElement>('[data-a="reset"]')!;
@@ -257,7 +296,7 @@ const game: GameModule = {
       if (tool !== 'erase' && save.beaten < PIECES[tool].unlock) tool = 'stone';
       infoEl.innerHTML = '';
       refreshBuild();
-      tip(`${K.ruler} of ${K.name}: "${K.taunt}"`, 5);
+      tip(foe ? `Get your castle ready to attack ${foe.name}!` : `${K.ruler} of ${K.name}: "${K.taunt}"`, 5);
     }
     function refreshBuild() {
       palEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === tool));
@@ -337,11 +376,13 @@ const game: GameModule = {
     // ---------- battle ----------
     function startBattle() {
       const K = KINGDOMS[level];
-      battle = new Battle(save.design, land().w, rival, K.w, level, save.seed);
+      const b = battle = new Battle(save.design, land().w, rival, foe?.w ?? K.w, level, save.seed);
+      offerCards(`${foe?.name ?? K.name} awaits!`, CARDS, () => { for (const p of b.parts) p.hp = p.maxHp = PIECES[p.k].hp; b.startLive(); });
+      b.startLive();
       resultShown = false;
       selected = null;
       setScreen('battle');
-      kingsEl.querySelector('.foe .ss-kname')!.textContent = K.ruler;
+      kingsEl.querySelector('.foe .ss-kname')!.textContent = foe?.name ?? K.ruler;
       kingsEl.style.setProperty('--foe', K.color);
       buildArms();
       play('fanfare');
@@ -406,12 +447,16 @@ const game: GameModule = {
       const won = battle.winner === 0;
       const K = KINGDOMS[level];
       const broke = battle.broken[1];
-      const reward = won ? winReward(level, broke) : loseReward(level, broke);
+      const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke) * (1 + 0.5 * Math.min(4, save.losses ?? 0))) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
+      gameEvent('ko', broke);
       save.gold += reward;
-      const firstWin = won && level === save.beaten;
+      save.losses = won ? 0 : (save.losses ?? 0) + 1;
+      if (foe) friends.send('fought', { to: foe.id, won });
+      const firstWin = won && !foe && level === save.beaten;
       if (firstWin) save.beaten = Math.min(KINGDOMS.length, save.beaten + 1);
       if (won) {
         save.wins++;
+        friends.score(save.wins);
         recordStat('stack-siege', 'Battles won');
         recordBest('stack-siege', 'Kingdoms beaten', save.beaten);
       }
@@ -420,14 +465,14 @@ const game: GameModule = {
       setTimeout(() => {
         if (screen !== 'battle') return;
         play(won ? 'win' : 'lose');
-        const hasNext = won && level + 1 < KINGDOMS.length;
+        const hasNext = won && !foe && level + 1 < KINGDOMS.length;
         screenEl.innerHTML = `
           <div class="ss-panel ss-result ${won ? 'won' : 'lost'}">
             <div class="ss-big">${won ? '🏆 VICTORY!' : '💥 Your king fell!'}</div>
-            <p>${won ? `${K.ruler} has been bonked. ${K.name} is yours!` : `${K.ruler} wins this time. Make your castle stronger and try again!`}</p>
+            <p>${foe ? (won ? `You knocked down ${foe.name}’s castle!` : `${foe.name}’s castle held. Make yours stronger and try again!`) : won ? `${K.ruler} has been bonked. ${K.name} is yours!` : `${K.ruler} wins this time. Make your castle stronger and try again!`}</p>
             <div class="ss-reward">+🪙${reward} <small>(${broke} of their pieces smashed)</small></div>
             ${unlocks.length ? `<div class="ss-unlock">New piece: ${unlocks.join(', ')}!</div>` : ''}
-            ${won && level + 1 === KINGDOMS.length && firstWin ? '<div class="ss-unlock">👑 You beat every kingdom! 👑</div>' : ''}
+            ${won && !foe && level + 1 === KINGDOMS.length && firstWin ? '<div class="ss-unlock">👑 You beat every kingdom! 👑</div>' : ''}
             <div class="ss-row">
               <button class="ss-small" data-a="castle">🏰 Back to my castle</button>
               ${hasNext ? `<button class="ss-go" data-a="next">⚔️ Attack ${KINGDOMS[level + 1].name}</button>` : !won ? '<button class="ss-go" data-a="again">🔁 Try again</button>' : ''}
@@ -535,6 +580,7 @@ const game: GameModule = {
         else if (ev.t === 'hit') { R.sparks(ev.x, ev.y, Math.min(10, 2 + ev.power / 4)); if (ev.power > 25) R.shake = Math.max(R.shake, 0.35); if (loud) play(ev.k === 'ground' ? 'thud' : 'thud', Math.min(1, ev.power / 40)); }
         else if (ev.t === 'break') { R.burst(ev.x, ev.y, ev.k); if (loud) play('crack', 0.8); }
         else if (ev.t === 'boom') { R.explosion(ev.x, ev.y, ev.r); if (loud) play('boom'); }
+        else if (ev.t === 'dragon') { if (loud) { play('boom', 0.5); tip(ev.side === 1 ? '🐉 A dragon! It is after your rival!' : '🐉 A dragon! It is after YOUR castle!', 3); } }
         else if (ev.t === 'king') { R.burst(ev.x, ev.y, 'king', 24); R.shake = 1; if (loud) play('king'); }
       }
     }
@@ -568,9 +614,11 @@ const game: GameModule = {
           const m = b.muzzle(aiming.part);
           const W = WEAPONS[aiming.part.k as WeaponKind];
           const speed = W.speed * Math.max(0.15, a.power);
-          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, W.lob ? 0.9 : 0.55));
+          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, modOn('aim') ? 9 : W.lob ? 0.9 : 0.55)); // aim assist shows the whole path
         }
       }
+      b.dragonY = Math.max(6, (cam.groundY - 60) / cam.s - 1.6);
+      if (b.dragon) R.dragon(b.dragon.x, b.dragonY, b.dragon.side === 0 ? -1 : 1, t);
       R.drawParticles();
       R.screen(cam);
       // the power bar while aiming
@@ -665,6 +713,7 @@ const game: GameModule = {
 
     return () => {
       persist();
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

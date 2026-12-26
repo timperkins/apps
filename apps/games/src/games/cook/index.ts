@@ -6,9 +6,11 @@
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
+import { autoKeep, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { playerName, recordStat } from '../../hub/account';
+import { cleanCharacter, getCharacter } from '../../hub/character';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { SnapBuffer, lerp } from '../../net/smooth';
 import { B, PLOTS, RIVAL_SPOTS, World, atTownShop, dirOf, inTownShop, rivalAt, isCrop, isDoor, overlaps, raycast, step, body as makeBody, type Body } from './world';
@@ -24,6 +26,7 @@ import { isMuted, sfx, toggleMute } from './sound';
 
 const GAME_ID = 'cook';
 const NAME_KEY = 'cook-name';
+type Kept = ReturnType<Host['keep']>;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const BOT_LEVELS = ['Easy', 'Normal', 'Hard', 'Super'];
 type Snap = Extract<ToFriend, { t: 's' }>;
@@ -93,6 +96,8 @@ const game: GameModule = {
     let friend: FriendLink | null = null;
     let stopListing: (() => void) | null = null;
     let hostTimer = 0;
+    /** Stops remembering the town (and saves it one last time). */
+    let stopKeep: (() => void) | null = null;
     const keyToId = new Map<number, number>();
     const sendTo = new Map<number, (m: ToFriend, fast?: boolean) => void>();
     let code = '';
@@ -184,10 +189,10 @@ const game: GameModule = {
     }
 
     // ---------- hosting ----------
-    function startHost(name: string, pub: boolean, solo: boolean): Promise<void> {
+    function startHost(name: string, pub: boolean, solo: boolean, kept: Kept | null = null): Promise<void> {
       return (async () => {
         if (!solo) hostLink = await hostRoom();
-        const seed = Math.floor(Math.random() * 1e9);
+        const seed = kept?.seed ?? Math.floor(Math.random() * 1e9);
         host = new Host(seed);
         host.botLevel = botLevel;
         const h = host;
@@ -200,7 +205,11 @@ const game: GameModule = {
         code = hostLink?.code ?? '';
         if (code) partyHosted('cook', code);
         enterPlay();
-        h.addPlayer(0, name);
+        if (kept) h.restore(kept); else h.addPlayer(0, name, false, 1, getCharacter());
+        stopKeep = autoKeep(() => {
+          const p = h.players.get(0);
+          if (p && h.phase !== 'lobby') keepRun(GAME_ID, `💎 ${p.em} emeralds, ${p.served} sold`, h.keep());
+        }, 10);
         if (hostLink) {
           const hl = hostLink;
           let nextId = 1;
@@ -219,7 +228,7 @@ const game: GameModule = {
               if (host.freePlot() < 0) { const bot = [...host.players.values()].reverse().find((p) => p.bot); if (bot) host.removePlayer(bot.id); }
               id = nextId++;
               keyToId.set(key, id);
-              const p = host.addPlayer(id, String(m.name ?? 'Baker'));
+              const p = host.addPlayer(id, String(m.name ?? 'Baker'), false, 1, cleanCharacter(m.look));
               if (!p) { sendTo.get(key)?.({ t: 'full' }); keyToId.delete(key); return; }
               toastAllLocal(`${p.name} joined!`);
               return;
@@ -229,7 +238,7 @@ const game: GameModule = {
             else if (m.t === 'a') host.act(id, m.a);
           });
           if (pub) stopListing = listMe(code, `${name}'s town`, () => host?.players.size ?? 1);
-        } else {
+        } else if (!kept) {
           // just you: a few computer bakers to race
           h.addBot(botLevel); h.addBot(botLevel); h.addBot(botLevel);
         }
@@ -261,7 +270,7 @@ const game: GameModule = {
         showMenu(got ? 'The host closed the game.' : 'Could not join that game.', true);
       });
       enterPlay();
-      link.send({ t: 'hi', name } satisfies ToHost);
+      link.send({ t: 'hi', name, look: getCharacter() } satisfies ToHost);
     }
 
     function enterPlay() {
@@ -276,6 +285,7 @@ const game: GameModule = {
       void sayBye;
       playing = false;
       clearInterval(hostTimer);
+      stopKeep?.(); stopKeep = null;
       stopListing?.(); stopListing = null;
       hostLink?.close(); hostLink = null;
       friend?.close(); friend = null;
@@ -309,6 +319,7 @@ const game: GameModule = {
         <p class="ck-sub">Build a bakery on your patch of gray wool, bake crops into food and sell it to the villagers for emeralds. Hire workers, and sneak into the rival bakeries to steal their emeralds!</p>
         <label class="ck-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
         <div class="ck-lvl"><span>Bots:</span>${BOT_LEVELS.map((l, i) => `<button data-lvl="${i}" class="${i === botLevel ? 'on' : ''}">${l}</button>`).join('')}</div>
+        ${keptNote(GAME_ID) ? `<button class="ck-go ck-keep" data-a="keep">▶ Back to my bakery<small>${esc(keptNote(GAME_ID))}</small></button>` : ''}
         <div class="ck-row"><button class="ck-go" data-a="host">Host a game<small>Friends join by QR code · up to ${MAX_PLAYERS}</small></button><button class="ck-go" data-a="bots">Play with bots<small>You and 3 computer bakers</small></button></div>
         <label class="ck-check"><input type="checkbox" data-a="public" checked> Show my game in the online list</label>
         <form class="ck-join"><input class="ck-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
@@ -343,7 +354,10 @@ const game: GameModule = {
         const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
         if (a === 'exit') onExit();
         else if (a === 'refresh') void refreshOnline();
-        else if (a === 'bots' && !busy) { busy = true; await startHost(name(), false, true); }
+        else if (a === 'keep' && !busy) {
+          const k = keptRun<Kept>(GAME_ID);
+          if (k) { busy = true; await startHost(name(), false, true, k); } else showMenu('That bakery could not be opened. Start a new one!', true);
+        } else if (a === 'bots' && !busy) { busy = true; await startHost(name(), false, true); }
         else if (a === 'host' && !busy) {
           busy = true; say('Making a code…');
           const pub = screen.querySelector<HTMLInputElement>('[data-a="public"]')!.checked;
@@ -360,7 +374,7 @@ const game: GameModule = {
       if (ticket?.mode === 'join') void doJoin(ticket.code);
       else if (ticket?.mode === 'host') screen.querySelector<HTMLElement>('[data-a="host"]')!.click();
       else if (autoJoin && !msg) { const c = autoJoin; autoJoin = null; void doJoin(c); }
-      else if (!msg && !autoTried && autoJoinOn()) {
+      else if (!msg && !autoTried && autoJoinOn() && !keptNote(GAME_ID)) {
         // Tim's setting on the game picker: auto-join an online game, or host one, instead of waiting in the lobby.
         autoTried = true; busy = true;
         void autoJoinOrHost({
@@ -839,7 +853,7 @@ const game: GameModule = {
           const o = pa.get(p[0]) ?? p;
           const r = names.get(p[0]);
           let dyaw = p[4] - o[4]; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-          return { id: p[0], x: lerp(o[1], p[1], f), y: lerp(o[2], p[2], f), z: lerp(o[3], p[3], f), yaw: o[4] + dyaw * f, pitch: lerp(o[5], p[5], f), held: p[6], loot: p[7], name: r?.name ?? '…', color: r?.color ?? 0 };
+          return { id: p[0], x: lerp(o[1], p[1], f), y: lerp(o[2], p[2], f), z: lerp(o[3], p[3], f), yaw: o[4] + dyaw * f, pitch: lerp(o[5], p[5], f), held: p[6], loot: p[7], name: r?.name ?? '…', look: r?.look, color: r?.color ?? 0 };
         });
         ren.syncPlayers(ps, myId);
         const na = new Map(a.n.map((n) => [n[0], n]));

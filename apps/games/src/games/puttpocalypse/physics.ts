@@ -10,6 +10,9 @@ export const MIN_SHOT = 50;
 export const W = 360; // every hole is drawn in a 360 x 640 world
 export const H = 640;
 
+/** What mods and power cards change. The game sets these; everything else leaves them alone. */
+export const TUNE = { cup: 1, pull: 0, power: 1, sink: 1, ghost: false };
+
 export type Pt = [number, number];
 export type Zone = { x: number; y: number; w: number; h: number } | { cx: number; cy: number; r: number };
 
@@ -134,7 +137,7 @@ export function createSim(def: HoleDef): Sim {
 
 /** Hit the ball. angle in radians, power 0..1. */
 export function shoot(s: Sim, angle: number, power: number) {
-  const sp = MIN_SHOT + (MAX_SHOT - MIN_SHOT) * Math.max(0, Math.min(1, power));
+  const sp = MIN_SHOT + (MAX_SHOT - MIN_SHOT) * Math.max(0, Math.min(1, power)) * TUNE.power;
   s.lastX = s.x;
   s.lastY = s.y;
   s.vx = Math.cos(angle) * sp;
@@ -212,7 +215,7 @@ function collide(s: Sim) {
     if (hit > best) best = hit;
   }
   const def = s.def;
-  (def.movers ?? []).forEach((m) => {
+  if (!TUNE.ghost) (def.movers ?? []).forEach((m) => {
     const p = moverAt(m, s.t);
     const x0 = p.x;
     const y0 = p.y;
@@ -228,7 +231,7 @@ function collide(s: Sim) {
       if (hit > best) best = hit;
     }
   });
-  (def.spinners ?? []).forEach((sp, si) => {
+  if (!TUNE.ghost) (def.spinners ?? []).forEach((sp, si) => {
     const a0 = spinAngle(sp, s.t);
     for (let k = 0; k < sp.arms; k++) {
       const a = a0 + (k * Math.PI * 2) / sp.arms;
@@ -354,8 +357,13 @@ export function step(s: Sim, dt: number) {
   const dy = cy - s.y;
   const d = Math.hypot(dx, dy);
   const speed = Math.hypot(s.vx, s.vy);
-  if (d < CUP_R) {
-    if (speed < SINK_SPEED) {
+  if (TUNE.pull && !s.rest && d < TUNE.pull && d > 1) {
+    // the magnet cup
+    s.vx += (dx / d) * 900 * dt;
+    s.vy += (dy / d) * 900 * dt;
+  }
+  if (d < CUP_R * TUNE.cup) {
+    if (speed < SINK_SPEED * TUNE.sink) {
       s.sunk = true;
       s.x = cx;
       s.y = cy;

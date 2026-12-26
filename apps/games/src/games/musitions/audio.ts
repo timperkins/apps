@@ -48,6 +48,11 @@ function osc(type: OscillatorType, freq: number, t: number, dur: number, vol: nu
   return o;
 }
 
+/** A friend's note from far away: soft, so it goes along with your own song. */
+export function farNote(lane: number) {
+  if (ctx) osc('sine', laneFreq(lane), ctx.currentTime, 0.7, 0.07);
+}
+
 export function playNote(lane: number, inst: Instrument, len = 0.5) {
   if (!ctx || !master) return;
   const t = ctx.currentTime;

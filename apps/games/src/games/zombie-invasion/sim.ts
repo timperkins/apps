@@ -8,7 +8,9 @@
 // - You start with a bat and a crossbow and 100 health. Level up health (+25 a level, up to 1,000), melee
 //   (bat → spiked bat → machete → battle axe → Death Scythe) and ranged (crossbow → fast bow → multi-shot bow →
 //   repeater → bazooka).
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { cleanCharacter, type Character } from '../../hub/character';
+import { CURE_REACH, JOBS, addHelper, cureTarget, helperName, helperTick, type Helper } from './helpers';
 import { DOWN_RAMP, FLOOR_Y, GATE_LEN, GATES, GROUND_Y, HALF, HIGH, PIT, UP_RAMP, floorAt } from './map';
 
 export const MAX_PLAYERS = 8;
@@ -33,6 +35,22 @@ export const RANGED: Ranged[] = [
 ];
 export const HP_BASE = 100, HP_STEP = 25, HP_MAX = 1000;
 export const HP_LEVELS = (HP_MAX - HP_BASE) / HP_STEP; // 36
+/** Advanced mode's cards, one pick after every wave. */
+const CARDS: Card[] = [
+  { id: 'dmg', icon: '💪', name: 'Strong Arms', note: 'You hit 25% harder.' },
+  { id: 'rate', icon: '⚡', name: 'Quick Hands', note: 'You attack 18% faster.' },
+  { id: 'multi', icon: '🎯', name: 'Extra Arrow', note: 'Shoot one more arrow every time.', max: 4 },
+  { id: 'boom', icon: '💥', name: 'Boom Tips', note: 'Arrows may explode (20% more often each time).', max: 4 },
+  { id: 'vamp', icon: '❤️', name: 'Snack Break', note: 'Heal 4 health for every zombie you knock out.' },
+  { id: 'skin', icon: '🛡️', name: 'Thick Jacket', note: 'Zombies hurt you 15% less.' },
+  { id: 'ice', icon: '❄️', name: 'Frosty Hits', note: 'Your hits slow zombies down for longer.', max: 3 },
+  { id: 'turret', icon: '🔧', name: 'Turret Tune-up', note: 'Your turrets do 40% more damage.' },
+  { id: 'cash', icon: '💰', name: 'Deep Pockets', note: 'Zombies pay 30% more.' },
+  { id: 'chain', icon: '🌩️', name: 'Zap Chain', note: 'Knocking one out zaps another one close by.', max: 3 },
+];
+/** Special zombies in Advanced mode. The number is added to a zombie's kind (x10) so everyone's screen can show it. */
+export const ELITE = { none: 0, tank: 1, fast: 2, bomber: 3 } as const;
+
 export const hpCost = (lv: number) => 50 + lv * 15;
 export const maxHp = (lv: number) => HP_BASE + HP_STEP * lv;
 
@@ -48,13 +66,18 @@ export const BOMB = { r: 5.5, dmg: 450 };
 export const BARRICADE = { hl: 1.9, hd: 0.4 };
 
 // ---------- zombies ----------
-export const ZK = { walker: 0, runner: 1, brute: 2, giant: 3 } as const;
+export const ZK = { walker: 0, runner: 1, brute: 2, giant: 3, colossus: 4 } as const;
 export const ZOMBIES = [
   { name: 'Walker', hp: 40, speed: 1.8, dmg: 10, cd: 1.0, reach: 1.1, r: 0.35, money: 10 },
   { name: 'Runner', hp: 26, speed: 3.7, dmg: 7, cd: 0.7, reach: 1.0, r: 0.32, money: 15 },
   { name: 'Brute', hp: 220, speed: 1.15, dmg: 26, cd: 1.4, reach: 1.5, r: 0.55, money: 40 },
   { name: 'Giant', hp: 1600, speed: 1.0, dmg: 45, cd: 1.6, reach: 2.2, r: 0.9, money: 300 },
+  { name: 'Colossus', hp: 2200, speed: 1.15, dmg: 40, cd: 1.8, reach: 3.2, r: 1.7, money: 800 },
 ];
+/** MONSTER MODE: a truck you call when its fuel is full, and the Colossus, whose slams you have to run from. */
+export const TRUCK = { hp: 500, secs: 25, fuel: 1.5, perKo: 4, dmg: 24, reach: 1.7 };
+export const SLAM = { every: 6, warn: 1.3, r: 4.5, dmg: 45 };
+export const colossusWave = (wave: number) => wave % 4 === 3;
 export const MAX_ALIVE = 32;
 /** Every couple of waves the zombies get tougher. */
 export const toughness = (wave: number) => 1 + 0.22 * Math.floor((wave - 1) / 2);
@@ -111,9 +134,9 @@ export function step(b: Body, mx: number, mz: number, jump: boolean, speed: numb
     else if (dz && tryMove(b.x, b.z + dz)) b.z += dz;
   }
   const f = floorAt(b.x, b.z);
-  if (jump && b.ground) { b.vy = JUMP; b.ground = false; }
+  if (jump && b.ground) { b.vy = JUMP * (player && modOn('moon') ? 1.7 : 1); b.ground = false; }
   if (b.ground && b.y - f < STEP_UP && b.vy <= 0) { b.y = f; b.vy = 0; return; }
-  b.vy -= GRAV * dt;
+  b.vy -= GRAV * (player && modOn('moon') ? 0.45 : 1) * dt;
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; } else b.ground = false;
 }
@@ -165,18 +188,24 @@ export type ToHost =
   | { t: 'atk'; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
   | { t: 'buy'; what: 'hp' | 'melee' | 'ranged' }
   | { t: 'place'; item: number; x: number; z: number; rot: number }
-  | { t: 'skip' };
+  | { t: 'skip' }
+  /** Use this wave's cure on the zombie in front of you. */
+  | { t: 'cure' }
+  /** MONSTER MODE: call your truck, or hop out of it. */
+  | { t: 'truck' };
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; wave: number; endAt: number; left: number; best: number }
+  | { t: 'state'; phase: Phase; wave: number; endAt: number; left: number; best: number; monster?: boolean }
   | { t: 'roster'; ps: [number, string, Character][] }
   /** Snapshot. ps: id, x, y, z, yaw, pitch, hp, max, held, swing, dead, melee, ranged (x100 for positions and angles).
-   *  zs: id, kind, x, y, z, yaw, hp %, attacking. os: id, type, x, z, rot, hp %, aim. pr: kind, x, y, z, yaw. */
-  | { t: 's'; time: number; ps: number[]; zs: number[]; os: number[]; pr: number[] }
-  | { t: 'me'; money: number; hpLv: number; melee: number; ranged: number; kills: number }
+   *  zs: id, kind, x, y, z, yaw, hp %, attacking. os: id, type, x, z, rot, hp %, aim. pr: kind, x, y, z, yaw. hs: the helpers (helpers.ts). */
+  | { t: 's'; time: number; ps: number[]; zs: number[]; os: number[]; pr: number[]; hs: number[]; /** Trucks being driven: id, health. */ tr?: number[] }
+  | { t: 'me'; money: number; hpLv: number; melee: number; ranged: number; kills: number; cures: number; /** Truck fuel, 0 to 100. */ fuel?: number }
+  /** A zombie turned back into a person. by: whose cure it was, lv: over 1 if a helper you had got better instead. */
+  | { t: 'cured'; id: number; job: number; by: number; lv: number; x: number; y: number; z: number }
   | { t: 'tp'; x: number; y: number; z: number }
-  | { t: 'fx'; k: 'boom' | 'hit' | 'ko' | 'shot' | 'swing' | 'break' | 'hurt'; x: number; y: number; z: number; r?: number; a?: number[]; c?: number }
+  | { t: 'fx'; k: 'boom' | 'hit' | 'ko' | 'shot' | 'swing' | 'break' | 'hurt' | 'warn' | 'fling' | 'say' | 'toss' | 'tap' | 'sing'; x: number; y: number; z: number; r?: number; a?: number[]; c?: number; s?: string }
   | { t: 'msg'; text: string }
   | { t: 'over'; wave: number };
 export const PS = 13, ZS = 8, OS = 7, PR = 6;
@@ -187,11 +216,17 @@ export interface P {
   x: number; y: number; z: number; yaw: number; pitch: number; held: number;
   hp: number; dead: number; swing: number; cd: number;
   money: number; hpLv: number; melee: number; ranged: number; kills: number;
+  /** MONSTER MODE: truck health (0: walking), when it runs out, fuel, and how fast it's going. */
+  truck: number; truckEnd: number; fuel: number; lx: number; lz: number; v: number;
+  /** Cures left this wave. */
+  cures: number;
 }
-interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; body: Body; cd: number; atk: number; dmg: number; stuck: number }
+export interface Z { id: number; kind: number; x: number; y: number; z: number; yaw: number; hp: number; max: number; elite: number; slow: number; body: Body; cd: number; atk: number; dmg: number; stuck: number; /** Dancing to the Pop Star until then. */ dance: number; /** The Colossus's next slam, and when a truck can hit this one again. */ slamAt?: number; slam?: { x: number; y: number; z: number; at: number }; run?: number }
 export interface O { id: number; type: number; x: number; y: number; z: number; rot: number; hp: number; max: number; owner: number; cd: number; aim: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; hit: Set<number> }
 
+/** Which wave you've safely finished if you're knocked out on `wave`: every 5th one (the Giant's) counts. */
+export const checkpoint = (wave: number) => Math.floor(Math.max(0, wave - 1) / 5) * 5;
 export const REST_SECS = 20, FIRST_REST = 15, OVER_SECS = 10, RESPAWN = 6;
 const SPAWN_AT: [number, number] = [0, 6];
 
@@ -199,9 +234,14 @@ export class Host {
   players = new Map<number, P>();
   zombies = new Map<number, Z>();
   objs = new Map<number, O>();
+  /** The people you cured. */
+  helpers: Helper[] = [];
+  nextHelper = Math.floor(Math.random() * 40);
   phase: Phase = 'rest';
   wave = 0;
   best = 0;
+  /** MONSTER MODE is on, for everyone in the game. */
+  monster = false;
   endAt = FIRST_REST;
   out: { to: number; m: ToFriend }[] = [];
   private projs: Proj[] = [];
@@ -219,7 +259,9 @@ export class Host {
   now() { return (performance.now() - this.start) / 1000; }
   private send(to: number, m: ToFriend) { this.out.push({ to, m }); }
   toast(text: string) { this.send(-1, { t: 'msg', text }); }
-  private fx(m: Omit<Extract<ToFriend, { t: 'fx' }>, 't'>) { this.send(-1, { t: 'fx', ...m }); }
+  fx(m: Omit<Extract<ToFriend, { t: 'fx' }>, 't'>) { this.send(-1, { t: 'fx', ...m }); }
+  touchMe(id: number) { this.dirtyMe.add(id); }
+  addObj(o: Omit<O, 'id'>) { const id = this.nextO++; this.objs.set(id, { ...o, id }); }
   humans() { return this.players.size; }
   left() { return this.queue.length + this.zombies.size; }
 
@@ -230,7 +272,8 @@ export class Host {
       id, name: name.slice(0, 14) || 'Survivor', look: cleanCharacter(look),
       x: SPAWN_AT[0], y: FLOOR_Y, z: SPAWN_AT[1], yaw: Math.PI, pitch: 0, held: 1,
       hp: 0, dead: 0, swing: 0, cd: 0,
-      money: save ? n(save.money, 1e9) : 200, hpLv: n(save?.hpLv, HP_LEVELS), melee: n(save?.melee, MELEE.length - 1), ranged: n(save?.ranged, RANGED.length - 1), kills: 0,
+      money: save ? n(save.money, 1e9) : 200, hpLv: n(save?.hpLv, HP_LEVELS), melee: n(save?.melee, MELEE.length - 1), ranged: n(save?.ranged, RANGED.length - 1), kills: 0, cures: 1,
+      truck: 0, truckEnd: 0, fuel: 100, lx: 0, lz: 0, v: 0,
     };
     this.players.set(id, p);
     this.respawn(p);
@@ -254,7 +297,7 @@ export class Host {
     const a = Math.random() * Math.PI * 2;
     p.x = SPAWN_AT[0] + Math.cos(a) * 1.5; p.y = FLOOR_Y; p.z = SPAWN_AT[1] + Math.sin(a) * 1.5;
     p.hp = maxHp(p.hpLv);
-    p.dead = 0;
+    p.dead = 0; p.truck = 0;
     this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z });
   }
 
@@ -271,7 +314,8 @@ export class Host {
         if (p.dead || this.phase === 'over') return;
         const w = p.held ? RANGED[p.ranged] : MELEE[p.melee];
         if (t < p.cd - 0.05) return;
-        p.cd = t + w.cd;
+        const mine = id === 0;
+        p.cd = t + w.cd * (mine ? Math.pow(0.82, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1);
         p.swing++;
         const l = Math.hypot(m.dx, m.dy, m.dz) || 1;
         if (p.held) this.shoot(p, m.ox, m.oy, m.oz, m.dx / l, m.dy / l, m.dz / l);
@@ -308,6 +352,29 @@ export class Host {
         this.dirtyMe.add(id);
         break;
       }
+      case 'truck':
+        if (!this.monster || p.dead || this.phase === 'over') return;
+        if (p.truck > 0) this.truckDone(p, false);
+        else if (p.fuel >= 100) {
+          p.truck = TRUCK.hp; p.truckEnd = t + TRUCK.secs; p.fuel = 0; p.lx = p.x; p.lz = p.z; p.v = 0;
+          for (const q of this.players.values()) if (q !== p) this.send(q.id, { t: 'msg', text: `🚙 ${p.name} is driving a MONSTER TRUCK!` });
+          this.dirtyMe.add(id);
+        }
+        break;
+      case 'cure': {
+        if (p.dead || this.phase !== 'wave') return;
+        if (!p.cures) { this.send(id, { t: 'msg', text: '💉 You get a new cure next wave' }); return; }
+        const z = cureTarget(this.zombies.values(), p.x, p.y, p.z, p.yaw);
+        if (!z) { this.send(id, { t: 'msg', text: `💉 Get within ${CURE_REACH} steps of a zombie to cure it` }); return; }
+        p.cures--;
+        this.dirtyMe.add(id);
+        this.zombies.delete(z.id);
+        const { helper: h, fresh } = addHelper(this, z, id);
+        this.send(-1, { t: 'cured', id: h.id, job: h.job, by: id, lv: h.lv, x: z.x, y: z.y, z: z.z });
+        this.toast(fresh ? `${JOBS[h.job].icon} ${p.name} cured ${helperName(h.id, h.job)}, who ${JOBS[h.job].about}!` : `${JOBS[h.job].icon} ${helperName(h.id, h.job)} got even better (level ${h.lv})!`);
+        this.stateDirty = true;
+        break;
+      }
       case 'skip':
         if (id === 0 && this.phase === 'rest') this.endAt = Math.min(this.endAt, t + 0.5);
         break;
@@ -327,7 +394,7 @@ export class Host {
     }
     hits.sort((a, b) => a[0] - b[0]);
     for (const [, z] of hits.slice(0, w.hits)) {
-      this.hurt(z, w.dmg, p.id, 1);
+      this.hurt(z, w.dmg * this.might(p.id), p.id, 1);
       const d = Math.hypot(z.x - p.x, z.z - p.z) || 1;
       const kb = z.kind >= ZK.brute ? 0.15 : 0.6;
       z.body.x += ((z.x - p.x) / d) * kb; z.body.z += ((z.z - p.z) / d) * kb;
@@ -340,16 +407,23 @@ export class Host {
   private shoot(p: P, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     const w = RANGED[p.ranged];
     if (Math.hypot(ox - p.x, oz - p.z) > 2 || Math.abs(oy - p.y - 1.4) > 1.5) { ox = p.x; oy = p.y + 1.4; oz = p.z; }
-    for (let i = 0; i < w.shots; i++) {
-      const spread = (i - (w.shots - 1) / 2) * 0.11;
+    const mine = p.id === 0, shots = w.shots + (mine ? perk('multi') + (modOn('multishot') ? 4 : 0) : 0);
+    for (let i = 0; i < shots; i++) {
+      const spread = (i - (shots - 1) / 2) * 0.11;
+      const splash = w.splash || (mine && (modOn('boomshot') || Math.random() < perk('boom') * 0.2) ? 2.6 : 0);
       const c = Math.cos(spread), s = Math.sin(spread);
       const vx = dx * c - dz * s, vz = dx * s + dz * c;
-      this.projs.push({ kind: w.splash ? 1 : 0, x: ox, y: oy, z: oz, vx: vx * w.speed, vy: dy * w.speed, vz: vz * w.speed, life: 2, owner: p.id, dmg: w.dmg, splash: w.splash, hit: new Set() });
+      this.projs.push({ kind: w.splash ? 1 : 0, x: ox, y: oy, z: oz, vx: vx * w.speed, vy: dy * w.speed, vz: vz * w.speed, life: 2, owner: p.id, dmg: w.dmg * this.might(p.id), splash, hit: new Set() });
     }
   }
 
-  private hurt(z: Z, dmg: number, owner: number, share: number) {
+  /** How much harder this player hits (mods and cards only help whoever's game it is). */
+  private might(id: number) { return id === 0 ? (1 + perk('dmg') * 0.25) * (modOn('mega') ? 4 : 1) : 1; }
+
+  hurt(z: Z, dmg: number, owner: number, share: number, zap = false) {
     if (z.hp <= 0) return;
+    if (z.elite === ELITE.tank) dmg *= 0.6;
+    if (owner === 0 && perk('ice')) z.slow = this.now() + perk('ice') * 1.2;
     z.hp -= dmg;
     this.fx({ k: 'hit', x: z.x, y: z.y + 1.2, z: z.z, r: Math.round(dmg) });
     if (z.hp > 0) return;
@@ -357,12 +431,29 @@ export class Host {
     const k = ZOMBIES[z.kind];
     const p = this.players.get(owner);
     if (p) {
-      p.money += Math.round(k.money * share * (1 + 0.1 * Math.floor((this.wave - 1) / 2)));
+      p.money += Math.round(k.money * (z.elite ? 2.5 : 1) * share * (owner === 0 ? (1 + perk('cash') * 0.3) * (modOn('rich') ? 5 : 1) : 1) * (1 + 0.1 * Math.floor((this.wave - 1) / 2)));
       p.kills++;
+      if (this.monster && !p.truck) p.fuel = Math.min(100, p.fuel + TRUCK.perKo * share);
       this.dirtyMe.add(p.id);
+      if (owner === 0) {
+        gameEvent('ko');
+        if (perk('vamp') && !p.dead) p.hp = Math.min(maxHp(p.hpLv), p.hp + perk('vamp') * 4);
+        if (perk('chain') && !zap) {
+          let near: Z | null = null, nd = 7;
+          for (const o of this.zombies.values()) { const d = Math.hypot(o.x - z.x, o.z - z.z); if (d < nd) { nd = d; near = o; } }
+          if (near) { this.fx({ k: 'shot', x: z.x, y: z.y + 1, z: z.z, a: [near.x, near.y + 1.1, near.z] }); this.hurt(near, 40 * perk('chain'), 0, 1, true); }
+        }
+      }
     }
+    if (z.elite === ELITE.bomber) this.burstNear(z);
     this.fx({ k: 'ko', x: z.x, y: z.y, z: z.z, c: z.kind });
     this.stateDirty = true;
+  }
+
+  /** A bomber zombie goes pop: step back! It hurts other zombies too. */
+  private burstNear(z: Z) {
+    this.explode(z.x, z.y + 0.8, z.z, 3.2, 90, -1, 0);
+    for (const p of this.players.values()) if (!p.dead && Math.hypot(p.x - z.x, p.z - z.z) < 3 && Math.abs(p.y - z.y) < 2) this.hurtPlayer(p, 22);
   }
 
   private hurtObj(o: O, dmg: number) {
@@ -384,39 +475,104 @@ export class Host {
     for (const o of [...this.objs.values()]) if (o.type === OBJ.bomb && Math.hypot(o.x - x, o.z - z) < r * 0.6) this.hurtObj(o, 999);
   }
 
+  // ---------- MONSTER MODE ----------
+  private truckDone(p: P, boom: boolean) {
+    p.truck = 0;
+    if (boom) this.explode(p.x, p.y + 1, p.z, 5, 200 * this.might(p.id), p.id, 1);
+    this.dirtyMe.add(p.id);
+  }
+
+  private truckTick(p: P, t: number, dt: number) {
+    if (!p.truck) {
+      const was = Math.floor(p.fuel);
+      p.fuel = Math.min(100, p.fuel + TRUCK.fuel * dt);
+      if (Math.floor(p.fuel) !== was) this.dirtyMe.add(p.id);
+      return;
+    }
+    if (t >= p.truckEnd) { this.truckDone(p, true); return; }
+    // how fast it's really going, from where it's been (smoothed: friends' places come in steps)
+    const d = Math.hypot(p.x - p.lx, p.z - p.lz);
+    p.lx = p.x; p.lz = p.z;
+    p.v += (Math.min(16, d / Math.max(dt, 0.001)) - p.v) * Math.min(1, dt * 9);
+    if (p.v < 2.5) return;
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    for (const z of [...this.zombies.values()]) {
+      const ox = z.x - p.x, oz = z.z - p.z, along = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx), r = ZOMBIES[z.kind].r;
+      if (t < (z.run ?? 0) || Math.abs(z.y - p.y) > 2.2 || Math.abs(along) > TRUCK.reach + 1 + r || side > TRUCK.reach - 0.3 + r) continue;
+      z.run = t + 0.5;
+      const big = z.kind >= ZK.giant;
+      this.hurt(z, TRUCK.dmg * p.v * (big ? 0.4 : 1) * this.might(p.id), p.id, 1);
+      if (z.hp <= 0) this.fx({ k: 'fling', x: z.x, y: z.y, z: z.z, c: z.id, a: [fx * p.v + ox, fz * p.v + oz] });
+      else if (!big) { z.body.x += fx * 1.4; z.body.z += fz * 1.4; z.body.vy = 6; z.body.ground = false; }
+    }
+  }
+
+  /** The Colossus lifts its fists: a red circle shows where they'll land. */
+  private slamTick(z: Z, t: number) {
+    z.slamAt ??= t + 5;
+    if (z.slam && t >= z.slam.at) {
+      const s = z.slam;
+      z.slam = undefined;
+      this.fx({ k: 'boom', x: s.x, y: s.y, z: s.z, r: SLAM.r });
+      for (const p of this.players.values()) if (!p.dead && Math.hypot(p.x - s.x, p.z - s.z) < SLAM.r && Math.abs(p.y - s.y) < 2.5) this.hurtPlayer(p, SLAM.dmg);
+      for (const o of [...this.objs.values()]) if (Math.hypot(o.x - s.x, o.z - s.z) < SLAM.r) this.hurtObj(o, 120);
+    }
+    if (z.slam || t < z.slamAt) return;
+    let near: P | null = null, nd = 24;
+    for (const p of this.players.values()) { const d = Math.hypot(p.x - z.x, p.z - z.z); if (!p.dead && d < nd) { nd = d; near = p; } }
+    if (!near) return;
+    z.slamAt = t + SLAM.every;
+    z.atk = t + SLAM.warn + 0.3;
+    z.slam = { x: near.x, y: near.y, z: near.z, at: t + SLAM.warn };
+    this.fx({ k: 'warn', x: near.x, y: near.y, z: near.z, r: SLAM.r });
+  }
+
   // ---------- waves ----------
+  /** The gate most of this wave uses, or -1 for all of them evenly. */
+  private rush = -1;
+
   private startWave() {
     this.wave++;
     this.phase = 'wave';
     this.queue = waveList(this.wave, Math.floor(Math.random() * 1e9) + 1);
+    const colossus = this.monster && colossusWave(this.wave);
+    if (colossus) this.queue.splice(3, 0, ZK.colossus);
     this.spawnAt = this.now() + 1;
+    // from wave 3 some waves pour in through one gate, a different one each time
+    const from = Math.floor(Math.random() * GATES.length);
+    this.rush = this.wave < 3 || Math.random() < 0.35 ? -1 : from === this.rush ? (from + 1) % GATES.length : from;
+    for (const p of this.players.values()) { p.cures = 1; this.dirtyMe.add(p.id); }
     this.stateDirty = true;
     const t = toughness(this.wave);
     if (this.wave > 1 && this.wave % 2 === 1) this.toast(`The zombies are getting tougher! (${Math.round(t * 100)}% health)`);
+    if (this.wave === 2 && advanced()) this.toast('🔥 Advanced: glowing zombies! 🔵 tough, 🟡 fast, 🔴 go pop');
     if (this.wave % 5 === 0) this.toast('⚠️ A GIANT is coming!');
+    if (this.rush >= 0) this.toast(`🚪 Most of them are coming from the ${GATES[this.rush].name} gate!`);
   }
 
   private spawnZombie(kind: number) {
-    const g = GATES[Math.floor(Math.random() * GATES.length)];
+    const g = GATES[this.rush >= 0 && Math.random() < 0.7 ? this.rush : Math.floor(Math.random() * GATES.length)];
     const across = (Math.random() - 0.5) * (g.w - 1);
     const back = GATE_LEN + 2 + Math.random() * 6;
     const x = g.x + g.dx * back + (g.dz ? across : 0), z = g.z + g.dz * back + (g.dx ? across : 0);
     const k = ZOMBIES[kind];
     const tough = toughness(this.wave);
-    const hp = Math.round(k.hp * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1));
+    const elite = advanced() && this.wave > 1 && kind < ZK.giant && Math.random() < Math.min(0.45, 0.1 + this.wave * 0.025) ? 1 + Math.floor(Math.random() * 3) : 0;
+    const hp = Math.round(k.hp * (elite === ELITE.tank ? 1.6 : 1) * tough * (kind === ZK.giant ? 1 + this.wave / 10 : 1) * (kind === ZK.colossus ? 1 + (this.players.size - 1) * 0.5 : 1));
     const zb: Z = {
-      id: this.nextZ++, kind, x, y: GROUND_Y, z, yaw: Math.atan2(-g.dx, -g.dz), hp, max: hp,
-      body: { x, y: GROUND_Y, z, vy: 0, ground: true }, cd: 0, atk: 0, dmg: k.dmg * (1 + 0.1 * Math.floor((this.wave - 1) / 2)), stuck: 0,
+      id: this.nextZ++, kind, x, y: GROUND_Y, z, yaw: Math.atan2(-g.dx, -g.dz), hp, max: hp, elite, slow: 0,
+      body: { x, y: GROUND_Y, z, vy: 0, ground: true }, cd: 0, atk: 0, dmg: k.dmg * (1 + 0.1 * Math.floor((this.wave - 1) / 2)), stuck: 0, dance: 0,
     };
     this.zombies.set(zb.id, zb);
   }
 
+  /** After everyone is knocked out: back to the last Giant you beat, with what you built. Before wave 6 it's a fresh start. */
   private reset() {
     this.zombies.clear();
-    this.objs.clear();
     this.projs = [];
     this.queue = [];
-    this.wave = 0;
+    this.wave = checkpoint(this.wave);
+    if (!this.wave) { this.objs.clear(); this.helpers = []; resetPerks(); }
     this.phase = 'rest';
     this.endAt = this.now() + FIRST_REST;
     for (const p of this.players.values()) { this.respawn(p); this.dirtyMe.add(p.id); }
@@ -444,6 +600,8 @@ export class Host {
           this.dirtyMe.add(p.id);
         }
         this.toast(`Wave ${this.wave} cleared! +$${bonus} and full health`);
+        gameEvent('win');
+        offerCards(`Wave ${this.wave} cleared!`, CARDS);
         this.stateDirty = true;
       }
     }
@@ -452,6 +610,7 @@ export class Host {
     for (const p of this.players.values()) {
       if (p.dead) { if (t >= p.dead) this.respawn(p); }
       if (!p.dead) alive++;
+      if (this.monster && !p.dead) this.truckTick(p, t, dt);
     }
     if (this.phase === 'wave' && this.players.size && !alive) {
       this.phase = 'over';
@@ -462,11 +621,12 @@ export class Host {
     }
     this.zombieTick(t, dt);
     this.turretTick(t);
+    helperTick(this, t, dt);
     this.projTick(dt);
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, wave: this.wave, endAt: this.endAt, left: this.left(), best: this.best });
+      this.send(-1, { t: 'state', phase: this.phase, wave: this.wave, endAt: this.endAt, left: this.left(), best: this.best, monster: this.monster });
     }
     if (this.rosterDirty) {
       this.rosterDirty = false;
@@ -474,7 +634,7 @@ export class Host {
     }
     for (const id of this.dirtyMe) {
       const p = this.players.get(id);
-      if (p) this.send(id, { t: 'me', money: p.money, hpLv: p.hpLv, melee: p.melee, ranged: p.ranged, kills: p.kills });
+      if (p) this.send(id, { t: 'me', money: p.money, hpLv: p.hpLv, melee: p.melee, ranged: p.ranged, kills: p.kills, cures: p.cures, fuel: Math.floor(p.fuel) });
     }
     this.dirtyMe.clear();
   }
@@ -495,6 +655,8 @@ export class Host {
     const zs = [...this.zombies.values()];
     for (const z of zs) {
       const k = ZOMBIES[z.kind];
+      if (z.kind === ZK.colossus) { this.slamTick(z, t); if (z.slam) continue; }
+      else if (z.dance > t) { z.yaw += dt * 5; continue; } // the Colossus doesn't dance
       // who to go after: the closest player, or a turret that's closer
       let tx = 0, ty = 0, tz = 0, best = Infinity, targetP: P | null = null, targetO: O | null = null;
       for (const p of ps) { const d = Math.hypot(p.x - z.x, p.z - z.z) + Math.abs(p.y - z.y) * 3; if (d < best) { best = d; tx = p.x; ty = p.y; tz = p.z; targetP = p; } }
@@ -533,7 +695,7 @@ export class Host {
         const dx = z.body.x - o.body.x, dz = z.body.z - o.body.z, d = Math.hypot(dx, dz), min = k.r + ZOMBIES[o.kind].r;
         if (d > 0 && d < min) { z.body.x += (dx / d) * (min - d) * 0.3; z.body.z += (dz / d) * (min - d) * 0.3; }
       }
-      const speed = k.speed * (1 + Math.min(0.4, this.wave * 0.015));
+      const speed = k.speed * (z.elite === ELITE.fast ? 1.5 : 1) * (z.slow > t ? 0.5 : 1) * (modOn('sleepy') ? 0.5 : 1) * (1 + Math.min(0.4, this.wave * 0.015));
       const r = k.r;
       step(z.body, ml > 0.3 ? mx : 0, ml > 0.3 ? mz : 0, false, speed, dt, false, (nx, nz) => !!this.barricadeAt(nx, nz, r));
       z.x = z.body.x; z.y = z.body.y; z.z = z.body.z;
@@ -542,6 +704,13 @@ export class Host {
 
   private hurtPlayer(p: P, dmg: number) {
     if (p.dead) return;
+    if (p.id === 0) { if (modOn('god')) return; dmg *= Math.pow(0.85, perk('skin')); }
+    if (p.truck > 0) {
+      // the truck takes it
+      p.truck -= dmg;
+      if (p.truck <= 0) this.truckDone(p, true);
+      return;
+    }
     p.hp -= dmg;
     this.fx({ k: 'hurt', x: p.x, y: p.y + 1.2, z: p.z, r: Math.round(dmg), c: p.id });
     if (p.hp > 0) return;
@@ -562,7 +731,7 @@ export class Host {
       o.cd = t + TURRET.cd;
       o.aim = Math.atan2(best.x - o.x, best.z - o.z);
       this.fx({ k: 'shot', x: o.x, y: o.y + 0.95, z: o.z, a: [best.x, best.y + 1.1, best.z] });
-      this.hurt(best, TURRET.dmg, o.owner, 0.5);
+      this.hurt(best, TURRET.dmg * (o.owner === 0 ? 1 + perk('turret') * 0.4 : 1), o.owner, 0.5);
     }
   }
 
@@ -577,7 +746,7 @@ export class Host {
         for (const z of this.zombies.values()) {
           if (q.hit.has(z.id)) continue;
           const k = ZOMBIES[z.kind];
-          const h = z.kind === ZK.giant ? 3.6 : z.kind === ZK.brute ? 2.4 : 1.8;
+          const h = z.kind === ZK.colossus ? 7.5 : z.kind === ZK.giant ? 3.6 : z.kind === ZK.brute ? 2.4 : 1.8;
           if (Math.hypot(z.x - q.x, z.z - q.z) < k.r + 0.15 && q.y > z.y && q.y < z.y + h) {
             if (q.splash) { this.landProj(q); break; }
             q.hit.add(z.id);
@@ -606,11 +775,16 @@ export class Host {
     for (const p of this.players.values()) ps.push(p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), Math.ceil(p.hp), maxHp(p.hpLv), p.held, p.swing, p.dead ? 1 : 0, p.melee, p.ranged);
     const t = this.now();
     const zs: number[] = [];
-    for (const z of this.zombies.values()) zs.push(z.id, z.kind, r(z.x), r(z.y), r(z.z), r(z.yaw), Math.ceil((z.hp / z.max) * 100), z.atk > t ? 1 : 0);
+    for (const z of this.zombies.values()) zs.push(z.id, z.kind + z.elite * 10, r(z.x), r(z.y), r(z.z), r(z.yaw), Math.ceil((z.hp / z.max) * 100), z.dance > t ? 2 : z.atk > t ? 1 : 0);
     const os: number[] = [];
     for (const o of this.objs.values()) os.push(o.id, o.type, r(o.x), r(o.z), r(o.rot), Math.ceil((o.hp / o.max) * 100), r(o.aim));
     const pr: number[] = [];
     for (const q of this.projs) pr.push(q.kind, r(q.x), r(q.y), r(q.z), r(Math.atan2(q.vx, q.vz)), r(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
-    return { t: 's', time: t, ps, zs, os, pr };
+    const hs: number[] = [];
+    for (const h of this.helpers) hs.push(h.id, h.job, r(h.body.x), r(h.body.y), r(h.body.z), r(h.yaw), h.act > t ? 1 : 0, h.lv);
+    if (!this.monster) return { t: 's', time: t, ps, zs, os, pr, hs };
+    const tr: number[] = [];
+    for (const p of this.players.values()) if (p.truck > 0 && !p.dead) tr.push(p.id, Math.ceil(p.truck));
+    return { t: 's', time: t, ps, zs, os, pr, hs, tr };
   }
 }

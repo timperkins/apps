@@ -1,13 +1,15 @@
 // Miners Go (Tim's handwritten page): blast the mine wall with TNT, carry the rocks to the right ore processing line,
 // sell what comes out (processed ore sells for more than raw), polish ores for statues in the museum, buy deeper mines
 // and better TNT, and try to reach a 1 with 100 zeros. Original code and art, drawn on a canvas.
+import { drawBlocky, folk, lookOf, myLook, seedOf, gait } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { recordBest, recordStat } from '../../hub/account';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
-  MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY,
-  GOAL, fmt, money, statuePay, miniPerMin, MINI_STORE, HELPER_TNT_COST, helperTntKind, miniRocks,
+  MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY, TICKET,
+  GOAL, STEP_PRIZE, STEP_ZEROS, stepAt, fmt, money, statuePay, miniPerMin, MINI_STORE, HELPER_TNT_COST, helperTntKind, miniRocks,
 } from './data';
 
 const GAME_ID = 'miners-go';
@@ -39,13 +41,13 @@ interface Save {
   money: number; earned: number; mine: number; tnt: number; maker: number; store: number; pack: number; boots: number; helpers: number;
   helperTnt: number; miniStock: number;
   lines: Line[]; bag: Record<string, number>; carry: number[]; tntHeld: number; tntStock: number; statues: Statue[];
-  ground: { x: number; y: number; ore: number }[]; keepPolished: boolean; muted: boolean; won: boolean; seenHelp: boolean; blasts: number;
+  ground: { x: number; y: number; ore: number }[]; keepPolished: boolean; muted: boolean; won: boolean; seenHelp: boolean; blasts: number; /** Small goals passed. */ steps: number;
 }
 function freshSave(): Save {
   return {
     money: 0, earned: 0, mine: 0, tnt: 0, maker: 0, store: 0, pack: 0, boots: 0, helpers: 0, helperTnt: 0, miniStock: 0,
     lines: ORES.map((_, i) => ({ lvl: i === 0 ? 0 : -1, crate: [0, 0, 0, 0, 0] })), bag: {}, carry: [], tntHeld: 0, tntStock: 2,
-    statues: [], ground: [], keepPolished: true, muted: false, won: false, seenHelp: false, blasts: 0,
+    statues: [], ground: [], keepPolished: true, muted: false, won: false, seenHelp: false, blasts: 0, steps: 0,
   };
 }
 function loadSave(): Save {
@@ -160,24 +162,10 @@ function oreItem(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
     ctx.beginPath(); ctx.moveTo(x + r * 0.6, y - r - s); ctx.lineTo(x + r * 0.6 + 1.5, y - r); ctx.lineTo(x + r * 0.6, y - r + s); ctx.lineTo(x + r * 0.6 - 1.5, y - r); ctx.fill();
   }
 }
-function person(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, moving: boolean, shirt: string, skin: string, hat: 'hard' | 'none' | 'helper', s = 1) {
-  const step = moving ? Math.sin(t * 12) : 0;
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(0, 2, 13, 5, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-  ctx.fillStyle = '#3a3a5a';
-  ctx.fillRect(-7, -14 + step * 2, 5, 14 - step * 2); ctx.strokeRect(-7, -14 + step * 2, 5, 14 - step * 2);
-  ctx.fillRect(2, -14 - step * 2, 5, 14 + step * 2); ctx.strokeRect(2, -14 - step * 2, 5, 14 + step * 2);
-  ctx.fillStyle = shirt; ctx.beginPath(); ctx.roundRect(-10, -34, 20, 22, 5); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, -43, 10, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-3.5, -43, 1.6, 0, 7); ctx.arc(3.5, -43, 1.6, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(0, -40, 3.5, 0.2, Math.PI - 0.2); ctx.stroke();
-  if (hat !== 'none') {
-    ctx.fillStyle = hat === 'hard' ? '#ffcc22' : '#ff8a22';
-    ctx.beginPath(); ctx.arc(0, -47, 11, Math.PI, 0); ctx.lineTo(13, -47); ctx.lineTo(-13, -47); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (hat === 'hard') { ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(0, -52, 3, 0, 7); ctx.fill(); ctx.stroke(); }
-  }
-  ctx.restore();
+function person(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, t: number, shirt: string, skin: string, hat: 'hard' | 'none' | 'helper', s = 1) {
+  const { x, y } = p, g = gait(p, x, y, t, 56 * s);
+  const who = hat === 'hard' ? myLook() : { ...folk(seedOf(shirt + skin)), shirt, skin };
+  drawBlocky(ctx, x, y + 1, 56 * s, hat === 'none' ? who : { ...who, hat: hat === 'hard' ? '#ffcc22' : '#ff8a22', hatKind: 'cap' }, { walk: g, look: g.side * g.amount * 0.8, back: g.back });
 }
 
 const game: GameModule = {
@@ -241,7 +229,7 @@ const game: GameModule = {
     const value = (ore: number, lvl: number) => ORES[ore].raw * (lvl < 0 ? 1 : STAGE_MULT[lvl]) * mult();
     const packCap = () => BACKPACK[save.pack].n;
     const storeCap = () => MAKER_STORE[save.store].n;
-    const statueWorth = () => save.statues.reduce((a, s) => a + s.worth, 0);
+    const visitorPays = () => TICKET * mult() + save.statues.reduce((a, s) => a + s.worth, 0);
     const syncHelpers = () => { while (helpers.length < save.helpers) helpers.push({ x: 600, y: 300, carry: [], target: null, dest: null, step: 0, blast: null, mini: false }); };
     const helperTnt = () => TNT_TYPES[helperTntKind(save.tnt, save.helperTnt)];
     syncHelpers();
@@ -249,6 +237,13 @@ const game: GameModule = {
     function earn(n: number, x: number, y: number, c = '#7dff6a') {
       save.money += n; save.earned += n;
       pops.push({ x, y, t: 1.3, text: '+' + money(n), c });
+      if (!save.won && save.money >= stepAt(save.steps + 1)) {
+        while (save.money >= stepAt(save.steps + 1)) save.steps++;
+        const prize = stepAt(save.steps) * STEP_PRIZE;
+        save.money += prize; save.earned += prize;
+        sfx.win(); burst(x, y, 40, ['#ffd23f', '#7dff6a', '#5ab8ff', '#ff6fa8'], 380, 6);
+        toast(`🏅 <b>${save.steps * STEP_ZEROS} zeros!</b> A prize of ${money(prize)}. Next stop: ${money(stepAt(save.steps + 1))}`);
+      }
       if (!save.won && save.money >= GOAL) {
         save.won = true; sfx.win(); persist();
         showCard(`<h2>🎉 You did it! 🎉</h2><p>You have <b>${money(save.money)}</b>.</p><p>That's a <b>1 with 100 zeros</b> (a googol)! You are the richest miner in the universe.</p><p class="mg-zeros">1${'0'.repeat(100)}</p><button class="mg-btn" data-a="close">Keep mining!</button>`);
@@ -330,6 +325,19 @@ const game: GameModule = {
       fuse.burning = true; fuse.s = fuse.len; burning.push(fuse); fuse = null;
       sfx.light(); toast('🔥 The string is on fire! Stand back!');
     }
+    // Friends walk around your mine, and when one of them blows up TNT a small blast shakes rocks loose here too.
+    interface Seen { x: number; y: number; m: number }
+    const friends = together<Seen>(root, { game: GAME_ID, format: money });
+    friends.playing(true);
+    const startEarned = save.earned;
+    friends.listen<number>('boom', (from, s) => {
+      const spot = SPOTS[Number(s)] === undefined ? 0 : Number(s);
+      const was = spotBusy[spot];
+      explode(spot, true);
+      spotBusy[spot] = was;
+      pops.push({ x: SPOTS[spot], y: SPOT_Y - 20, t: 1.4, text: `${from.name}: BOOM!`, c: from.color });
+    });
+
     function explode(spot: number, mini = false) {
       const x = SPOTS[spot], y = SPOT_Y + 10;
       spotBusy[spot] = false;
@@ -354,7 +362,7 @@ const game: GameModule = {
         me.stun = mini ? 0.6 : 1.1; const a = Math.atan2(me.y - y, me.x - x); me.x += Math.cos(a) * 60; me.y += Math.sin(a) * 60; clampMe();
         pops.push({ x: me.x, y: me.y - 70, t: 1.2, text: 'OUCH! 😵', c: '#ffdf4a' });
       }
-      if (!mini) { save.blasts++; recordStat(GAME_ID, 'Blasts'); }
+      if (!mini) { friends.send('boom', spot); save.blasts++; recordStat(GAME_ID, 'Blasts'); }
     }
     function feedHopper(i: number, from: number[]) {
       if (!unlocked(i)) return 0;
@@ -528,8 +536,8 @@ const game: GameModule = {
       const rows = ORES.map((o, i) => `<div class="mg-row"><span class="mg-ore" style="--c:${o.color}"></span><b>${o.name}</b><small>✨ ${polishedOf(i)} polished · pays ${money(statuePay(i) * mult())} a visitor</small>
         <button class="mg-btn sm" data-a="statue:${i}" ${polishedOf(i) >= STATUE_SAME ? '' : 'disabled'}>Build (${STATUE_SAME})</button></div>`).join('');
       showCard(`<h2>🏛️ Museum</h2>
-        <p>Give <b>${STATUE_SAME} polished ores</b> of one kind, or <b>1 polished ore of each kind</b>, to build a statue. A visitor comes every <b>2 seconds</b> and pays for every statue. <b>Better ores make better statues</b> (a uranium statue pays 3,000× a stone one), and statues built in deeper mines are worth more.</p>
-        <p><b>${save.statues.length}</b> statues · each visitor pays <b>${money(statueWorth())}</b></p>
+        <p>Give <b>${STATUE_SAME} polished ores</b> of one kind, or <b>1 polished ore of each kind</b>, to build a statue. A visitor comes every <b>2 seconds</b>, buys a ticket and pays for every statue. <b>Better ores make better statues</b> (a uranium statue pays 3,000× a stone one), and statues built in deeper mines are worth more.</p>
+        <p><b>${save.statues.length}</b> statues · each visitor pays <b>${money(visitorPays())}</b></p>
         <div class="mg-list">${rows}<div class="mg-row"><span class="mg-ore rainbow"></span><b>Rainbow statue</b><small>1 polished of each of the 8 ores · pays ${money(statuePay(-1) * mult())} a visitor</small><button class="mg-btn sm" data-a="statue:-1" ${each ? '' : 'disabled'}>Build</button></div></div>
         <label class="mg-check"><input type="checkbox" data-a="keep" ${save.keepPolished ? 'checked' : ''}> Keep polished ores for the museum (don't sell them)</label>
         <div class="mg-row-c"><button class="mg-btn alt" data-a="close">Close</button></div>`, 'museum');
@@ -546,7 +554,7 @@ const game: GameModule = {
           <li>👷 <b>Helpers</b> come with a tiny TNT maker. They blow up the wall with mini TNT and carry the rocks for you.</li>
         </ol>
         <p>🏆 Goal: get <b>$1 with 100 zeros</b>!</p>
-        <p class="mg-small">Move: tap or click where to go, or WASD / arrows. E or Space uses what you're next to. B opens the shop.</p>
+        <p class="mg-small"><span class="for-keys">Move: click where to go, or WASD / arrows. E or Space uses what you're next to. B opens the shop.</span><span class="for-touch">Tap where you want to go, or the thing you want to use.</span></p>
         <div class="mg-row-c"><button class="mg-btn" data-a="close">Let's mine!</button></div>`, 'help');
     }
     function refreshCard() {
@@ -725,14 +733,13 @@ const game: GameModule = {
       // helpers
       updateHelpers(dt);
       // museum visitors (Tim: 1 person per 2 sec, $10 per statue)
-      if (save.statues.length) {
-        visitorT += dt;
-        if (visitorT >= VISITOR_EVERY) {
-          visitorT = 0;
-          const shirts = ['#4a8aff', '#ff5a8a', '#5ad86a', '#ffb02a', '#a86aff', '#2ac8c8'];
-          visitors.push({ x: WW + 20, y: DOOR.y - 8 + rnd(-6, 6), t: 0, shirt: shirts[Math.floor(Math.random() * shirts.length)], skin: ['#f1c9a0', '#c88a5a', '#8a5a3a', '#ffe0c0'][Math.floor(Math.random() * 4)] });
-          earn(statueWorth(), DOOR.x + 40, MUSEUM.y - 40, '#ffe06a');
-        }
+      // They come even before the first statue, so there's always idle income.
+      visitorT += dt;
+      if (visitorT >= VISITOR_EVERY) {
+        visitorT = 0;
+        const shirts = ['#4a8aff', '#ff5a8a', '#5ad86a', '#ffb02a', '#a86aff', '#2ac8c8'];
+        visitors.push({ x: WW + 20, y: DOOR.y - 8 + rnd(-6, 6), t: 0, shirt: shirts[Math.floor(Math.random() * shirts.length)], skin: ['#f1c9a0', '#c88a5a', '#8a5a3a', '#ffe0c0'][Math.floor(Math.random() * 4)] });
+        earn(visitorPays(), DOOR.x + 40, MUSEUM.y - 40, '#ffe06a');
       }
       for (let i = visitors.length - 1; i >= 0; i--) { const v = visitors[i]; v.t += dt; v.x -= 140 * dt; if (v.x < DOOR.x) visitors.splice(i, 1); }
       // effects
@@ -883,12 +890,19 @@ const game: GameModule = {
       }
       // helpers + you + visitors
       for (const h of helpers) {
-        person(ctx, h.x, h.y, h.step, true, '#ff8a22', '#e8b890', 'helper', 0.85);
+        person(ctx, h, time, '#ff8a22', '#e8b890', 'helper', 0.85);
         h.carry.forEach((o, k) => rockShape(ctx, h.x - 6 + (k % 2) * 12, h.y - 58 - Math.floor(k / 2) * 10, 6, o, k));
         if (h.mini) tntStick(h.x + 12, h.y - 24, 0.32);
       }
-      for (const v of visitors) person(ctx, v.x, v.y, v.t, true, v.shirt, v.skin, 'none', 0.8);
-      person(ctx, me.x, me.y, me.walkT, me.moving, '#3a7ad8', '#f1c9a0', 'hard');
+      for (const v of visitors) person(ctx, v, time, v.shirt, v.skin, 'none', 0.8);
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const g = gait('miner' + o.id, v.x, v.y, time, 56);
+        drawBlocky(ctx, v.x, v.y + 1, 56, { ...lookOf(o.char), hat: '#ffcc22', hatKind: 'cap' }, { walk: g, look: g.side * g.amount * 0.8, back: g.back });
+        nameTag(ctx, o, v.x, v.y - 64, 13);
+      }
+      person(ctx, me, time, '#3a7ad8', '#f1c9a0', 'hard');
       if (me.stun > 0) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💫', me.x + Math.sin(time * 10) * 8, me.y - 70); }
       // what you carry
       const c = save.carry;
@@ -1035,7 +1049,7 @@ const game: GameModule = {
         if (s.ore >= 0 && Math.sin(time * 3 + k) > 0.7) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + 6, cy - 30, 1.8, 0, 7); ctx.fill(); }
       });
       if (!st.length) { label('No statues yet', x + w / 2, y + 140, '#fff', 13); label('Bring polished ores!', x + w / 2, y + 160, '#fff', 12); }
-      else label(`${st.length} statue${st.length > 1 ? 's' : ''} · ${money(statueWorth())} a visitor`, x + w / 2, y + h - 18, '#ffe08a', 12);
+      else label(`${st.length} statue${st.length > 1 ? 's' : ''} · ${money(visitorPays())} a visitor`, x + w / 2, y + h - 18, '#ffe08a', 12);
     }
 
     // ---------- HUD
@@ -1059,10 +1073,11 @@ const game: GameModule = {
       $('mine').textContent = `⛏️ ${MINE_NAMES[save.mine]}`;
       const bagN = Object.values(save.bag).reduce((a, b) => a + b, 0);
       $('carry').textContent = `🧨 ${save.tntHeld}  🪨 ${save.carry.length}/${packCap()}${bagN ? `  💰 ${bagN}` : ''}`;
-      const pct = save.money <= 1 ? 0 : Math.min(100, (Math.log10(save.money) / 100) * 100);
+      // the bar fills up for the next small goal
+      const pct = save.won ? 100 : Math.max(0, Math.min(100, ((Math.log10(Math.max(1, save.money)) - save.steps * STEP_ZEROS) / STEP_ZEROS) * 100));
       ($('goalbar') as HTMLElement).style.width = `${pct}%`;
       const zeros = save.money >= 1 ? Math.floor(Math.log10(save.money)) : 0;
-      $('goal').textContent = save.won ? '🏆 You reached a googol!' : `Goal: a 1 with 100 zeros · you have ${zeros} zero${zeros === 1 ? '' : 's'}`;
+      $('goal').textContent = save.won ? '🏆 You reached a googol!' : `Next prize at ${money(stepAt(save.steps + 1))} · ${zeros} of 100 zeros`;
       $('hint').textContent = hint();
     }
 
@@ -1070,6 +1085,8 @@ const game: GameModule = {
     function frame(now: number) {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       update(dt); draw();
+      friends.score(save.earned - startEarned);
+      friends.share({ x: Math.round(me.x), y: Math.round(me.y), m: me.moving ? 1 : 0 });
       hudT -= dt; if (hudT <= 0) { hudT = 0.15; hud(); }
       raf = requestAnimationFrame(frame);
     }
@@ -1093,6 +1110,7 @@ const game: GameModule = {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(autoSave);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);

@@ -3,7 +3,9 @@
 // and the more damage a monster has, the further the next hit sends it flying.
 // Fall off (or get knocked out of the sky) and you lose a life. Last monster standing wins.
 
-export type SpecialKind = 'slam' | 'dash' | 'fireball' | 'freeze' | 'chomp' | 'blink';
+import { advanced, modOn, offerCards, perk, resetPerks, withOthers, type Card } from '../../hub/mods/state';
+
+export type SpecialKind = 'slam' | 'dash' | 'fireball' | 'freeze' | 'chomp' | 'blink' | 'spikes' | 'gust';
 export type Theme = 'meadow' | 'lava' | 'ice';
 export type PowerKind = 'giant' | 'speed' | 'heal';
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -56,7 +58,29 @@ export const MONSTERS: MonsterDef[] = [
     color: '#b89cff', accent: '#3a1a6a', speed: 5.6, weight: 0.85, power: 0.95, jumps: 3, gravity: 0.72, size: 0.95,
     special: 'blink', specialName: 'Spook Blink', cooldown: 3.2,
   },
+  {
+    id: 'pokey', name: 'Pokey', desc: 'A grumpy cactus. Spike Pop hits everyone close by, all at once.',
+    color: '#3fae5a', accent: '#ff7ac2', speed: 5, weight: 1.25, power: 1.05, jumps: 2, gravity: 1, size: 1.05,
+    special: 'spikes', specialName: 'Spike Pop', cooldown: 3.4,
+  },
+  {
+    id: 'gusty', name: 'Gusty', desc: 'A puffy storm cloud. Big Blow barely hurts, but it pushes monsters a long way.',
+    color: '#8fb4e8', accent: '#ffe24a', speed: 5.8, weight: 0.9, power: 0.9, jumps: 3, gravity: 0.8, size: 0.95,
+    special: 'gust', specialName: 'Big Blow', cooldown: 3.6,
+  },
 ];
+
+// Advanced mode: pick one of these every time you knock someone out
+const CARDS: Card[] = [
+  { id: 'power', icon: '👊', name: 'Big fists', note: 'You hit 15% harder.' },
+  { id: 'speed', icon: '👟', name: 'Quick feet', note: 'You run faster.', max: 4 },
+  { id: 'weight', icon: '🪨', name: 'Heavy', note: 'You fly less far when you get hit.' },
+  { id: 'jump', icon: '🦘', name: 'One more jump', note: 'Jump one more time in the air.', max: 3 },
+  { id: 'special', icon: '✨', name: 'Special again', note: 'Your special is ready sooner.', max: 4 },
+  { id: 'reach', icon: '🥊', name: 'Long arms', note: 'Your punches reach farther.', max: 3 },
+  { id: 'heal', icon: '💚', name: 'Snack', note: 'Every knock-out takes 40% damage off you.', max: 2 },
+];
+const KING_LIVES = 4;
 
 export const ARENA_R = 7.6; // starting island radius, in blocks
 const CELLS = 8; // block cells go from -CELLS..CELLS
@@ -140,6 +164,8 @@ export interface Block {
   y: number;
   vy: number;
   spin: number;
+  /** Seconds until a trapdoor block comes back (Advanced mode). */
+  back?: number;
 }
 
 export type GameEvent =
@@ -149,6 +175,8 @@ export type GameEvent =
   | { type: 'jump'; idx: number; air: boolean }
   | { type: 'land'; idx: number }
   | { type: 'special'; idx: number; kind: SpecialKind }
+  | { type: 'spikes'; x: number; y: number; z: number }
+  | { type: 'gust'; x: number; y: number; z: number; face: number }
   | { type: 'shock'; x: number; z: number; r: number }
   | { type: 'freeze'; x: number; z: number; face: number }
   | { type: 'blink'; fromX: number; fromZ: number; x: number; z: number }
@@ -175,6 +203,7 @@ export class Game {
   nextCrate = 9;
   crateId = 0;
   over = false;
+  nextTrap = 10;
   winner = -1;
   difficulty: Difficulty;
   theme: Theme;
@@ -211,6 +240,42 @@ export class Game {
         kos: 0, falls: 0, lastHitBy: -1, lastHitT: 0, think: 0, wantJump: false,
       });
     });
+    this.crownKing();
+  }
+
+  /** The mods and cards are only yours, never the bots'. */
+  private mine = (f: Fighter, id: string) => f.human && modOn(id);
+  private card = (f: Fighter, id: string) => (f.human ? perk(id) : 0);
+  private adv = () => advanced() && !withOthers();
+
+  /** Advanced mode: one bot is the king, bigger, stronger and with one more life. */
+  private crownKing() {
+    resetPerks();
+    const bots = this.fighters.filter((f) => !f.human);
+    if (!this.adv() || !bots.length) return;
+    const k = bots[Math.floor(Math.random() * bots.length)];
+    k.def = { ...k.def, name: `👑 King ${k.def.name}`, size: k.def.size * 1.25, power: k.def.power * 1.2, weight: k.def.weight * 1.35 };
+    k.lives = KING_LIVES;
+  }
+
+  /** Advanced mode: a few blocks shake, drop away and grow back a little later. */
+  private stepTraps(dt: number) {
+    for (const b of this.blocks) if (b.back !== undefined) {
+      b.back -= dt;
+      if (b.back <= 0) {
+        b.back = undefined;
+        if (Math.hypot(b.i, b.j) <= RINGS[this.ring]) { b.state = 0; b.y = 0; b.vy = 0; b.spin = 0; }
+      }
+    }
+    if (!this.adv()) return;
+    this.nextTrap -= dt;
+    if (this.nextTrap > 0) return;
+    this.nextTrap = rand(6, 10);
+    const free = this.blocks.filter((b) => b.state === 0 && Math.hypot(b.i, b.j) <= RINGS[this.ring] - 0.5);
+    for (let k = 0; k < 4 && free.length > 12; k++) {
+      const b = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+      b.state = 1; b.t = 1.6; b.back = 7;
+    }
   }
 
   solidAt(x: number, z: number): boolean {
@@ -223,13 +288,13 @@ export class Game {
   }
   /** Radius of the island that is still safe to stand on. */
   safeRadius(): number {
-    return RINGS[Math.min(this.ring + (this.blocks.some((b) => b.state === 1) ? 1 : 0), RINGS.length - 1)] - 0.6;
+    return RINGS[Math.min(this.ring + (this.blocks.some((b) => b.state === 1 && b.back === undefined) ? 1 : 0), RINGS.length - 1)] - 0.6;
   }
   alive(): Fighter[] {
     return this.fighters.filter((f) => !f.out);
   }
   scale(f: Fighter): number {
-    return f.def.size * (f.giant > 0 ? 1.5 : 1);
+    return f.def.size * (f.giant > 0 ? 1.5 : 1) * (this.mine(f, 'tiny') ? 0.6 : 1);
   }
   /** Seconds until the next ring of blocks starts shaking, or -1 if no more will fall. */
   crumbleIn(): number {
@@ -252,17 +317,18 @@ export class Game {
     // the island shrinks
     if (this.ring + 1 < RINGS.length && this.time >= this.nextCrumble) {
       const r = RINGS[this.ring + 1];
-      for (const b of this.blocks) if (b.state === 0 && Math.hypot(b.i, b.j) > r) { b.state = 1; b.t = SHAKE_TIME; }
+      for (const b of this.blocks) if (Math.hypot(b.i, b.j) > r && (b.state === 0 || b.back !== undefined)) { b.back = undefined; if (b.state < 2) b.state = 1; b.t = SHAKE_TIME; }
       this.ring++;
       this.nextCrumble = this.time + CRUMBLE_EVERY;
       this.events.push({ type: 'warn' });
     }
     this.stepBlocks(dt);
+    this.stepTraps(dt);
 
     // power-up crates fall from the sky
     this.nextCrate -= dt;
     if (this.nextCrate <= 0) {
-      this.nextCrate = rand(9, 14);
+      this.nextCrate = modOn('crates') ? 1.5 : this.adv() ? rand(5, 9) : rand(9, 14);
       const r = this.safeRadius() - 0.5;
       if (r > 0.5) {
         const a = rand(0, Math.PI * 2), d = rand(0, r);
@@ -333,7 +399,8 @@ export class Game {
     const stunned = f.hitstun > 0 || f.frozen > 0;
     f.hitstun -= dt;
     f.frozen -= dt;
-    const speed = d.speed * (f.fast > 0 ? 1.45 : 1) * (f.giant > 0 ? 0.9 : 1);
+    if (this.mine(f, 'giant')) f.giant = Math.max(f.giant, 1);
+    const speed = d.speed * (1 + this.card(f, 'speed') * 0.08) * (this.mine(f, 'fast') ? 1.5 : 1) * (!f.human && modOn('sleepy') ? 0.5 : 1) * (f.fast > 0 ? 1.45 : 1) * (f.giant > 0 ? 0.9 : 1);
     const ice = this.theme === 'ice';
 
     if (f.specialT > 0) {
@@ -352,7 +419,7 @@ export class Game {
 
       if (inp.jump && f.jumpsLeft > 0) {
         const air = !f.onGround;
-        f.vy = JUMP_V * (air ? 0.95 : 1);
+        f.vy = JUMP_V * (air ? 0.95 : 1) * (this.mine(f, 'moon') ? 1.2 : 1);
         f.jumpsLeft--;
         f.onGround = false;
         f.slam = 0;
@@ -361,7 +428,7 @@ export class Game {
       if (inp.attack && f.attackCd <= 0) {
         f.attackT = 0.26;
         f.attackHit = false;
-        f.attackCd = 0.38;
+        f.attackCd = this.mine(f, 'quick') ? 0.27 : 0.38;
       }
       if (inp.special && f.specialCd <= 0) this.startSpecial(f);
     } else if (f.onGround) {
@@ -383,7 +450,7 @@ export class Game {
 
     // gravity, except during a dash
     const dashing = f.specialT > 0 && d.special === 'dash';
-    if (!dashing) f.vy -= GRAVITY * d.gravity * dt;
+    if (!dashing) f.vy -= GRAVITY * d.gravity * (this.mine(f, 'moon') ? 0.6 : 1) * dt;
     if (f.slam === 2) f.vy = Math.min(f.vy, -26);
     const prevY = f.y;
     f.x += f.vx * dt;
@@ -396,7 +463,7 @@ export class Game {
       f.y = 0;
       if (f.vy < 0) f.vy = 0;
       f.onGround = true;
-      f.jumpsLeft = d.jumps;
+      f.jumpsLeft = this.jumps(f);
       if (!wasGround) {
         this.events.push({ type: 'land', idx: f.idx });
         if (f.slam === 2) this.slamLand(f);
@@ -406,6 +473,8 @@ export class Game {
 
     if (f.y < KO_Y || Math.abs(f.x) > KO_SIDE || Math.abs(f.z) > KO_SIDE || f.y > 30) this.knockOut(f);
   }
+
+  private jumps = (f: Fighter) => f.def.jumps + this.card(f, 'jump') + (this.mine(f, 'moon') ? 3 : 0);
 
   private respawn(f: Fighter) {
     f.dead = false;
@@ -425,15 +494,22 @@ export class Game {
     f.specialT = 0;
     f.slam = 0;
     f.giant = f.fast = 0;
-    f.jumpsLeft = f.def.jumps;
+    f.jumpsLeft = this.jumps(f);
     this.events.push({ type: 'respawn', idx: f.idx });
   }
 
   private knockOut(f: Fighter) {
-    f.lives--;
+    if (!this.mine(f, 'god')) f.lives--;
     f.falls++;
     const by = f.lastHitT > 0 ? f.lastHitBy : -1;
-    if (by >= 0 && by !== f.idx) this.fighters[by].kos++;
+    if (by >= 0 && by !== f.idx) {
+      const w = this.fighters[by];
+      w.kos++;
+      if (w.human) {
+        w.dmg = Math.max(0, w.dmg - perk('heal') * 40);
+        if (this.alive().filter((o) => o !== w && o.lives > 0).length) offerCards(`You knocked out ${f.def.name}!`, CARDS);
+      }
+    }
     this.events.push({ type: 'ko', idx: f.idx, by, x: clamp(f.x, -12, 12), z: clamp(f.z, -12, 12) });
     f.dead = true;
     f.respawnT = 1.8;
@@ -451,9 +527,9 @@ export class Game {
 
   /** Damage and launch `v`. Knockback grows with v's damage % and shrinks with its weight. */
   hit(att: Fighter, v: Fighter, dmg: number, kb: number, dx: number, dz: number, up = 0.5): boolean {
-    if (v.dead || v.out || v.invuln > 0 || v === att) return false;
-    const pw = att.def.power * (att.giant > 0 ? 1.4 : 1);
-    const weight = v.def.weight * (v.giant > 0 ? 1.6 : 1);
+    if (v.dead || v.out || v.invuln > 0 || v === att || this.mine(v, 'god')) return false;
+    const pw = att.def.power * (att.giant > 0 ? 1.4 : 1) * (1 + this.card(att, 'power') * 0.15) * (this.mine(att, 'mega') ? 2.2 : 1);
+    const weight = v.def.weight * (1 + this.card(v, 'weight') * 0.18) * (v.giant > 0 ? 1.6 : 1);
     v.dmg = Math.min(999, v.dmg + dmg * pw);
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
@@ -475,7 +551,7 @@ export class Game {
 
   private punch(f: Fighter, mult: number) {
     const { dx, dz } = this.dirOf(f);
-    const reach = 1.25 + 0.45 * this.scale(f);
+    const reach = 1.25 + 0.45 * this.scale(f) + this.card(f, 'reach') * 0.35;
     for (const v of this.fighters) {
       if (v === f || v.dead || v.out) continue;
       const ox = v.x - f.x, oz = v.z - f.z;
@@ -488,7 +564,7 @@ export class Game {
 
   private startSpecial(f: Fighter) {
     const d = f.def;
-    f.specialCd = d.cooldown;
+    f.specialCd = d.cooldown * Math.pow(0.82, this.card(f, 'special')) * (this.mine(f, 'quick') ? 0.35 : 1);
     this.events.push({ type: 'special', idx: f.idx, kind: d.special });
     const { dx, dz } = this.dirOf(f);
     switch (d.special) {
@@ -519,6 +595,27 @@ export class Game {
         }
         break;
       }
+      case 'spikes': {
+        const r = 2.7 * this.scale(f);
+        this.events.push({ type: 'spikes', x: f.x, y: f.y, z: f.z });
+        for (const v of this.fighters) {
+          if (v === f || v.dead || v.out) continue;
+          const ox = v.x - f.x, oz = v.z - f.z;
+          if (Math.hypot(ox, oz) > r || Math.abs(v.y - f.y) > 2) continue;
+          this.hit(f, v, 10, 7, ox || 0.01, oz, 0.6);
+        }
+        break;
+      }
+      case 'gust':
+        this.events.push({ type: 'gust', x: f.x, y: f.y, z: f.z, face: f.face });
+        for (const v of this.fighters) {
+          if (v === f || v.dead || v.out) continue;
+          const ox = v.x - f.x, oz = v.z - f.z, dist = Math.hypot(ox, oz);
+          if (dist > 5 || Math.abs(v.y - f.y) > 2.2) continue;
+          if (dist > 0.4 && (ox * dx + oz * dz) / dist < 0.5) continue;
+          this.hit(f, v, 3, 11, dx, dz, 0.4);
+        }
+        break;
       case 'chomp':
         f.specialT = 0.28;
         f.dashHit.clear();
@@ -722,6 +819,8 @@ export class Game {
       if (s === 'slam' && tDist < 2.6 && f.onGround) inp.special = true;
       if (s === 'freeze' && tDist < 3 && facing > 0.6) inp.special = true;
       if (s === 'chomp' && tDist < 2.4 && facing > 0.7 && target.dmg > 20) inp.special = true;
+      if (s === 'spikes' && tDist < 2.4) inp.special = true;
+      if (s === 'gust' && tDist < 4.2 && facing > 0.75 && tTowardEdge) inp.special = true;
       if (s === 'blink' && tDist > 2.5 && tDist < 8) inp.special = true;
     }
     // hop over to dodge now and then

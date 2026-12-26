@@ -2,8 +2,10 @@
 // eggs onto a conveyor belt that carries them to a chest. Take the eggs, sell them at the market stand and buy more
 // chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
+import { drawBlocky, stride, type BlockyLook } from '../../hub/blocky';
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { gameFinished, gameStarted } from '../../lab';
 
 const W = 960;
@@ -12,6 +14,11 @@ const SAVE_KEY = 'bauk-bauk-save-v1';
 const MUTE_KEY = 'bauk-bauk-muted';
 const COST = 20; // chickens always cost the same
 const LAY = 4; // seconds between eggs
+// Tim: every clicker game always gives you idle income, even before you buy anything.
+// A farmhand slowly sells eggs straight from the chest. Taking them yourself is much faster.
+const HAND_EVERY = 5; // seconds between sales
+const RUN_Y = 580; // where the golden runaway dashes past
+const HAND_SHARE = 0.02; // of what's in the chest, at least 1 egg
 const MAX_CHICKENS = 1e53; // 100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000
 const MAX_TEXT = '100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000';
 const COLS = 5;
@@ -336,92 +343,21 @@ function drawChicken(c: Ctx, x: number, y: number, lvl: number, t: number, squas
 function drawFarmer(c: Ctx, x: number, y: number, look: Look, walk: number, face: number, basket: number, t: number) {
   c.save();
   c.translate(x, y);
-  ell(c, 0, 0, 16, 5, 'rgba(0,0,0,.22)');
-  const sw = Math.sin(walk) * 5;
-  // legs
+  const kind = (['brim', 'cap', 'brim'] as const)[look.hat];
+  const who: BlockyLook = {
+    skin: look.skin, shirt: look.shirt, pants: look.pants, hair: '#5a3418', shoes: '#4a2c16', style: look.hat === 3 ? 'long' : 'curly', face: 'happy',
+    hat: kind && ['#e8c46a', look.shirt, '#8a5a2b'][look.hat], hatKind: kind,
+  };
+  drawBlocky(c, 0, 0, 70, who, { walk: stride(walk, walk !== 0, face), look: face * 0.8 });
+  // the bib and straps of their overalls
   c.fillStyle = look.pants;
-  c.fillRect(-7 + sw * 0.3, -18, 6, 18);
-  c.fillRect(1 - sw * 0.3, -18, 6, 18);
-  c.fillStyle = '#4a2c16';
-  rrect(c, -8 + sw * 0.3, -3, 8, 4, 2, '#4a2c16');
-  rrect(c, 0 - sw * 0.3, -3, 8, 4, 2, '#4a2c16');
-  // body
-  rrect(c, -11, -42, 22, 26, 7, look.shirt);
-  // overall straps
-  c.fillStyle = look.pants;
-  c.fillRect(-8, -42, 3, 14);
-  c.fillRect(5, -42, 3, 14);
-  rrect(c, -9, -30, 18, 12, 3, look.pants);
-  // arms
-  c.fillStyle = look.shirt;
-  c.save();
-  c.translate(-11, -38);
-  c.rotate(basket ? -0.6 : sw * 0.05);
-  rrect(c, -4, 0, 7, 16, 3, look.shirt);
-  ell(c, 0, 17, 3.5, 3.5, look.skin);
-  c.restore();
-  c.save();
-  c.translate(11, -38);
-  c.rotate(basket ? 0.6 : -sw * 0.05);
-  rrect(c, -3, 0, 7, 16, 3, look.shirt);
-  ell(c, 0, 17, 3.5, 3.5, look.skin);
-  c.restore();
-  // head
-  ell(c, 0, -54, 12, 12, look.skin);
-  ell(c, -4 + face * 2, -55, 1.8, 2.2, '#1a1a1a');
-  ell(c, 4 + face * 2, -55, 1.8, 2.2, '#1a1a1a');
-  c.strokeStyle = '#8a3a2a';
-  c.lineWidth = 1.5;
-  c.beginPath();
-  c.arc(face * 2, -50, 4, 0.2, Math.PI - 0.2);
-  c.stroke();
-  ell(c, -7 + face * 2, -50, 2.4, 1.6, 'rgba(255,120,120,.4)');
-  ell(c, 7 + face * 2, -50, 2.4, 1.6, 'rgba(255,120,120,.4)');
-  // hat
-  switch (look.hat) {
-    case 0: // straw
-      ell(c, 0, -62, 20, 5, '#e8c46a');
-      ell(c, 0, -66, 11, 7, '#f0d27c');
-      c.fillStyle = '#c0392b';
-      c.fillRect(-11, -65, 22, 3);
-      break;
-    case 1: // cap
-      c.beginPath();
-      c.arc(0, -60, 12, Math.PI, 0);
-      c.fillStyle = look.shirt;
-      c.fill();
-      ell(c, face * 12, -60, 9, 3, look.shirt);
-      ell(c, 0, -71, 2, 2, '#fff');
-      break;
-    case 2: // cowboy
-      ell(c, 0, -62, 22, 5, '#8a5a2b');
-      rrect(c, -10, -78, 20, 16, 5, '#a06a35');
-      c.fillStyle = '#5a3418';
-      c.fillRect(-10, -66, 20, 3);
-      break;
-    case 3: // bow
-      c.fillStyle = '#5a3418';
-      c.beginPath();
-      c.arc(0, -57, 12.5, Math.PI * 1.05, Math.PI * 1.95);
-      c.fill();
-      c.fillStyle = '#ff5fa2';
-      c.beginPath();
-      c.moveTo(6, -66);
-      c.lineTo(16, -72);
-      c.lineTo(16, -60);
-      c.closePath();
-      c.moveTo(6, -66);
-      c.lineTo(-4, -72);
-      c.lineTo(-4, -60);
-      c.closePath();
-      c.fill();
-      ell(c, 6, -66, 3, 3, '#ff8fc0');
-      break;
-    default:
-      c.fillStyle = '#5a3418';
-      c.beginPath();
-      c.arc(0, -57, 12.5, Math.PI * 1.05, Math.PI * 1.95);
-      c.fill();
+  c.fillRect(-8, -42, 3, 12);
+  c.fillRect(5, -42, 3, 12);
+  rrect(c, -9, -33, 18, 12, 3, look.pants);
+  if (look.hat === 3) { // a bow
+    c.fillStyle = '#ff5fa2';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(6, -66); c.lineTo(6 + s * 10, -72); c.lineTo(6 + s * 10, -60); c.closePath(); c.fill(); }
+    ell(c, 6, -66, 3, 3, '#ff8fc0');
   }
   // basket
   if (basket > 0) {
@@ -548,6 +484,7 @@ const game: GameModule = {
     let lastBauk = 0;
     let time = 0;
     let saveTimer = 0;
+    let handT = 0;
     const clouds = Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 80, y: 30 + Math.random() * 60, s: 0.6 + Math.random() * 0.6 }));
     const flowers = Array.from({ length: 40 }, () => ({
       x: Math.random() * W,
@@ -745,6 +682,29 @@ const game: GameModule = {
       if (overlay === 'shop') renderShop();
       save();
     }
+    // Friends' farmers walk around your farm, and every time one sells a basket you get a tip.
+    interface Seen { x: number; y: number; w: number; f: number; b: number; skin: string; shirt: string; pants: string; hat: number }
+    const friends = together<Seen>(root, { game: 'bauk-bauk', format: (n) => fmt(n) });
+    friends.playing(true);
+    let bestSale = 0, startEarned = NaN;
+    friends.listen<number>('sold', (from, n) => {
+      if (!S || overlay === 'make') return;
+      const tip = Math.max(COST * 0.02, bestSale * 0.1);
+      S.money += tip;
+      S.earned += tip;
+      float(SELL.x, SELL.y - 95, `${from.name} sold ${fmtN(Math.max(1, Math.floor(Number(n) || 1)))} 🥚: +${fmt(tip)}`, from.color);
+      hud();
+    });
+    const hex = (c: unknown, d: string) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : d);
+    function drawFriends(front: boolean) {
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || (v.y > me.y) !== front) continue;
+        drawFarmer(c, v.x, v.y, { name: '', skin: hex(v.skin, SKINS[0]), shirt: hex(v.shirt, SHIRTS[0]), pants: hex(v.pants, SHIRTS[6]), hat: [0, 1, 2, 3].includes(v.hat) ? v.hat : 0 }, v.w, v.f < 0 ? -1 : 1, Number(v.b) || 0, time);
+        nameTag(c, o, v.x, v.y - 74, 14);
+      }
+    }
+
     function act(st: Station) {
       if (!S) return;
       if (st === 'chest') {
@@ -764,6 +724,8 @@ const game: GameModule = {
         }
         S.money += S.basket.v;
         S.earned += S.basket.v;
+        bestSale = Math.max(bestSale, S.basket.v);
+        friends.send('sold', S.basket.n);
         float(SELL.x, SELL.y - 70, `+${fmt(S.basket.v)}`, '#7dff8a');
         burst(SELL.x, SELL.y - 40, '#ffd23f', 10);
         S.basket = { n: 0, v: 0 };
@@ -838,6 +800,36 @@ const game: GameModule = {
       }
       toast(`${fmtN(cnt)} ${L.name}${cnt === 1 ? '' : 's'}: each lays ${fmt(L.value)} eggs.${i + 1 === MAX ? ' Sun Hens are as good as it gets!' : ' Get 2 to merge them!'}`);
     }
+    // The golden runaway: every minute or so a shiny chicken dashes through the yard. Catch it for a pile of eggs.
+    let runaway: { x: number; dir: number; hop: number } | null = null, runIn = 35;
+    function stepRunaway(dt: number) {
+      if (!runaway) {
+        runIn -= dt;
+        if (runIn > 0 || overlay !== 'none') return;
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        runaway = { x: dir > 0 ? -40 : W + 40, dir, hop: 0 };
+        sfx.bauk();
+        toast('✨ A golden runaway! Tap it or chase it before it gets away!');
+        return;
+      }
+      runaway.x += runaway.dir * 125 * dt;
+      runaway.hop += dt;
+      if (me.moving && Math.hypot(runaway.x - me.x, RUN_Y - me.y) < 46) catchRunaway();
+      else if (runaway.x < -60 || runaway.x > W + 60) { runaway = null; runIn = 45 + Math.random() * 30; }
+    }
+    function catchRunaway() {
+      if (!S || !runaway) return;
+      // a minute and a half of eggs, straight into the chest
+      const n = Math.max(10, Math.floor((S.counts.reduce((a, c) => a + c, 0) / LAY) * 90));
+      const v = Math.max(40, (S.counts.reduce((a, c, i) => a + c * LEVELS[i].value, 0) / LAY) * 90);
+      S.chest.n += n; S.chest.v += v;
+      burst(runaway.x, RUN_Y - 14, '#ffd23a', 26);
+      float(runaway.x, RUN_Y - 46, `+${fmtN(n)} eggs!`, '#ffe066');
+      toast(`🥚 Caught it! ${fmtN(n)} eggs went into the chest.`);
+      sfx.merge();
+      runaway = null; runIn = 55 + Math.random() * 30;
+      hud(); save();
+    }
     function stationAt(x: number, y: number): Station | null {
       if (Math.abs(x - CHEST.x) < 50 && Math.abs(y - CHEST.y) < 45) return 'chest';
       if (Math.abs(x - SELL.x) < 80 && y > SELL.y - 95 && y < SELL.y + 40) return 'sell';
@@ -849,6 +841,7 @@ const game: GameModule = {
       el.focus();
       ac();
       const p = toWorld(e);
+      if (runaway && Math.hypot(p.x - runaway.x, p.y - (RUN_Y - 14)) < 48) { catchRunaway(); return; }
       const n = slotAt(p.x, p.y);
       if (n >= 0 && S.counts[n]) {
         tapSlot(n);
@@ -1066,6 +1059,23 @@ const game: GameModule = {
       }
       if (kept.length !== eggs.length) hud();
       eggs = kept;
+
+      stepRunaway(dt);
+
+      // the farmhand sells a few eggs from the chest
+      handT += dt;
+      if (handT >= HAND_EVERY) {
+        handT = 0;
+        if (S.chest.n > 0) {
+          const n = Math.max(1, Math.floor(S.chest.n * HAND_SHARE));
+          const v = n >= S.chest.n ? S.chest.v : S.chest.v * (n / S.chest.n);
+          S.chest = n >= S.chest.n ? { n: 0, v: 0 } : { n: S.chest.n - n, v: S.chest.v - v };
+          S.money += v;
+          S.earned += v;
+          float(CHEST.x, CHEST.y - 60, `+${fmt(v)}`, '#7dff8a');
+          hud();
+        }
+      }
 
       // farmer
       let dx = 0, dy = 0;
@@ -1364,8 +1374,16 @@ const game: GameModule = {
       // stalls
       drawStall(SELL.x, SELL.y, '#2f9e5a', 'EGG MARKET', '🥚 → $');
       drawStall(SHOP.x, SHOP.y, '#e67e22', 'CHICKEN SHOP', `🐔 ${fmt(COST)}`);
+      if (runaway) {
+        const hop = Math.abs(Math.sin(runaway.hop * 9)) * 12;
+        c.fillStyle = 'rgba(255,220,90,.35)';
+        c.beginPath(); c.arc(runaway.x, RUN_Y - 14 - hop, 32 + Math.sin(time * 8) * 4, 0, Math.PI * 2); c.fill();
+        drawChicken(c, runaway.x, RUN_Y - hop, 8, time, 0, 1.15, runaway.dir);
+      }
       // farmer
+      drawFriends(false);
       if (S) drawFarmer(c, me.x, me.y, S.look, me.moving ? me.walk : 0, me.face, S.basket.n, time);
+      drawFriends(true);
       // target marker
       if (target) {
         c.strokeStyle = 'rgba(255,255,255,.7)';
@@ -1428,6 +1446,11 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      if (S && overlay !== 'make') {
+        if (Number.isNaN(startEarned) || S.earned < startEarned) startEarned = S.earned;
+        friends.score(S.earned - startEarned);
+        friends.share({ x: Math.round(me.x), y: Math.round(me.y), w: +(me.moving ? me.walk : 0).toFixed(2), f: me.face, b: S.basket.n, skin: S.look.skin, shirt: S.look.shirt, pants: S.look.pants, hat: S.look.hat });
+      }
       drawScene();
       if (overlay === 'make') drawPreview();
       shopEl.classList.toggle('bk-shift', shiftDown);
@@ -1444,6 +1467,7 @@ const game: GameModule = {
 
     return () => {
       save();
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

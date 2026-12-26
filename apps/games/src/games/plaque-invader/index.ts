@@ -9,16 +9,36 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { joinRoom, openRoom, cleanCode, type Host, type Link } from '../coop/net';
 import { playerName, recordStat } from '../../hub/account';
+import { advanced, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { aimAt, type AimPoint } from '../../hub/mods/aim';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CAVITIES_TO_WIN, COLORS, Game, H, MAX_PLAQUE, MIN_PLAQUE, PLAQUE_HP, PLAQUE_R, RESPAWN, ROUND, SHIELD_TIME, SPOT_HIT, W, ZONE_HP, ZONE_R,
-  spotPos, type Fx, type Member, type Side, type Spot,
+  noBoost, spotPos, type Fx, type Member, type Side, type Spot,
 } from './sim';
 
 const GAME_ID = 'plaque-invader';
 const PREFIX = 'trom-plaque-';
 const NAME_KEY = 'plaque-invader-name';
 const MAX_PLAYERS = 7; // 1 toothbrush + 6 plaque
+
+// Advanced mode: pick one every 30 seconds
+const slow: Card = { id: 'slow', icon: '🍯', name: 'Sticky syrup', note: 'The plaque moves slower.', max: 3 };
+const BRUSH_CARDS: Card[] = [
+  { id: 'wide', icon: '🪥', name: 'Bigger bristles', note: 'Weak spots are easier to hit.', max: 3 },
+  { id: 'strong', icon: '💪', name: 'Power brush', note: 'Every hit takes one more weak spot.', max: 2 },
+  { id: 'scrub', icon: '🌀', name: 'Quick scrub', note: 'Shields go up faster.', max: 3 },
+  { id: 'mint', icon: '🌿', name: 'Super mint', note: 'Shields last longer.', max: 3 },
+  { id: 'floss', icon: '🦷', name: 'Dentist visit', note: 'Heals every spot on the tooth right now.' },
+  slow,
+];
+const PLAQUE_CARDS: Card[] = [
+  { id: 'speed', icon: '👟', name: 'Slippery', note: 'You move faster.', max: 4 },
+  { id: 'bite', icon: '😬', name: 'Sharp teeth', note: 'You chew faster.', max: 4 },
+  { id: 'back', icon: '⏪', name: 'Quick comeback', note: 'You come back sooner.', max: 3 },
+  { id: 'dash', icon: '💨', name: 'Dash again', note: 'Your dash is ready sooner.', max: 3 },
+  { id: 'tough', icon: '🪨', name: 'Hard shell', note: 'Some hits just bounce off you.', max: 3 },
+];
 
 type Level = 'easy' | 'normal' | 'hard';
 const SKILL: Record<Level, number> = { easy: 0.2, normal: 0.32, hard: 0.5 };
@@ -158,6 +178,46 @@ const game: GameModule = {
       if (!playing) showLobby();
     }
 
+    // ---------- mods and power cards ----------
+    let cardT = 30, rushT = 25;
+    /** Puts your mods and cards into the game. */
+    function tune() {
+      if (!sim) return;
+      const side = mySide(), b = noBoost();
+      if (!links.size && (side === 'brush' || side === 'plaque')) {
+        b.side = side;
+        b.god = modOn('god');
+        b.speed = (1 + perk('speed') * 0.15) * (modOn('fast') ? 1.7 : 1);
+        b.bite = (1 + perk('bite') * 0.25) * (modOn('mega') ? 4 : 1);
+        b.respawn = Math.pow(0.7, perk('back')) * (modOn('quick') ? 0.2 : 1);
+        b.dash = Math.pow(0.75, perk('dash')) * (modOn('quick') ? 0.2 : 1);
+        b.tough = perk('tough') * 0.15;
+        b.wide = perk('wide') * 5 + (modOn('wide') ? 22 : 0);
+        b.strong = perk('strong') + (modOn('mega') ? 2 : 0);
+        b.scrub = (1 + perk('scrub') * 0.4) * (modOn('quick') ? 3 : 1);
+        b.shield = 1 + perk('mint') * 0.4;
+        b.foes = (modOn('sleepy') ? 0.45 : 1) * (advanced() ? 1.12 : 1) * Math.pow(0.88, perk('slow'));
+      }
+      sim.boost = b;
+      sim.botSkill = side === 'plaque' ? Math.min(1, SKILL[level] * (advanced() ? 1.25 : 1)) * (modOn('sleepy') ? 0.2 : 1) : SKILL[level];
+    }
+    /** Advanced mode: cards every 30 seconds, and a sugar rush now and then. */
+    function stepAdvanced(dt: number) {
+      if (!sim || sim.over) return;
+      tune();
+      if (!advanced() || links.size) return;
+      cardT -= dt; rushT -= dt;
+      if (rushT <= 0) { rushT = 32; sim.rush = 6; rushFlash = 2.5; }
+      if (cardT <= 0) {
+        cardT = 30;
+        offerCards('Pick a power!', sim.boost.side === 'brush' ? BRUSH_CARDS : PLAQUE_CARDS, (id) => {
+          if (id === 'floss' && sim) for (const z of sim.zones) if (z.hp > 0) z.hp = Math.min(ZONE_HP, z.hp + 35);
+          tune();
+        });
+      }
+    }
+    let rushFlash = 0;
+
     function startRound() {
       const people = lobbyPlayers();
       const brushM: Member = brushPick === -1 || !names.has(brushPick)
@@ -169,6 +229,7 @@ const game: GameModule = {
       for (let i = 0; plaqueM.length < want; i++) plaqueM.push({ id: 1000 + i, name: botNames[i % botNames.length], bot: true });
       sim = new Game(brushM, plaqueM);
       sim.botSkill = SKILL[level];
+      resetPerks(); cardT = 30; rushT = 25;
       roster = rosterOf(sim);
       toFriends({ t: 'start', roster });
       beginPlay();
@@ -461,6 +522,8 @@ const game: GameModule = {
       }
       // the host runs the game
       if (sim) {
+        stepAdvanced(dt);
+        rushFlash = Math.max(0, rushFlash - dt);
         if (!sim.over) sim.step(dt);
         const fx = sim.fx.splice(0);
         for (const f of fx) addFx(f.k, f.x, f.y);
@@ -534,6 +597,14 @@ const game: GameModule = {
       if (roster) {
         const b = side === 'brush' ? { x: ptr.x, y: ptr.y, down: ptr.down } : { x: view.b[0], y: view.b[1], down: !!view.b[2] };
         drawBrush(b.x, b.y, b.down, time);
+      }
+      if (rushFlash > 0) {
+        ctx.globalAlpha = Math.min(1, rushFlash);
+        ctx.font = '900 54px ui-rounded, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 10; ctx.strokeStyle = '#5a1030'; ctx.strokeText('🍭 SUGAR RUSH!', W / 2, 130);
+        ctx.fillStyle = '#ffd0ea'; ctx.fillText('🍭 SUGAR RUSH!', W / 2, 130);
+        ctx.globalAlpha = 1;
       }
       if (flash) {
         ctx.fillStyle = `rgba(120,40,0,${0.35 * (1 - flash.t / 0.6)})`;
@@ -863,6 +934,18 @@ const game: GameModule = {
       const r = canvas.getBoundingClientRect(), dpr = canvas.width / r.width;
       return { x: ((e.clientX - r.left) * dpr - ox) / scale, y: ((e.clientY - r.top) * dpr - oy) / scale };
     };
+    // aim help points at the weak spots, for the toothbrush
+    const offAim = aimAt(() => {
+      const out: AimPoint[] = [];
+      if (!view || !playing || ended || mySide() !== 'brush') return out;
+      const r = canvas.getBoundingClientRect(), dpr = canvas.width / r.width;
+      for (const p of view.p) {
+        if (p[4] >= 0) continue;
+        const pos = shown.get(p[0]) ?? { x: p[1], y: p[2] };
+        for (const s of spotsOf(p)) { const q = spotPos(pos, s); out.push({ x: r.left + (q.x * scale + ox) / dpr, y: r.top + (q.y * scale + oy) / dpr }); }
+      }
+      return out;
+    });
     function click(x: number, y: number) {
       if (!view || mySide() !== 'brush' || ended) return;
       if (sim) { sim.clickAt(x, y); return; }
@@ -930,6 +1013,7 @@ const game: GameModule = {
     }
 
     return () => {
+      offAim();
       leave();
       cancelAnimationFrame(raf);
       ro.disconnect();

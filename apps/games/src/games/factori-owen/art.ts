@@ -1,4 +1,5 @@
 // Procedural drawings for buildings, trees and the player. All coordinates are in tiles.
+import { drawBlocky, stride } from '../../hub/blocky';
 import { ENTITIES, footprint, type EntityType } from './data';
 import { gear, owenO } from './icons';
 import { TREE_COLORS } from './planetlook';
@@ -1251,86 +1252,13 @@ export const LOOK_OPTIONS = {
 };
 
 export function drawPlayer(c: Ctx, x: number, y: number, dir: number, moving: boolean, time: number, mining: boolean, look: PlayerLook = DEFAULT_LOOK) {
-  const bob = moving ? Math.sin(time * 14) * 0.04 : 0;
-  c.fillStyle = 'rgba(0,0,0,.3)';
-  c.beginPath();
-  c.ellipse(x + 0.05, y + 0.3, 0.3, 0.12, 0, 0, Math.PI * 2);
-  c.fill();
-  // feet
-  const step = moving ? Math.sin(time * 14) * 0.09 : 0;
-  c.fillStyle = '#3b3027';
-  c.beginPath();
-  c.ellipse(x - 0.11, y + 0.24 + step, 0.08, 0.06, 0, 0, Math.PI * 2);
-  c.ellipse(x + 0.11, y + 0.24 - step, 0.08, 0.06, 0, 0, Math.PI * 2);
-  c.fill();
-  // armor
-  c.fillStyle = look.armor;
-  c.beginPath();
-  c.ellipse(x, y + 0.02 + bob, 0.24, 0.27, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = look.trim;
-  c.fillRect(x - 0.22, y + 0.06 + bob, 0.44, 0.05);
-  c.fillRect(x - 0.03, y - 0.2 + bob, 0.06, 0.26);
-  if (dir === 0) {
-    c.fillStyle = '#7c5b3a';
-    c.fillRect(x - 0.15, y - 0.06 + bob, 0.3, 0.22);
-  }
-  // arms
-  const swing = mining ? Math.sin(time * 18) * 0.15 : 0;
-  c.fillStyle = look.skin;
-  const ax = [0, 0.26, 0, -0.26][dir];
-  c.beginPath();
-  c.arc(x - 0.24 + (dir === 3 ? -0.05 : 0), y + 0.05 + bob + swing, 0.07, 0, Math.PI * 2);
-  c.arc(x + 0.24 + (dir === 1 ? 0.05 : 0), y + 0.05 + bob - swing, 0.07, 0, Math.PI * 2);
-  c.fill();
-  const hx = x + ax * 0.2, hy = y - 0.26 + bob;
-  // long hair falls behind the head
-  if (look.hairStyle === 1) {
-    c.fillStyle = look.hair;
-    c.beginPath();
-    c.ellipse(hx, hy + 0.06, 0.18, 0.2, 0, 0, Math.PI * 2);
-    c.fill();
-  }
-  // head
-  c.fillStyle = look.skin;
-  c.beginPath();
-  c.arc(hx, hy, 0.15, 0, Math.PI * 2);
-  c.fill();
-  // hair peeking out under the helmet
-  if (look.hairStyle !== 3) {
-    c.fillStyle = look.hair;
-    if (look.hairStyle === 2) {
-      c.beginPath();
-      for (let i = -2; i <= 2; i++) {
-        c.moveTo(hx + i * 0.06 - 0.04, hy - 0.08);
-        c.lineTo(hx + i * 0.07, hy - 0.28);
-        c.lineTo(hx + i * 0.06 + 0.04, hy - 0.08);
-      }
-      c.fill();
-    } else {
-      // sideburns and a fringe under the helmet brim
-      c.beginPath();
-      c.ellipse(hx - 0.13, hy + 0.0, 0.05, 0.09, 0, 0, Math.PI * 2);
-      c.ellipse(hx + 0.13, hy + 0.0, 0.05, 0.09, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillRect(hx - 0.15, hy - 0.06, 0.3, 0.06);
-      if (dir === 0) c.fillRect(hx - 0.15, hy - 0.06, 0.3, 0.17);
-    }
-  }
-  // helmet
-  c.fillStyle = look.helmet;
-  c.beginPath();
-  c.arc(hx, hy - 0.04, 0.16, Math.PI, 0);
-  c.fill();
-  c.fillRect(hx - 0.2, hy - 0.05, 0.4, 0.05);
-  if (dir !== 0) {
-    c.fillStyle = '#2b2b2b';
-    const ex = [0, 0.07, 0, -0.07][dir];
-    c.beginPath();
-    c.arc(hx + ex - (dir === 2 ? 0.05 : 0), hy + 0.04, 0.025, 0, Math.PI * 2);
-    if (dir === 2) c.arc(hx + 0.05, hy + 0.04, 0.025, 0, Math.PI * 2);
-    c.fill();
-  }
+  drawBlocky(c, x, y + 0.32, 0.82, {
+    skin: look.skin, hair: look.hair, style: (['short', 'long', 'spiky', 'none'] as const)[look.hairStyle] ?? 'short',
+    shirt: look.armor, trim: look.trim, pants: '#3a3f4a', shoes: '#3b3027', hat: look.helmet, hatKind: 'helmet',
+  }, {
+    look: [0, 1, 0, -1][dir], back: dir === 0,
+    walk: stride(time * 14, moving, [0, 1, 0, -1][dir]), arms: mining ? 0.3 + Math.sin(time * 18) * 0.15 : 0,
+  });
 }
 
 export type GunKind = 'pistol' | 'rail';

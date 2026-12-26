@@ -25,6 +25,7 @@
 .ss-card.no { filter: grayscale(.6) brightness(.85); }
 .ss-hand .ss-card:hover { bottom: 24px; z-index: 5; }
 .ss-endturn { position: absolute; right: 12px; bottom: 180px; font: inherit; font-weight: 900; font-size: 18px; border: 0; border-radius: 99px; padding: 12px 18px; cursor: pointer; background: #ffd84a; color: #3a2400; box-shadow: 0 4px 0 #a07a1c; }
+.ss-newhand { position: absolute; right: 12px; bottom: 236px; font: inherit; font-weight: 800; font-size: 14px; border: 0; border-radius: 99px; padding: 9px 14px; cursor: pointer; background: #5a4a9a; color: #fff; box-shadow: 0 3px 0 #2a2050; }
 .ss-energy { position: absolute; left: 12px; bottom: 180px; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(#ffe86a, #ff9a1a); border: 4px solid #2a1a10; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #2a1a10; }
 .ss-piles { position: absolute; left: 12px; bottom: 150px; font-size: 13px; opacity: .85; }
 .ss-ov { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 12px; background: rgba(10,14,30,.75); z-index: 10; }
@@ -68,5 +69,6 @@
   .ss-card .art { font-size: 26px; }
   .ss-card .nm { font-size: 11.5px; }
   .ss-endturn, .ss-energy { bottom: 145px; }
+  .ss-newhand { bottom: 200px; }
   .ss-piles { bottom: 120px; }
 }

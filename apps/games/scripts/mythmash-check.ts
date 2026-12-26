@@ -43,7 +43,7 @@ use('airship');
 expect(host.s.zone === Z.ruins && host.s.step === STEP.guardians, 'flew to the Jade Ruins');
 at(0, -24);
 tick(2);
-expect(host.enemies.size > 0, 'the guardians woke up');
+expect(host.enemies.size > 0 || host.s.stage === 1, 'the guardians woke up'); // (quick classmates may have beaten them already)
 tick(90, fight);
 expect(host.s.stage === 1, 'beat the guardians');
 for (const i of [0, 1, 2]) { use(`rune:${i}`); tick(1); }

@@ -23,6 +23,8 @@ export interface View {
   W: number; // view width in world units
   skin: Skin;
   demo: boolean;
+  /** Draws friends in the world, just behind you. */
+  friends?: (ctx: CanvasRenderingContext2D) => void;
 }
 
 /** Which zone the camera is in, and how far it has blended into the next one. */
@@ -76,6 +78,7 @@ export function draw(run: Run, v: View) {
     drawNinja(ctx, g.x, g.y, g.pose, { slide: g.slide, air: false, wall: false, flip: 0, slash: 0, slashDir: 0, dash: true }, v.skin, g.color);
   }
   ctx.globalAlpha = 1;
+  v.friends?.(ctx);
   drawPlayer(ctx, run, v);
   drawParticles(ctx, run);
   for (const t of run.texts) {
@@ -636,6 +639,12 @@ function drawFoe(ctx: CanvasRenderingContext2D, f: Foe, t: number, z: Zone) {
     }
     case 'oni': {
       ctx.translate(f.x, f.y);
+      if (f.king) {
+        ctx.scale(1.5, 1.5);
+        ctx.fillStyle = '#ffd23f'; // the crown
+        ctx.fillRect(-11, -92, 22, 7);
+        for (const q of [-11, -3, 5]) ctx.fillRect(q, -99, 6, 8);
+      }
       const bob = Math.sin(t * 6) * 2;
       // legs
       ctx.fillStyle = '#4a1a2a';
@@ -719,7 +728,7 @@ function limb(ctx: CanvasRenderingContext2D, x: number, y: number, a1: number, a
 }
 
 /** Draws a ninja with feet at (x, y), facing right. */
-function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: number, pose: Pose, skin: Skin, tint?: string) {
+export function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: number, pose: Pose, skin: Skin, tint?: string) {
   ctx.save();
   ctx.translate(x, y);
   const body = tint ?? skin.body;
@@ -734,8 +743,8 @@ function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: n
     ctx.translate(0, 27);
   }
   const lean = pose.dash ? 0.45 : pose.wall ? -0.15 : pose.idle ? 0 : 0.18;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
 
   // legs
   ctx.strokeStyle = body;
@@ -797,15 +806,17 @@ function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: n
   // torso
   ctx.fillStyle = body;
   ctx.beginPath();
-  ctx.roundRect(-7, -22, 14, 24, 5);
+  ctx.roundRect(-7.5, -22, 15, 24, 1.5);
   ctx.fill();
   ctx.fillStyle = trim;
   ctx.fillRect(-7, -4, 14, 3.5); // belt
   // head
   ctx.fillStyle = body;
   ctx.beginPath();
-  ctx.arc(1, -30, 9, 0, Math.PI * 2);
+  ctx.roundRect(-8, -39, 18, 17, 2.5); // a square block head
   ctx.fill();
+  ctx.fillStyle = shadeColor(body);
+  ctx.fillRect(-8, -37, 3, 14);
   ctx.fillStyle = tint ?? skin.skin;
   ctx.beginPath();
   ctx.roundRect(1, -34, 9, 6, 2);
@@ -818,7 +829,7 @@ function drawNinja(ctx: CanvasRenderingContext2D, x: number, y: number, phase: n
   ctx.fillRect(5, -32.5, 4, 2);
   ctx.shadowBlur = 0;
   ctx.fillStyle = trim;
-  ctx.fillRect(-8, -38, 17, 3); // headband
+  ctx.fillRect(-9, -38, 20, 3.4); // headband
   // front arm
   ctx.strokeStyle = body;
   ctx.lineWidth = 5.5;

@@ -91,3 +91,7 @@
 @media (max-width: 600px) {
   .sv-panel { max-height: calc(100% - 24px); overflow-y: auto; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.sv-keys { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); max-width: min(560px, 100%); box-sizing: border-box; }
+.sv-title { justify-content: safe center; overflow-y: auto; }

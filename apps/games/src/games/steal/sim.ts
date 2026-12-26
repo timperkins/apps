@@ -1,6 +1,7 @@
 // Steal! rules. The host's computer runs this. Friends walk their own player around and send the host
 // where they are and what they did; the host checks it, keeps health, hearts and inventories, runs the
 // animals, the monsters and the bots, and sends everyone what changed.
+import type { Character } from '../../hub/character';
 import type { BotLevel } from '../2p-games/match';
 import {
   B, EYE, H, W, D, World, body, dirOf, liquid, overlaps, rayBody, rngOf, step, type Body,
@@ -70,7 +71,7 @@ interface Drop { id: number; item: ItemId; n: number; x: number; y: number; z: n
 interface Arrow { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; owner: number; mob: number; dmg: number; life: number }
 
 export interface SimPlayer {
-  slot: number; name: string; bot: boolean; color: number; spawn: number;
+  slot: number; name: string; look?: Character; bot: boolean; color: number; spawn: number;
   b: Body; yaw: number; pitch: number; held: number; life: number;
   hp: number; alive: boolean; out: boolean; respawnAt: number;
   inv: Slot[]; hearts: number; fuel: number;
@@ -101,6 +102,8 @@ export interface Snap {
   winner: number;
   /** Blocks: true while the game is the survive version. */
   survive?: 1;
+  /** The game was won and everyone plays on. */
+  endless?: 1;
   secret: number; // who secretly did double damage (only shown when the game is over)
 }
 export type Phase = 'play' | 'over';
@@ -113,12 +116,13 @@ export type ToFriend =
   | { t: 'say'; m: string; c?: number }
   | { t: 'snd'; s: string; x: number; y: number; z: number }
   | { t: 'err'; m: string }
-  | { t: 'names'; l: [number, string][] }
+  | { t: 'names'; l: [slot: number, name: string, look?: Character][] }
   | { t: 'bub'; slot: number; m: string };
 export type Action =
   | { t: 'p'; x: number; y: number; z: number; yw: number; pt: number; h: number; l: number; sh?: number; c?: number }
   | { t: 'name'; name: string }
   | { t: 'taunt' }
+  | { t: 'more' } // the host: keep playing in this world after the end
   | { t: 'place'; x: number; y: number; z: number; s: number }
   | { t: 'break'; x: number; y: number; z: number }
   | { t: 'hit'; target: number }
@@ -154,6 +158,8 @@ export class Sim {
   players = new Map<number, SimPlayer>();
   mobs = new Map<number, Mob>();
   phase: Phase = 'play';
+  /** The game was won and the host chose to stay: nobody can win or be out anymore. */
+  endless = false;
   time = 0;
   winner = -1;
   secret = -1;
@@ -175,7 +181,7 @@ export class Sim {
    * destroyed but you DROP 1 item from your inventory"): nobody can hurt another player, dying drops one stack
    * and nothing else, and everyone tries to last until the morning after night ${NIGHTS}.
    */
-  constructor(seed: number, players: { slot: number; name: string; bot: boolean }[], private out: Out, botLevel: BotLevel = 1, readonly survive = false) {
+  constructor(seed: number, players: { slot: number; name: string; bot: boolean; look?: Character }[], private out: Out, botLevel: BotLevel = 1, readonly survive = false) {
     this.sk = BOT_SKILL[botLevel];
     this.rnd = rngOf(seed ^ 0x5eed);
     this.w = new World(seed);
@@ -191,13 +197,13 @@ export class Sim {
     this.out(-1, { t: 'snd', s: 'horn', x: 0, y: 0, z: 0 });
   }
 
-  addPlayer(p: { slot: number; name: string; bot: boolean }) {
+  addPlayer(p: { slot: number; name: string; bot: boolean; look?: Character }) {
     const used = new Set([...this.players.values()].map((q) => q.spawn));
     let spawn = 0; while (used.has(spawn)) spawn++;
     const full = spawn >= MAX_PLAYERS;
     const at = full ? { x: W / 2, y: 140, z: D / 2 } : this.w.spawnPoint(spawn);
     const sp: SimPlayer = {
-      slot: p.slot, name: p.name, bot: p.bot, color: full ? 0 : spawn, spawn: full ? -1 : spawn,
+      slot: p.slot, name: p.name, look: p.look, bot: p.bot, color: full ? 0 : spawn, spawn: full ? -1 : spawn,
       b: body(at.x, at.y, at.z), yaw: 0, pitch: 0, held: 0, life: 1,
       hp: MAX_HP, alive: !full, out: full, respawnAt: 0,
       inv: Array(SLOTS).fill(null), hearts: full ? 0 : START_HEARTS, fuel: 0,
@@ -225,7 +231,7 @@ export class Sim {
   }
 
   private say(m: string, c?: number) { this.out(-1, { t: 'say', m, c }); }
-  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name]) }); }
+  sendNames() { this.out(-1, { t: 'names', l: [...this.players.values()].map((p) => [p.slot, p.name, p.look]) }); }
   private snd(s: string, x: number, y: number, z: number) { this.out(-1, { t: 'snd', s, x, y, z }); }
   private err(slot: number, m: string) { this.out(slot, { t: 'err', m }); }
 
@@ -241,6 +247,7 @@ export class Sim {
     const p = this.players.get(slot);
     if (!p) return;
     switch (a.t) {
+      case 'more': if (slot === 0) this.more(); return;
       case 'p':
         if (a.l !== p.life || !(p.alive || p.out)) return;
         if (![a.x, a.y, a.z, a.yw, a.pt].every(Number.isFinite)) return;
@@ -475,7 +482,7 @@ export class Sim {
     o.fuel = 0;
     if (killer && killer !== o && this.playing(killer)) {
       killer.kills++; killer.hearts++; killer.dirty = true;
-      o.hearts--;
+      o.hearts = Math.max(this.endless ? 1 : 0, o.hearts - 1);
       this.say(`💖 ${killer.name} beat ${o.name} and stole a heart! (${killer.name} ${killer.hearts}, ${o.name} ${o.hearts})`, killer.color);
       this.out(killer.slot, { t: 'snd', s: 'heart', x: 0, y: 0, z: 0 });
     } else this.say(`💀 ${o.name} died.`, o.color);
@@ -526,13 +533,25 @@ export class Sim {
   }
 
   private checkWin() {
-    if (this.phase !== 'play' || this.survive) return;
+    if (this.phase !== 'play' || this.survive || this.endless) return;
     const left = [...this.players.values()].filter((p) => !p.out && p.hearts > 0);
     if (this.started >= 2 ? left.length <= 1 : left.length === 0) {
       this.phase = 'over';
       this.winner = left.length ? left[0].slot : -1;
       this.say(this.winner >= 0 ? `🏆 ${left[0].name} has all the hearts and wins!` : 'Game over!', left[0]?.color);
     }
+  }
+
+  /** After the end, the host can keep the world: everyone comes back and builds on, as long as they like. */
+  private more() {
+    if (this.phase !== 'over') return;
+    this.endless = true; this.phase = 'play'; this.winner = -1;
+    for (const p of this.players.values()) {
+      if (p.spawn < 0) continue;
+      p.hearts = Math.max(1, p.hearts); p.dirty = true;
+      if (p.out) { p.out = false; p.alive = false; p.respawnAt = this.time; }
+    }
+    this.say('🌍 The game goes on! Same world, same things. Nobody can be out now.');
   }
 
   /** Blocks: the sun comes up after the last night. The best survivor got destroyed the fewest times. */
@@ -640,7 +659,7 @@ export class Sim {
   // ---------- the clock ----------
   update(dt: number) {
     this.time += dt;
-    if (this.survive && this.phase === 'play' && this.time >= NIGHTS * DAY_LEN) this.survived();
+    if (this.survive && this.phase === 'play' && !this.endless && this.time >= NIGHTS * DAY_LEN) this.survived();
     this.stepArrows(dt);
     this.stepDrops(dt);
     this.spawnT -= dt;
@@ -1020,7 +1039,7 @@ export class Sim {
         (m.hurtT > 0 ? MFLAG.hurt : 0) | (m.owner >= 0 ? MFLAG.tamed : 0) | (m.target ? MFLAG.angry : 0), m.owner, Math.ceil(m.hp)]);
     }
     return {
-      t: 'S', phase: this.phase, time: +this.time.toFixed(2), ps, mobs, ...(this.survive ? { survive: 1 as const } : {}),
+      t: 'S', phase: this.phase, time: +this.time.toFixed(2), ps, mobs, ...(this.survive ? { survive: 1 as const } : {}), ...(this.endless ? { endless: 1 as const } : {}),
       drops: this.drops.map((d) => [d.id, itemIndex(d.item), +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2), d.n]),
       arrows: this.arrows.map((a) => [a.id, +a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2), +a.vx.toFixed(1), +a.vz.toFixed(1)]),
       score: [...this.players.values()].map((p) => [p.slot, p.kills, p.hearts, p.totalDeaths]),

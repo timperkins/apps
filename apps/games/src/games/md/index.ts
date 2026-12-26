@@ -17,6 +17,12 @@ import { artifactIcon, gearIcon, monsterIcon, supplyIcon } from './art';
 import { isMuted, setMuted, sfx } from './audio';
 import { gameFinished } from '../../lab';
 
+/** What went wrong, in words a player can use: the online part's own errors mean nothing to them. */
+const plain = (e: unknown) => {
+  const m = (e as Error)?.message || String(e);
+  return /firebase|firestore|permission|network|offline|client|peer/i.test(m) ? 'check the internet and try again.' : m;
+};
+
 const SAVE_KEY = 'md-save-v1';
 const MUTE_KEY = 'md-muted';
 const SETTINGS_KEY = 'md-settings';
@@ -789,7 +795,7 @@ const game: GameModule = {
         toast('Your game is open. Up to 3 friends can join from their title screen.');
       } catch (e) {
         host = null;
-        toast(`Couldn’t open your game: ${(e as Error).message || e}`);
+        toast(`Couldn’t open your game: ${plain(e)}`);
       }
       if (overlay === 'team') show('team');
     }
@@ -842,7 +848,7 @@ const game: GameModule = {
         .then((l) => (hostList = l))
         .catch((e) => {
           hostList = [];
-          joinStatus = `Couldn’t look for games: ${(e as Error).message || e}`;
+          joinStatus = `Couldn’t look for games: ${plain(e)}`;
         })
         .finally(() => overlay === 'join' && joinPanel());
     }
@@ -870,7 +876,7 @@ const game: GameModule = {
         banner('Team up!', 'You joined your friend’s game.');
         return true;
       } catch (e) {
-        joinStatus = `Couldn’t join: ${(e as Error).message || e}`;
+        joinStatus = `Couldn’t join: ${plain(e)}`;
         if (overlay === 'join') joinPanel();
         return false;
       }
@@ -913,6 +919,10 @@ const game: GameModule = {
     }
     const isEquipped = (key: ItemKey) => g.save.melee === key || g.save.ranged === key || g.save.armor === key;
     let shopTrader: Trader | null = null;
+    /** You choose what kind of gear a Mystery Crate holds; which one is the surprise. */
+    const CRATE_KINDS = [['weapon', '⚔️'], ['bow', '🏹'], ['armor', '🛡️']] as const;
+    const cratePool = (kind: string): GearId[] =>
+      (kind === 'armor' ? [...ARMOR_STOCK] : SMITH_STOCK.filter((x) => isRanged(x) === (kind === 'bow'))).filter((x) => !g.owns(x));
     function openShop(t: Trader) {
       shopTrader = t;
       sfx('click');
@@ -927,7 +937,9 @@ const game: GameModule = {
           const s = SUPPLIES[id];
           const have = id === 'arrows' ? g.save.arrows : id === 'bomb' ? g.save.bombs : id === 'mystery' ? null : g.save.special[id.replace('-arrows', '') as 'fire'];
           items.push(`<div class="md-item"><img src="${supplyIcon(id)}" alt=""><div class="md-it"><b>${s.name}</b><small>${s.desc}</small>${have !== null ? `<small class="md-dim">You have ${have}</small>` : ''}</div>
-            <button class="md-btn md-buy" data-buy="${id}" ${g.save.coins < s.price ? 'disabled' : ''}>🪙 ${s.price}</button></div>`);
+            ${id === 'mystery'
+              ? `<div class="md-kinds">${CRATE_KINDS.map(([k, label]) => `<button class="md-btn md-buy" data-crate="${k}" ${g.save.coins < s.price || !cratePool(k).length ? 'disabled' : ''}>${label} 🪙 ${s.price}</button>`).join('')}</div>`
+              : `<button class="md-btn md-buy" data-buy="${id}" ${g.save.coins < s.price ? 'disabled' : ''}>🪙 ${s.price}</button>`}</div>`);
         }
       } else if (t.id === 'mystic') {
         for (const id of MYSTIC_STOCK) {
@@ -967,6 +979,12 @@ const game: GameModule = {
           shopPanel();
         }),
       );
+      ui.querySelectorAll<HTMLElement>('[data-crate]').forEach((b) =>
+        b.addEventListener('click', () => {
+          buySupply('mystery', b.dataset.crate);
+          shopPanel();
+        }),
+      );
       ui.querySelectorAll<HTMLElement>('[data-buy]').forEach((b) =>
         b.addEventListener('click', () => {
           buySupply(b.dataset.buy as SupplyId);
@@ -978,12 +996,12 @@ const game: GameModule = {
     function s0(id: GearId): ItemKey {
       return g.save.owned.find((k) => k === `${id}@diamond`) ?? g.save.owned.find((k) => k === `${id}@gold`) ?? id;
     }
-    function buySupply(id: SupplyId) {
+    function buySupply(id: SupplyId, kind = 'weapon') {
       const s = SUPPLIES[id];
       if (g.save.coins < s.price) return toast('Not enough coins.');
       if (id === 'mystery') {
-        const pool = [...SMITH_STOCK, ...ARMOR_STOCK].filter((x) => !g.owns(x));
-        if (!pool.length) return toast('You already own every piece of gear!');
+        const pool = cratePool(kind);
+        if (!pool.length) return toast('You already own all of those!');
         g.save.coins -= s.price;
         const key = g.grant(pool[Math.floor(Math.random() * pool.length)]);
         if (parseKey(key).rarity === 'normal') banner('Mystery Crate!', `Inside: ${itemName(key)}. Equip it from your inventory (Ctrl).`);

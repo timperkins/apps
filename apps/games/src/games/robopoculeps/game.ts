@@ -1,10 +1,25 @@
 // Robopoculeps simulation: the mine, the miner, flying robots, belts, grabbers, payers and crates.
 // No DOM in here; index.ts drives it and render.ts draws it. Units are tiles.
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 import {
   AUTO_BUYER, AUTO_EVERY, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, INFA_CAP, INFA_TICK, KIND_INFO, ORES, ORE_IDS,
   SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
 } from './data';
+
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'pay', icon: '💵', name: 'Good prices', note: 'Everything sells for a quarter more.' },
+  { id: 'bots', icon: '🤖', name: 'Robot oil', note: 'Robots fly and dig 20% faster.' },
+  { id: 'pick', icon: '⛏️', name: 'Sharp pickaxe', note: 'You dig 30% faster.' },
+  { id: 'boots', icon: '👢', name: 'Mine boots', note: 'You walk 12% faster.', max: 4 },
+  { id: 'lucky', icon: '🍀', name: 'Lucky digs', note: 'One more in ten of your digs gives you 5 at once.' },
+  { id: 'vein', icon: '✨', name: 'Vein finder', note: 'Golden veins stay 10 seconds longer.', max: 3 },
+];
+/** The shopkeeper gives you $1 this often (seconds), even with no robots. */
+const IDLE_EVERY = 4;
+/** Advanced mode: a golden vein pays this many times the ore's price, on the spot, for every dig. */
+const VEIN_PAYS = 8;
 
 export const W = 64;
 export const H = 40;
@@ -124,6 +139,7 @@ export class Game {
   particles: Particle[] = [];
   money = 0;
   earned = 0;
+  private idleT = 0;
   bag = emptyBag();
   tools: Tools = { belt: 0, grabber: 0, payer: 0, crate: 0, infa: 0, dynamite: 0 };
   unlocked = 0;
@@ -135,6 +151,11 @@ export class Game {
   autoOwned = false;
   autoOn = false;
   private autoT = 0;
+  /** Advanced mode: the rock with a golden vein (-1 for none), its timer, and the shopkeeper's happy hour. */
+  vein = -1;
+  private veinT = 25;
+  happy = 0;
+  private happyT = 70;
   /** You. In co-op, friends are in `others` (on a friend's game, the host is in there too). */
   player: Player = newPlayer(0);
   others: Player[] = [];
@@ -231,6 +252,8 @@ export class Game {
   private fresh() {
     for (let z = 0; z < 5; z++) for (let n = 0; n < ROCKS_PER_ZONE; n++) this.spawnRock(z);
     this.blds.set(idx(SHOP_X + 4, 5), this.mk('crate', 0));
+    // one Stone robot to start with, so you're not digging alone
+    this.robots.push(this.newRobot('stone', SHOP_X + 0.5, 1.2));
   }
 
   private mk(k: Kind, dir: number): Building {
@@ -278,7 +301,13 @@ export class Game {
     return true;
   }
 
+  /** What mods, cards and happy hour do to prices. */
+  private bonus() {
+    return (modOn('rich') ? 5 : 1) * (1 + 0.25 * perk('pay')) * (this.happy > 0 ? 3 : 1);
+  }
+
   pay(n: number, x: number, y: number) {
+    n = Math.round(n * this.bonus());
     this.money += n;
     this.earned += n;
     this.floaters.push({ x, y, text: `+$${n}`, color: '#7dff8a', t: 0 });
@@ -290,7 +319,7 @@ export class Game {
 
   sellValue(ore?: OreId) {
     const list = ore ? [ore] : ORE_IDS;
-    return list.reduce((s, o) => s + this.bag[o] * ORES[o].price, 0);
+    return Math.round(list.reduce((s, o) => s + this.bag[o] * ORES[o].price, 0) * this.bonus());
   }
 
   sell(ore?: OreId) {
@@ -476,7 +505,7 @@ export class Game {
     const door = this.nearBoulder(p);
     if (door >= 0) {
       if (door !== this.unlocked) return null;
-      if (this.tools.dynamite > 0) {
+      if (this.tools.dynamite > 0 || modOn('boom')) {
         this.blast(door);
       } else {
         this.onMsg(`Big boulders! Buy dynamite from the shop ($${ZONES[door + 1].dynamite}) to blast into the ${ZONES[door + 1].name}.`);
@@ -508,6 +537,7 @@ export class Game {
     }
     this.tools.dynamite = 0;
     this.unlocked = door + 1;
+    gameEvent('win');
     this.onSound('boom');
     this.onMsg(`BOOM! The ${ZONES[this.unlocked].name} is open. Its ${ORES[ORE_IDS[this.unlocked]].name.toLowerCase()} robots are in the shop now.`);
   }
@@ -523,8 +553,10 @@ export class Game {
     // rocks never run out, so any number of miners can keep digging the same one
     for (let n = 0; n < 4; n++) this.burst(x, y, n % 2 ? ORES[rock.ore].fleck : ORES[rock.ore].rock, 2.5, 0.07);
     if (toBag) {
-      this.bag[rock.ore]++;
-      this.floaters.push({ x, y: y - 0.4, text: `+1 ${ORES[rock.ore].name}`, color: '#ffffff', t: 0 });
+      const n = (modOn('multi') ? 5 : 1) * (Math.random() < 0.1 * perk('lucky') ? 5 : 1);
+      this.bag[rock.ore] += n;
+      if (i === this.vein) { this.pay(ORES[rock.ore].price * VEIN_PAYS, x, y - 0.8); gameEvent('coin'); }
+      this.floaters.push({ x, y: y - 0.4, text: `+${n} ${ORES[rock.ore].name}`, color: '#ffffff', t: 0 });
     }
     return rock.ore;
   }
@@ -538,7 +570,7 @@ export class Game {
     const len = Math.hypot(mx, my);
     p.moving = len > 0.1;
     if (p.moving) {
-      const sp = 4.2 * Math.min(1, len);
+      const sp = 4.2 * Math.min(1, len) * (modOn('quick') ? 1.7 : 1) * (1 + 0.12 * perk('boots'));
       const vx = (mx / len) * sp * dt, vy = (my / len) * sp * dt;
       this.moveAxis(p, vx, 0);
       this.moveAxis(p, 0, vy);
@@ -562,9 +594,19 @@ export class Game {
     }
     for (const o of this.others) this.minePlayer(o, dt, true);
 
-    for (const r of this.robots) this.stepRobot(r, dt);
+    const oil = (modOn('turbo') ? 3 : 1) * (1 + 0.2 * perk('bots'));
+    for (const r of this.robots) this.stepRobot(r, dt * oil);
+    if (advanced()) this.stepAdvanced(dt);
     this.stepBuildings(dt);
     this.stepAuto(dt);
+
+    // Tim: every clicker game always gives you idle income, even before you buy anything.
+    this.idleT += dt;
+    if (this.idleT >= IDLE_EVERY) {
+      this.idleT = 0;
+      this.money++;
+      this.earned++;
+    }
 
     for (let z = 0; z < 5; z++) {
       this.regrow[z] += dt;
@@ -578,6 +620,38 @@ export class Game {
     this.stepEffects(dt);
   }
 
+  /** Advanced mode: golden veins to run to, and a shopkeeper who sometimes pays triple. */
+  private stepAdvanced(dt: number) {
+    this.veinT -= dt;
+    if (this.vein >= 0) {
+      const rock = this.rocks.get(this.vein);
+      if (!rock || this.veinT <= 0) { this.vein = -1; this.veinT = 30; }
+      else if (Math.random() < dt * 14) this.burst(rock.x + Math.random(), rock.y + Math.random(), Math.random() < 0.5 ? '#ffd23f' : '#fff6c0', 1.6, 0.09);
+    } else if (this.veinT <= 0) {
+      // the best kind of rock you can reach, close enough to run to
+      const list = [...this.rocks].filter(([, r]) => zoneOf(r.x) <= this.unlocked && Math.hypot(r.x - this.player.x, r.y - this.player.y) < 18);
+      list.sort((a, b) => ORES[b[1].ore].price - ORES[a[1].ore].price);
+      const got = list[Math.floor(Math.random() * Math.min(5, list.length))];
+      if (got) {
+        this.vein = got[0];
+        this.veinT = 25 + 10 * perk('vein');
+        this.onMsg(`✨ A golden vein! Find the glowing rock and dig it for ${VEIN_PAYS} times the money.`);
+      } else this.veinT = 5;
+    }
+    if (this.happy > 0) {
+      this.happy -= dt;
+      if (this.happy <= 0) { this.happy = 0; this.onMsg('Happy hour is over.'); }
+      return;
+    }
+    this.happyT -= dt;
+    if (this.happyT <= 0) {
+      this.happyT = 90;
+      this.happy = 20;
+      this.onSound('cash');
+      this.onMsg('🎉 Happy hour! Everything sells for TRIPLE for 20 seconds!');
+    }
+  }
+
   private minePlayer(p: Player, dt: number, sim: boolean) {
     p.miningRock = -1;
     if (p.wantMine) {
@@ -589,7 +663,7 @@ export class Game {
         else if (rock.x + 0.5 < p.x - 0.3) p.face = -1;
         p.mining += dt;
         p.swing = (p.swing + dt * 6) % 1;
-        if (p.mining >= ORES[rock.ore].handTime) {
+        if (p.mining >= ORES[rock.ore].handTime / (p === this.player ? (modOn('mega') ? 5 : 1) * (1 + 0.3 * perk('pick')) : 1)) {
           p.mining = 0;
           if (sim) this.mineOne(i, rock.x + 0.5, rock.y + 0.5, true);
           if (sim || p === this.player) this.onSound('tink');

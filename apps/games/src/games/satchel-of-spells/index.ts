@@ -5,6 +5,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { ACTS, CARD, CARDS, CHARM, CHARMS, EVENTS, HEROES, MONS, UNLOCK_TEXT, xpForLevel } from './data';
 import type { CardDef, EventDef, Fx, HeroId, Intent, Look, MonDef } from './data';
 
@@ -176,17 +178,38 @@ function drawMon(ctx: CanvasRenderingContext2D, L: Look, x: number, y: number, t
 function shade(hex: string) { const n = parseInt(hex.slice(1), 16); const f = (v: number) => Math.max(0, Math.round(v * 0.75)); return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`; }
 
 // ---------------------------------------------------------------- combat types
-interface Mon { def: MonDef; hp: number; max: number; block: number; str: number; weak: number; dizzy: number; poison: number; move: number; intent: Intent; flash: number; lunge: number; ph: number; dead: boolean; rect: [number, number, number, number] }
+interface Mon { def: MonDef; hp: number; max: number; block: number; str: number; weak: number; dizzy: number; poison: number; move: number; intent: Intent; flash: number; lunge: number; ph: number; dead: boolean; trait?: Trait; rect: [number, number, number, number] }
 interface Fight {
+  swapped?: boolean;
   mons: Mon[]; block: number; str: number; weak: number; dizzy: number; poison: number; thorns: number; energy: number;
   draw: DeckCard[]; discard: DeckCard[]; exhaust: DeckCard[]; hand: DeckCard[]; turn: number; played: number; firstAtk: boolean;
   endBlock: number; startPoison: number; extraDraw: number; keepBlock: boolean; atkPoison: number; busy: boolean; kind: NodeKind; heroFlash: number; heroLunge: number;
 }
 interface Floater { x: number; y: number; s: string; c: string; life: number }
 
+/** Advanced mode's power cards: after every 2 fights, and after every elite and boss. */
+const POWERS: Card[] = [
+  { id: 'str', icon: '💪', name: 'Strong arms', note: 'Start every fight with 1 more Strength.' },
+  { id: 'wall', icon: '🛡️', name: 'Big shield', note: 'Start every fight with 6 Block.' },
+  { id: 'zap', icon: '⚡', name: 'Head start', note: 'One more energy on your first turn.', max: 3 },
+  { id: 'crit', icon: '🎯', name: 'Lucky hits', note: 'More of your hits do double damage.' },
+  { id: 'munch', icon: '🍪', name: 'Victory snack', note: 'Heal 3 for every monster you beat.' },
+  { id: 'combo', icon: '☄️', name: 'Bigger comet', note: 'Your comet hits for 5 more.' },
+  { id: 'gold', icon: '🪙', name: 'Deep pockets', note: 'Get 20% more gold from fights.' },
+];
+/** Advanced mode: some monsters are special. */
+type Trait = 'fire' | 'rock' | 'ghost' | 'gold';
+const TRAITS: Record<Trait, { e: string; name: string; tip: string; glow: string }> = {
+  fire: { e: '🔥', name: 'Fiery', tip: 'It gets 1 stronger every turn.', glow: '255,110,40' },
+  rock: { e: '🪨', name: 'Rocky', tip: 'It gets 6 Block every turn.', glow: '170,170,190' },
+  ghost: { e: '👻', name: 'Ghostly', tip: 'One in three hits goes right through it.', glow: '190,150,255' },
+  gold: { e: '✨', name: 'Golden', tip: 'Beat it for lots of gold!', glow: '255,214,70' },
+};
+
 const game: GameModule = {
   mount(root, { onExit }) {
     document.title = 'Satchel of Spells';
+    resetPerks();
     const save = loadSave();
     const sfx = makeSfx(save);
     const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ } };
@@ -198,6 +221,7 @@ const game: GameModule = {
       <div class="ss-main"><canvas class="ss-field"></canvas>
         <div class="ss-energy" data-energy hidden></div><div class="ss-piles" data-piles hidden></div>
         <button class="ss-endturn" data-a="end" hidden>End turn ▶</button>
+        <button class="ss-newhand" data-a="newhand" hidden>↻ New hand</button>
         <div class="ss-hand" data-hand></div>
       </div>
       <div class="ss-ov" data-ov><div class="ss-panel" data-panel></div></div>
@@ -211,6 +235,7 @@ const game: GameModule = {
     const handEl = wrap.querySelector<HTMLElement>('[data-hand]')!;
     const energyEl = wrap.querySelector<HTMLElement>('[data-energy]')!;
     const pilesEl = wrap.querySelector<HTMLElement>('[data-piles]')!;
+    const newHandBtn = wrap.querySelector<HTMLElement>('[data-a="newhand"]')!;
     const endBtn = wrap.querySelector<HTMLElement>('[data-a="end"]')!;
     const ov = wrap.querySelector<HTMLElement>('[data-ov]')!;
     const panel = wrap.querySelector<HTMLElement>('[data-panel]')!;
@@ -305,6 +330,7 @@ const game: GameModule = {
       let uid = 1;
       run = { hero: h.id, hp: h.hp - spice * 2, maxHp: h.hp - spice * 2, gold: 99, deck: h.deck.map((id) => ({ id, up: false, uid: uid++ })), charms: [], act: 0, floor: 0, spice, choices: [], elites: 0, bosses: 0, fights: 0, nextUid: uid };
       run.choices = makeChoices();
+      resetPerks();
       save.run = run; save.runs++; persist();
       recordStat(GAME_ID, 'Adventures');
       mapScreen();
@@ -457,6 +483,10 @@ const game: GameModule = {
       const m: Mon = { def, hp, max: hp, block: 0, str: Math.floor(r.spice / 3), weak: 0, dizzy: 0, poison: 0, move: (Math.random() * def.moves.length) | 0, intent: {}, flash: 0, lunge: 0, ph: Math.random() * 7, dead: false, rect: [0, 0, 0, 0] };
       if (['thornia', 'worm', 'grimble'].includes(def.id)) m.move = 0;
       m.intent = def.moves[m.move];
+      if (advanced() && (r.floor > 0 || r.act > 0) && Math.random() < 0.45) {
+        m.trait = (['fire', 'rock', 'ghost', 'gold'] as Trait[])[(Math.random() * 4) | 0];
+        if (m.trait === 'gold') m.hp = m.max = Math.round(m.max * 1.3);
+      }
       return m;
     }
     function startFight(kind: NodeKind) {
@@ -468,7 +498,7 @@ const game: GameModule = {
       const deck = r.deck.map((d) => ({ ...d }));
       shuffle(deck);
       fight = {
-        mons: ids.map((id) => scaleMon(MONS[id])), block: has('kettle') ? 10 : 0, str: has('pebble') ? 1 : 0, weak: 0, dizzy: 0, poison: 0, thorns: has('vest') ? 3 : 0, energy: 0,
+        mons: ids.map((id) => scaleMon(MONS[id])), block: has('kettle') ? 10 : 0, str: (has('pebble') ? 1 : 0) + perk('str'), weak: 0, dizzy: 0, poison: 0, thorns: has('vest') ? 3 : 0, energy: 0,
         draw: deck, discard: [], exhaust: [], hand: [], turn: 0, played: 0, firstAtk: has('fang'), endBlock: 0, startPoison: 0, extraDraw: 0, keepBlock: false, atkPoison: 0, busy: false, kind, heroFlash: 0, heroLunge: 0,
       };
       screen = 'fight'; hideOv(); renderTop();
@@ -488,12 +518,26 @@ const game: GameModule = {
       f.turn++; f.played = 0;
       if (!f.keepBlock) f.block = has('snail') ? Math.min(6, f.block) : 0;
       if (f.turn === 1 && has('kettle')) f.block = Math.max(f.block, 10);
+      if (f.turn === 1) f.block += 6 * perk('wall');
+      if (f.poison > 0 && modOn('god')) f.poison = 0;
       if (f.poison > 0) { r.hp -= f.poison; float(heroX(), heroY() - 60, `-${f.poison} ☠️`, '#9aff6a'); f.poison--; sfx.poison(); if (r.hp <= 0) { lose(); return; } }
-      f.energy = 3 + (f.turn === 1 && has('acorn') ? 1 : 0) + (has('crown') ? 1 : 0) + (has('moon') && f.turn % 3 === 0 ? 1 : 0);
+      f.energy = 3 + (f.turn === 1 && has('acorn') ? 1 : 0) + (has('crown') ? 1 : 0) + (has('moon') && f.turn % 3 === 0 ? 1 : 0) + (f.turn === 1 ? perk('zap') : 0) + (modOn('energy') ? 3 : 0);
       if (f.startPoison) for (const m of f.mons) if (!m.dead) addPoison(m, f.startPoison);
-      drawCards(5 + f.extraDraw + (f.turn === 1 && has('quill') ? 2 : 0));
+      drawCards(5 + f.extraDraw + (f.turn === 1 && has('quill') ? 2 : 0) + (modOn('draw') ? 3 : 0));
       f.busy = false; sel = -1;
       renderTop(); renderHand();
+    }
+    /** A bad first hand can be swapped for new cards, once each fight. */
+    function newHand() {
+      const f = fight;
+      if (!f || f.busy || f.turn !== 1 || f.played > 0 || f.swapped) return;
+      f.swapped = true;
+      const n = f.hand.length;
+      f.draw.unshift(...f.hand); f.hand = [];
+      drawCards(n);
+      shuffle(f.draw);
+      sel = -1;
+      renderHand();
     }
     const heroX = () => W * 0.2, heroY = () => Math.max(110, Math.min(H * 0.42, H - 270));
     function float(x: number, y: number, s: string, c: string) { floaters.push({ x, y, s, c, life: 1.2 }); }
@@ -503,6 +547,9 @@ const game: GameModule = {
       let d = base + f.str;
       if (f.weak > 0) d *= 0.75;
       if (m.dizzy > 0) d *= 1.5;
+      if (modOn('mega')) d *= 3;
+      if (perk('crit') && Math.random() < 0.09 * perk('crit')) { d *= 2; float(m.rect[0] + m.rect[2] / 2, m.rect[1] - 10, '🎯 Lucky!', '#ffd84a'); }
+      if (m.trait === 'ghost' && Math.random() < 1 / 3) { float(m.rect[0] + m.rect[2] / 2, m.rect[1] + 10, 'Whoosh!', '#d8c8ff'); return; }
       d = Math.max(0, Math.floor(d));
       const blocked = Math.min(m.block, d);
       m.block -= blocked; d -= blocked;
@@ -569,6 +616,16 @@ const game: GameModule = {
       if (fx.keepBlock) f.keepBlock = true;
       if (fx.atkPoison) f.atkPoison += fx.atkPoison;
       if (fx.draw) drawCards(fx.draw);
+      // Advanced mode: every 4th card in one turn calls down a comet
+      if (advanced() && f.played % 4 === 0 && f.mons.some((m) => !m.dead)) {
+        toast('☄️ Four cards! A comet!');
+        sfx.hit();
+        for (const m of f.mons) if (!m.dead) {
+          m.hp -= 8 + 5 * perk('combo'); m.flash = 0.3;
+          float(m.rect[0] + m.rect[2] / 2, m.rect[1] + 5, `☄️ -${8 + 5 * perk('combo')}`, '#ffb84a');
+          if (m.hp <= 0) { m.hp = 0; m.dead = true; }
+        }
+      }
       if (def.type === 'power') { /* powers stay in play */ }
       else if (fx.exhaust) f.exhaust.push(dc);
       else f.discard.push(dc);
@@ -591,6 +648,8 @@ const game: GameModule = {
         m.block = 0;
         if (m.poison > 0) { m.hp -= m.poison; float(m.rect[0] + m.rect[2] / 2, m.rect[1], `-${m.poison} ☠️`, '#9aff6a'); m.poison--; m.flash = 0.15; sfx.poison(); if (m.hp <= 0) { m.hp = 0; m.dead = true; await sleep(300); continue; } }
         const it = m.intent;
+        if (m.trait === 'fire') m.str += 1;
+        if (m.trait === 'rock') m.block += 6;
         if (it.block) m.block += it.block;
         if (it.str) m.str += it.str;
         if (it.heal) { m.hp = Math.min(m.max, m.hp + it.heal); float(m.rect[0] + m.rect[2] / 2, m.rect[1], `+${it.heal}`, '#7dffb0'); }
@@ -604,7 +663,7 @@ const game: GameModule = {
             let d = it.dmg + m.str + Math.floor(r.spice / 2);
             if (m.weak > 0) d *= 0.75;
             if (f.dizzy > 0) d *= 1.5;
-            d = Math.floor(d);
+            d = modOn('god') ? 0 : Math.floor(d);
             const b = Math.min(f.block, d); f.block -= b; d -= b;
             r.hp -= d; f.heroFlash = 0.2;
             float(heroX() + (Math.random() - 0.5) * 30, heroY() - 30, d ? `-${d}` : 'Blocked!', d ? '#ff6a6a' : '#8ac8ff');
@@ -626,13 +685,47 @@ const game: GameModule = {
       if (f.mons.every((m) => m.dead)) { winFight(); return; }
       startTurn();
     }
+    // Friends on their own adventures stand beside you. Winning a fight heals everyone else a little,
+    // and beating a boss gives them gold.
+    const friends = together<{ h: number; p: number; a: number; f: number }>(root, { game: GAME_ID, unit: ' ⚔️', mix: (_a, b) => b, onChange: () => friends.playing(true) });
+    friends.playing(true);
+    let wins = 0;
+    const cheers = new Map<number, number>();
+    friends.listen<{ boss: boolean }>('won', (from, d) => {
+      cheers.set(from.id, performance.now());
+      if (!run) return;
+      const heal = Math.min(run.maxHp - run.hp, d?.boss ? 8 : 3);
+      if (heal > 0) { run.hp += heal; if (fight) float(heroX() - 40, heroY() - 40, `+${heal} 💚 ${from.name}`, from.color); }
+      if (d?.boss) { run.gold += 25; friends.say(`👑 ${from.name} beat a boss! You get 🪙 25`); }
+      renderTop();
+    });
+    function drawFriends(x: number, y: number, s: number, t: number, step: number) {
+      friends.score(wins);
+      friends.share({ h: Math.max(0, HEROES.findIndex((h) => h.id === run?.hero)), p: run ? Math.round((run.hp / run.maxHp) * 100) : 100, a: run?.act ?? 0, f: run ? run.floor : -1 });
+      friends.others().forEach((o, i) => {
+        const v = o.view, hero = v && HEROES[v.h];
+        if (!v || !hero) return;
+        const fx = x + step * (i === 0 ? -0.9 : 0.35 + i * 0.75), fy = y - (i % 2 ? 58 : 30) * s, up = performance.now() - (cheers.get(o.id) ?? -1e9) < 900;
+        ctx.save(); ctx.globalAlpha = 0.85;
+        drawHero(ctx, hero.id, fx, fy - (up ? Math.abs(Math.sin(t * 10)) * 16 * s : 0), s * 0.62, t + i);
+        ctx.restore();
+        nameTag(ctx, o, fx, fy - 66 * s, 11);
+      });
+    }
+
     function winFight() {
       const f = fight!, r = run!;
       fight = null; renderHand();
-      r.fights++;
+      r.fights++; wins++;
+      friends.send('won', { boss: f.kind === 'boss' });
       if (has('honey')) r.hp = Math.min(r.maxHp, r.hp + 6);
       let gold = f.kind === 'boss' ? 90 : f.kind === 'elite' ? 32 + ((Math.random() * 12) | 0) : 12 + ((Math.random() * 9) | 0);
       if (has('bell')) gold = Math.round(gold * 1.3);
+      gold += 35 * f.mons.filter((m) => m.trait === 'gold').length;
+      gold = Math.round(gold * (1 + 0.2 * perk('gold')) * (modOn('rich') ? 5 : 1));
+      if (perk('munch')) r.hp = Math.min(r.maxHp, r.hp + 3 * perk('munch') * f.mons.length);
+      if (modOn('heal')) r.hp = r.maxHp;
+      gameEvent('ko', f.mons.length);
       r.gold += gold;
       recordStat(GAME_ID, 'Monsters beaten', f.mons.length);
       sfx.win();
@@ -643,13 +736,14 @@ const game: GameModule = {
         recordStat(GAME_ID, 'Bosses beaten');
         if (r.act === ACTS.length - 1) { winRun(); return; }
       }
-      const picks = pickCards(3, f.kind === 'boss' ? 0.5 : f.kind === 'elite' ? 0.2 : 0);
+      const picks = pickCards(modOn('picks') ? 6 : 3, f.kind === 'boss' ? 0.5 : f.kind === 'elite' ? 0.2 : 0);
       rewardPicks = picks.map((c) => c.id);
       showOv(`<h2>🎉 Victory!</h2><p>+🪙 ${gold}${has('honey') ? ' · 🍯 +6 health' : ''}</p>
         ${charm ? `<p style="font-size:40px;margin:0">${CHARM[charm].e}</p><p><b>${CHARM[charm].name}</b>: ${CHARM[charm].desc}</p>` : ''}
         <p>Pick a card to add to your satchel:</p><div class="ss-row">${picks.map((c, i) => cardHtml({ id: c.id, up: false, uid: 0 }, `data-reward="${i}"`)).join('')}</div>
         <button class="ss-big alt" data-a="${f.kind === 'boss' ? 'nextact' : 'next'}">Skip</button>`);
       rewardNext = f.kind === 'boss' ? 'nextact' : 'next';
+      if (f.kind !== 'fight' || r.fights % 2 === 0) offerCards(f.kind === 'fight' ? 'Two more fights won!' : 'Big win!', POWERS);
       renderTop();
     }
     let rewardPicks: string[] = [];
@@ -688,6 +782,7 @@ const game: GameModule = {
     function renderHand() {
       const f = fight;
       energyEl.hidden = pilesEl.hidden = endBtn.hidden = !f;
+      newHandBtn.hidden = !f || f.turn !== 1 || f.played > 0 || f.swapped === true;
       if (!f) { handEl.innerHTML = ''; return; }
       energyEl.textContent = `${f.energy}`;
       pilesEl.textContent = `📚 ${f.draw.length}  🗑️ ${f.discard.length}${f.exhaust.length ? `  💨 ${f.exhaust.length}` : ''}`;
@@ -711,11 +806,12 @@ const game: GameModule = {
       else { for (let i = 0; i < 5; i++) { const x = (i * 241) % W; ctx.fillStyle = 'rgba(255,255,255,.8)'; ell(ctx, x + Math.sin(t * 0.3 + i) * 20, 60 + (i % 3) * 40, 50, 18, 'rgba(255,255,255,.75)', 0); } ctx.fillStyle = '#8a80a0'; ctx.fillRect(W * 0.05, gy - 140, 40, 140); ctx.fillRect(W * 0.9, gy - 160, 40, 160); }
       if (!fight) {
         if (screen === 'title' || !run) HEROES.forEach((h, i) => { if (lvl() >= h.needLvl) drawHero(ctx, h.id, W * (0.25 + i * 0.25), gy - 20, Math.min(1, H / 500), t + i); });
-        else drawHero(ctx, run.hero, W * 0.5, gy - 20, Math.min(1, H / 500), t);
+        else { drawFriends(W * 0.5, gy - 20, Math.min(1, H / 500), t, 90); drawHero(ctx, run.hero, W * 0.5, gy - 20, Math.min(1, H / 500), t); }
         return;
       }
       const f = fight, r = run!;
       const s = Math.min(1, H / 520, W / 800);
+      drawFriends(heroX(), heroY(), s, t, 62 * s);
       // hero
       ctx.save(); if (f.heroFlash > 0) { ctx.globalAlpha = 0.6; }
       drawHero(ctx, r.hero, heroX() + (f.heroLunge > 0 ? Math.sin(f.heroLunge / 0.25 * Math.PI) * 40 : 0), heroY(), s, t);
@@ -733,10 +829,15 @@ const game: GameModule = {
         if (m.dead) return;
         const lx = m.lunge > 0 ? -Math.sin(m.lunge / 0.25 * Math.PI) * 40 : 0;
         if (sel >= 0) { ctx.beginPath(); ctx.ellipse(x, y + 52 * m.def.look.size * ms, 50 * m.def.look.size * ms, 12, 0, 0, 7); ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 4; ctx.stroke(); }
+        if (m.trait) {
+          const tr = TRAITS[m.trait], rad = sz * (1.25 + 0.08 * Math.sin(t * 4 + m.ph)), gl = ctx.createRadialGradient(x, y - 10, sz * 0.3, x, y - 10, rad);
+          gl.addColorStop(0, `rgba(${tr.glow},.6)`); gl.addColorStop(1, `rgba(${tr.glow},0)`);
+          ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y - 10, rad, 0, 7); ctx.fill();
+        }
         drawMon(ctx, m.def.look, x + lx, y, t, m.flash > 0, m.ph);
         // intent bubble
         const it = m.intent, iy = m.rect[1] - 24;
-        const parts: string[] = [];
+        const parts: string[] = m.trait ? [TRAITS[m.trait].e] : [];
         if (it.dmg) { let d = it.dmg + m.str + Math.floor(r.spice / 2); if (m.weak > 0) d *= 0.75; if (f.dizzy > 0) d *= 1.5; parts.push(`⚔️${Math.floor(d)}${it.hits ? `×${it.hits}` : ''}`); }
         if (it.block) parts.push('🛡️'); if (it.str) parts.push('💪'); if (it.heal) parts.push('💚'); if (it.weak || it.dizzy || it.poison) parts.push('🌀');
         ctx.font = 'bold 17px ui-rounded, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -816,6 +917,7 @@ const game: GameModule = {
       else if (a === 'next') nextFloor();
       else if (a === 'nextact') nextAct();
       else if (a === 'end' && fight) void endTurn();
+      else if (a === 'newhand') newHand();
       else if (a === 'deck' && run) deckView();
       else if (a === 'deckclose') { deckClose?.(); deckClose = null; }
       else if (a === 'mute') { save.muted = !save.muted; persist(); renderTop(); }
@@ -829,7 +931,7 @@ const game: GameModule = {
       const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
       const m = fight.mons.find((q) => !q.dead && x >= q.rect[0] && x <= q.rect[0] + q.rect[2] && y >= q.rect[1] && y <= q.rect[1] + q.rect[3]);
       if (m && sel >= 0) void play(sel, m);
-      else if (m) toast(`${m.def.name}: ${intentText(m.intent)}`);
+      else if (m) toast(`${m.trait ? `${TRAITS[m.trait].e} ${TRAITS[m.trait].name} ` : ''}${m.def.name}: ${intentText(m.intent)}${m.trait ? `. ${TRAITS[m.trait].tip}` : ''}`);
     });
     function intentText(it: Intent) {
       const p: string[] = [];
@@ -857,6 +959,7 @@ const game: GameModule = {
 
     return () => {
       alive = false;
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

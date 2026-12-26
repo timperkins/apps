@@ -3,7 +3,7 @@
 let fake = 0;
 (globalThis as unknown as { performance: { now: () => number } }).performance = { now: () => fake };
 const { Host, WEAPONS, SLOTS } = await import('../src/games/build-royale/sim');
-const { PLACES, island } = await import('../src/games/build-royale/world');
+const { MODE, PLACES, SURF_WIDE, chute, fall, island } = await import('../src/games/build-royale/world');
 
 let bad = 0;
 const check = (ok: unknown, text: string) => { if (!ok) bad++; console.log(`${ok ? '✓' : '✗'} ${text}`); };
@@ -18,22 +18,22 @@ for (const p of PLACES) {
 for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   const h = new Host();
   const used = new Map<string, number>();
-  let t = 0, over = false, picks = 0, opens = 0, kos = 0, storm = 0, half = 0, land = 0;
+  let t = 0, over = false, picks = 0, opens = 0, kos = 0, tsunami = 0, half = 0, land = 0;
   const dt = 1 / 30, real = Date.now();
   while (t < 480 && !over) {
     fake += dt * 1000; t += dt;
     h.tick(dt);
     if (!half && h.alive() <= 12) half = t;
-    if (!land && t > 8 && [...h.players.values()].every((p) => p.mode === 3)) land = t;
+    if (!land && t > 10 && [...h.players.values()].every((p) => p.mode === 3)) land = t;
     for (const { m } of h.out) {
       if (m.t === 'over') over = true;
-      if (m.t === 'feed') { if (m.text.includes('storm')) storm++; for (const wp of WEAPONS) if (m.text.includes(` ${wp.icon} `)) used.set(wp.name, (used.get(wp.name) ?? 0) + 1); }
+      if (m.t === 'feed') { if (m.text.includes('tsunami')) tsunami++; for (const wp of WEAPONS) if (m.text.includes(` ${wp.icon} `)) used.set(wp.name, (used.get(wp.name) ?? 0) + 1); }
       if (m.t === 'fx') { if (m.k === 'pick') picks++; if (m.k === 'open') opens++; if (m.k === 'ko') kos++; }
     }
     h.out = [];
     for (const p of h.players.values()) if (!Number.isFinite(p.x + p.y + p.z + p.hp) || p.slots.length !== SLOTS || p.y < -2) { check(false, `${p.name} is broken at ${t}`); over = true; }
   }
-  check(over && kos >= 22, `round ${r + 1}: ${t.toFixed(0)}s (all landed ${land.toFixed(0)}s, half left ${half.toFixed(0)}s), ${kos} out (${storm} by storm), ${picks} pickups, ${opens} chests, won by ${h.winner || 'nobody'} · ${Date.now() - real}ms · ${[...used].map(([k, n]) => `${k} ${n}`).join(', ')}`);
+  check(over && kos >= 22, `round ${r + 1}: ${t.toFixed(0)}s (all landed ${land.toFixed(0)}s, half left ${half.toFixed(0)}s), ${kos} out (${tsunami} by the tsunami), ${picks} pickups, ${opens} chests, won by ${h.winner || 'nobody'} · ${Date.now() - real}ms · ${[...used].map(([k, n]) => `${k} ${n}`).join(', ')}`);
 }
 
 // A player: 1 to 5 pick a slot, guns reload, healing heals, and what you drop lands on the ground.
@@ -42,7 +42,7 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   h.fill = 2;
   const id = h.join('Tester');
   const run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
-  run(7);
+  run(10);
   const p = h.players.get(id)!;
   for (const q of h.players.values()) if (q.bot) { q.mode = 3; q.ai!.think = 1e9; q.x = q.body.x = 90; q.z = q.body.z = 90; q.body.y = q.y = 6; }
   const at = (slot: number) => h.handle(id, { t: 'p', x: 0, y: 40, z: 60, yaw: 0, pitch: 0, slot, m: 3 });
@@ -61,6 +61,28 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   h.handle(id, { t: 'swap', a: 0, b: 4 }); check(p.slots[0]!.w === g('rocket'), 'slots can be swapped');
   h.handle(id, { t: 'drop', slot: 1 }); check(p.slots[1] === null, 'dropping empties the slot');
 }
+// Stairs: walk up every one from different sides, at different angles, speeds and frame rates. Nobody may get stuck.
+{
+  const { step } = await import('../src/games/build-royale/world');
+  let tries = 0; const stuck: string[] = [];
+  for (const f of w.flights) for (const side of [-0.45, -0.25, 0, 0.25, 0.45]) for (const lean of [-0.3, 0, 0.3]) for (const [sp, dt] of [[5.8, 1 / 60], [8, 1 / 30], [8, 1 / 20]]) {
+    const bx = f.x + f.dz * side * f.w - f.dx * 0.9, bz = f.z + f.dx * side * f.w - f.dz * 0.9, c = { x: bx, y: w.floorAt(bx, bz, f.y + 0.5), z: bz, vy: 0, ground: true };
+    if (w.blocked(c.x, c.z, c.y)) continue; // something else is parked there
+    tries++;
+    let top = false, last = 0, along = 0;
+    for (let i = 0; i < 4 / dt && !top; i++) {
+      // walk up at a slant until close to the edge, then straight on, like a person would
+      const off = (c.x - f.x) * f.dz + (c.z - f.z) * f.dx, l = Math.abs(off) > f.w * 0.3 && Math.sign(off) === Math.sign(lean) ? 0 : lean, n = Math.hypot(1, l);
+      step(w, c, (f.dx + f.dz * l) / n, (f.dz + f.dx * l) / n, false, sp, dt);
+      along = (c.x - f.x) * f.dx + (c.z - f.z) * f.dz; last = c.y - f.y;
+      top = last > f.n * 0.5 - 0.1;
+    }
+    if (!top) stuck.push(`${f.x.toFixed(0)},${f.z.toFixed(0)} side ${side} lean ${lean} v${sp} dt${dt.toFixed(3)}: ${last.toFixed(1)}/${f.n * 0.5} m up, ${along.toFixed(1)}/${f.n * 0.75} along`);
+  }
+  check(!stuck.length, `${tries} walks up ${w.flights.length} staircases, ${stuck.length} got stuck`);
+  for (const t of stuck.slice(0, Number(process.env.SHOW ?? 6))) console.log(`    ${t}`);
+}
+
 // Building, editing, mantling and the pickaxe.
 {
   const { KIND, WALL_H, TILE, aim } = await import('../src/games/build-royale/builds');
@@ -69,7 +91,7 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   h.fill = 2;
   const id = h.join('Builder');
   const run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
-  run(7);
+  run(10);
   for (const q of h.players.values()) if (q.bot) { q.mode = 3; q.ai!.think = 1e9; q.x = q.body.x = 90; q.z = q.body.z = 90; q.body.y = q.y = 6; }
   const p = h.players.get(id)!, b = w.builds;
   // an open, flat spot in the middle of a tile
@@ -99,6 +121,7 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   h.handle(id, { t: 'edit', id: wall.id, m: 511 }); check(b.all.get(wall.id)!.m === 0b010010, 'you can’t cut everything away');
   h.handle(id, { t: 'edit', id: wall.id, m: 0b111111000 });
   const over = walk(sx, sz, g0, 0, 1, 1.5, true); check(over.z > sz + 2.3, 'holding jump climbs over a low wall');
+  { const c = { x: sx, y: g0, z: sz + 1, vy: 0, ground: true }; for (let i = 0; i < 90; i++) step(w, c, 0, 1, i < 2, 5.8, 1 / 60); check(c.z > sz + 2.3, 'and so does a quick tap'); }
   // up a ramp and onto a floor at the top
   b.clear(); p.mats = 500; at(sx, g0, sz);
   const ramp = put(KIND.ramp)!; check(ramp?.d === 0 && ramp.iz === Math.floor(sz / TILE) + 0 || ramp?.iz === Math.floor(sz / TILE) + 1, 'C puts a ramp in front of you, going up');
@@ -130,5 +153,25 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   while (b.all.size && swings < 9) { run(0.6); swings++; h.handle(id, { t: 'atk', slot: 5, ox: p.x, oy: p.y + 1.4, oz: p.z, dx: 0, dy: 0, dz: 1 }); }
   check(swings === 3, `a wall takes ${swings} pickaxe swings`);
   h.newRound(); check(b.all.size === 0, 'a new round clears everything built');
+}
+// The start: everyone surfs side by side, the wave throws them all up, and Space drops or opens the parachute.
+{
+  const h = new Host(), id = h.join('Surfer');
+  const run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
+  run(4);
+  const all = [...h.players.values()], me = h.players.get(id)!;
+  check(all.every((p) => p.mode === MODE.surf && p.y > 0 && p.y < 12), 'everyone is surfing at the start');
+  h.handle(id, { t: 'p', x: me.x + 500, y: 80, z: me.z + 500, yaw: 0, pitch: 0, slot: 0, m: MODE.foot });
+  run(0.1);
+  check(me.mode === MODE.surf && Math.abs(me.off) <= SURF_WIDE, 'nobody can leave the wave early');
+  run(8.5);
+  check(all.filter((p) => p.bot).every((p) => p.y > 60 && (p.mode === MODE.glide || p.mode === MODE.dive)), 'the wave throws everyone way up');
+  const w = island(), b = { x: 0, y: 110, z: 60, vy: -5.5, ground: false };
+  let m = chute(w, b, MODE.glide), t = 0;
+  check(m === MODE.dive, 'letting go drops you');
+  check(chute(w, b, m) === MODE.glide, 'and it opens again');
+  while (m !== MODE.foot && t < 60) { m = fall(w, b, m, 0, 0, false, 1 / 30); t += 1 / 30; }
+  check(t < 12, `dropping from 110 m takes ${t.toFixed(0)}s, and the parachute opens near the ground`);
+  run(50); check(me.mode === MODE.foot, 'someone whose screen is asleep still comes down');
 }
 if (bad) { console.error(`${bad} check(s) failed`); process.exit(1); }

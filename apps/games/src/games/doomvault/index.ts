@@ -1,11 +1,16 @@
 // Doomvault: an action roguelike. Pick a hero, fight down 12 random floors of the vault,
 // grab loot and upgrades, and beat King Gloop, Rattlebones and Infernox the Ember Wyrm.
+import { aimAt } from '../../hub/mods/aim';
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { HEROES, LAST_FLOOR, RARITY_COLOR, XP_FOR_LEVEL, type HeroId, type Upgrade, type BossDef } from './data';
-import { Run, drawHeroSprite, drawMonsterSprite, type Input } from './game';
+import { Run, drawHeroSprite, drawMonsterSprite, type Delver, type Input } from './game';
+import { together } from '../../net/together';
+import { stride } from '../../hub/blocky';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 
 const BEST_KEY = 'doomvault-best';
 const HERO_KEY = 'doomvault-hero';
@@ -211,8 +216,31 @@ const game: GameModule = {
     // ---------- screens ----------
     function clearOverlay() { overlay.innerHTML = ''; }
 
+    // friends delve the same floors: everyone fights their own monsters, and hurts yours when they're next to you
+    const friends = together<Delver>(root, {
+      game: 'doomvault', unit: ' 🪜', onChange: () => { if (run && !run.over) friends.playing(true); },
+      mix: (a, b, f) => ({ ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    let bosses = 0;
+    friends.listen('boss', (from) => {
+      if (!run || run.over) return;
+      run.p.gold += 25;
+      run.goldTotal += 25;
+      run.heal(40);
+      friends.say(`${from.name} beat a boss! You get 25 gold and some health.`);
+    });
+    function withFriends(dt: number, r: Run) {
+      if (r.bossesBeaten === bosses + 1) friends.send('boss');
+      bosses = r.bossesBeaten;
+      friends.score(r.floor);
+      if (!r.over) friends.share(r.delver());
+      r.helped(dt, friends.others());
+    }
+
     function showTitle() {
+      const kept = keptNote(GAME_ID);
       run = null;
+      friends.playing(false);
       hud.hidden = true;
       touchUi.hidden = true;
       pauseBtn.hidden = true;
@@ -221,7 +249,8 @@ const game: GameModule = {
           <h1 class="dv-logo">DOOMVAULT</h1>
           <p class="dv-sub">Delve 12 floors. Grab the loot. Beat 3 giant bosses. Don't get knocked out!</p>
           <div class="dv-heroes"></div>
-          <button class="dv-btn dv-go">ENTER THE VAULT</button>
+          ${kept ? `<button class="dv-btn dv-keep">KEEP DELVING<br><small>${esc(kept)}</small></button>` : ''}
+          <button class="dv-btn dv-go${kept ? ' dv-btn2' : ''}">ENTER THE VAULT</button>
           <p class="dv-best">${best ? `Deepest floor: <b>${best}</b>${best > LAST_FLOOR ? ' (endless!)' : ''}` : 'Every run is a brand new random dungeon.'}</p>
           <p class="dv-help">${touchMode ? 'Left side: move · ⚔️ hold to attack (aims by itself) · 💨 dash · ✨ special · 🧪 potion' : 'WASD move · mouse aim · click/hold attack · Space dash · right click or Q special · F potion · E use'}</p>
         </div>`;
@@ -241,6 +270,10 @@ const game: GameModule = {
         box.appendChild(card);
       }
       overlay.querySelector('.dv-go')!.addEventListener('click', () => start());
+      overlay.querySelector('.dv-keep')?.addEventListener('click', () => {
+        const k = keptRun<ReturnType<Run['keep']>>(GAME_ID);
+        if (k && HEROES.some((h) => h.id === k.hero)) start(k); else showTitle();
+      });
     }
 
     function drawTitleHeroes(dt: number) {
@@ -254,7 +287,7 @@ const game: GameModule = {
         g.save(); g.translate(0, 8); g.scale(2, 2);
         const h = HEROES[i];
         const face = Math.sin(titleAnim * 1.3 + i) * 0.6;
-        drawHeroSprite(g, h.id, 30, 40, face, titleAnim * 6, false, 0);
+        drawHeroSprite(g, h.id, 30, 40, face, stride(titleAnim * 6, true, Math.cos(face)), false, 0);
         const mons = ['slime', 'archer', 'imp'];
         g.save(); g.translate(56, 44); g.scale(0.8, 0.8);
         drawMonsterSprite(g, mons[i], 12, titleAnim, Math.PI, false);
@@ -263,7 +296,12 @@ const game: GameModule = {
       });
     }
 
-    function start() {
+    /** Each run gets one more try at the floor you were knocked out on. `counted` is what that floor's start already added to your stats. */
+    let tryUsed = false, counted = { kills: 0, bosses: 0 };
+    function start(kept?: ReturnType<Run['keep']>) {
+      if (!kept) { tryUsed = false; }
+      counted = { kills: 0, bosses: 0 };
+      if (kept) hero = kept.hero;
       unlockAudio();
       play('stairs');
       clearOverlay();
@@ -271,13 +309,16 @@ const game: GameModule = {
       pauseBtn.hidden = false;
       touchUi.hidden = !touchMode;
       bossBox.hidden = true;
-      recordStat(GAME_ID, 'Runs');
+      if (!kept) recordStat(GAME_ID, 'Runs');
       const h = HEROES.find((q) => q.id === hero)!;
       abSpecialIcon.textContent = h.id === 'knight' ? '🌪️' : h.id === 'ranger' ? '🏹' : '☄️';
       $('[data-ab="special"] small').textContent = touchMode ? '' : 'R-click/Q';
+      if (!kept) { resetPerks(); dropRun(GAME_ID); }
+      friends.playing(true);
       run = new Run(hero, {
         levelUp: (choices) => pickCards('LEVEL UP!', 'Pick one power:', choices, false),
         chest: (choices, big) => pickCards(big ? 'BOSS TREASURE!' : 'TREASURE CHEST!', 'Pick one:', choices, big),
+        seed: () => friends.seed(),
         died: () => endScreen(false),
         won: () => endScreen(true),
         floor: (n, name, boss) => {
@@ -285,10 +326,13 @@ const game: GameModule = {
           if (n > best) { best = n; save(BEST_KEY, String(best)); }
           recordBest(GAME_ID, 'Deepest floor', n);
           bossBox.hidden = true;
+          // each new floor is kept, so leaving in the middle of one only costs you that floor
+          if (run && n > 1) keepRun(GAME_ID, `${run.hero.name}, floor ${n}, level ${run.p.level}`, run.keep());
         },
         boss: (b: BossDef) => { showBanner(b.name, b.title, true); bossName.textContent = b.name; bossBox.hidden = false; },
         toast: (msg) => toast(msg),
       });
+      if (kept) run.restore(kept);
       // handy for testing in the dev server only
       if (import.meta.env.DEV) (window as unknown as { __dv: Run }).__dv = run;
     }
@@ -364,10 +408,13 @@ const game: GameModule = {
     function endScreen(won: boolean) {
       if (!run) return;
       const r = run;
+      friends.playing(false);
+      const floorStart = won || tryUsed ? null : keptRun<ReturnType<Run['keep']>>(GAME_ID);
+      dropRun(GAME_ID);
       touchUi.hidden = true;
       if (won) { recordStat(GAME_ID, 'Wins'); }
-      if (r.bossesBeaten) recordStat(GAME_ID, 'Bosses beaten', r.bossesBeaten);
-      recordStat(GAME_ID, 'Monsters beaten', r.kills);
+      if (r.bossesBeaten > counted.bosses) recordStat(GAME_ID, 'Bosses beaten', r.bossesBeaten - counted.bosses);
+      if (r.kills > counted.kills) recordStat(GAME_ID, 'Monsters beaten', r.kills - counted.kills);
       const mins = Math.floor(r.time / 60), secs = Math.floor(r.time % 60);
       overlay.innerHTML = `<div class="dv-end ${won ? 'won' : ''}">
         <h2>${won ? 'VICTORY!' : 'KNOCKED OUT!'}</h2>
@@ -382,14 +429,23 @@ const game: GameModule = {
         </div>
         <div class="dv-owned">${r.takenList.map((u) => `<span title="${esc(u.name)}" style="--rc:${RARITY_COLOR[u.rarity]}">${u.icon}</span>`).join('')}</div>
         ${won ? '<button class="dv-btn" data-e="endless">Keep delving (endless mode)</button>' : ''}
-        <button class="dv-btn ${won ? 'dv-btn2' : ''}" data-e="again">Play again</button>
+        ${floorStart ? `<button class="dv-btn" data-e="retry">Try floor ${floorStart.floor} again (once per run)</button>` : ''}
+        <button class="dv-btn ${won || floorStart ? 'dv-btn2' : ''}" data-e="again">Play again</button>
         <button class="dv-btn dv-btn2" data-e="title">Change hero</button>
       </div>`;
       overlay.querySelector('[data-e="again"]')!.addEventListener('click', () => start());
       overlay.querySelector('[data-e="title"]')!.addEventListener('click', () => showTitle());
+      overlay.querySelector('[data-e="retry"]')?.addEventListener('click', () => {
+        const k = floorStart!;
+        k.p.hp = k.stats.maxHp;
+        start(k);
+        tryUsed = true;
+        counted = { kills: k.kills, bosses: k.bossesBeaten };
+      });
       overlay.querySelector('[data-e="endless"]')?.addEventListener('click', () => {
         clearOverlay();
         r.over = false; r.won = false; r.endless = true; r.stairsOpen = true;
+        friends.playing(true);
         touchUi.hidden = !touchMode;
         toast('Endless mode! How deep can you go?');
       });
@@ -429,6 +485,7 @@ const game: GameModule = {
       last = now;
       if (run) {
         run.update(dt, readInput());
+        withFriends(dt, run);
         run.draw(ctx, W, H, dark);
         updateHud(dt);
       } else {
@@ -468,7 +525,14 @@ const game: GameModule = {
     showTitle();
     raf = requestAnimationFrame(frame);
 
+    const offAim = aimAt(() => {
+      if (!run) return [];
+      const g = run, r = canvas.getBoundingClientRect(), z = g.zoomFor(W, H);
+      return g.monsters.filter((m) => !m.dead && m.spawnT <= 0).map((m) => ({ x: r.left + (W / 2 + (m.x - g.cam.x) * z) / dpr, y: r.top + (H / 2 + (m.y - g.cam.y) * z) / dpr }));
+    });
     return () => {
+      friends.close();
+      offAim();
       stopped = true;
       cancelAnimationFrame(raf);
       removeEventListener('keydown', onKey);

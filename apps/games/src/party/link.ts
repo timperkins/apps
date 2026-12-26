@@ -11,7 +11,15 @@
 export type Ticket = { mode: 'host' } | { mode: 'join'; code: string };
 
 /** Games that host and join by themselves when you come from a Party. */
-export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak', 'ctf', 'tanks', 'tanks2', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'build-royale', 'mine', 'plaque-invader', 'emberwake', 'mythmash', 'eight-crowns', 'tidebound', 'popcorn']);
+export const PARTY_WIRED = new Set(['endless-library', 'hide-and-seek', 'stick-man-wars', 'cook', 'smashtropolis', 'escape-the-room', 'deep-sneak', 'ctf', 'tanks', 'tanks2', 'ship-wars', 'zomby-defender', 'zombie-invasion', 'war', 'battle', 'build-royale', 'mine', 'plaque-invader', 'emberwake', 'mythmash', 'eight-crowns', 'tidebound', 'popcorn',
+  // these play together through net/together.ts
+  'boing-up', 'waddle-road', 'lava-leap', 'tic-tac-toe', 'coin-flip',
+  'cookies-cookies', 'lavalanche', 'hoardfire', 'slimepoculeps', 'sweetotron', 'starpoculeps', 'haunted-house', 'bauk-bauk', 'miners-go', 'squeeze-street', 'snowball-town',
+  'box-bunny', 'brick-blitz', 'gem-grotto', 'beat-bop', 'bubble-brew', 'hamster-hurl', 'fold-and-float', 'kage-rush', 'thunder-drift', 'puttpocalypse', 'zap-dash', 'bombots', 'nova-blitz', 'moonlight-mayhem',
+  'breezy-isle', 'pixel-art', 'dictanary', 'skystitch', 'leviathan-lure', 'musitions', 'trade-winds', 'purrista', 'satchel-of-spells', 'greatest-hits', 'stack-siege', 'tower-defence', 'shadowpaw', 'sprout-hollow', 'zero-to-king', 'shifter', 'diamond-mine',
+  'football', 'lifetime', 'nest-raiders', 'pet-simulator', 'darkness-rising',
+  'a-new-island', 'a-new-island-2', 'doomvault', 'citys', 'catch-it', 'jarlings', 'booty-man', 'school-life', 'big-little-life',
+]);
 
 interface Hooks {
   hosted(gameId: string, code: string): void;

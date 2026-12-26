@@ -12,9 +12,11 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
+import { aimAt } from '../../hub/mods/aim';
+import { advanced, modOn, resetPerks, setSetting } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, SLOTS, W, WEAPONS, shotsOf,
+  AMMO_BOX, AMMO_MAX, HP_MAX, Host, maxHpOf, quickness, DIVE_FALL, DIVE_SPEED, GRAPPLE, ROBOT, ROBOT_GUN, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, SLOTS, W, WEAPONS, shotsOf,
   type Phase, type ToFriend, type ToHost,
 } from './sim';
 import { MAPS, step, type Body } from './maps';
@@ -50,6 +52,8 @@ const game: GameModule = {
         <div class="bt-ammo bt-box"></div>
         <div class="bt-slots"></div>
         <div class="bt-touch"><div class="bt-stick"><i></i></div><button class="bt-tjump">⤒</button><button class="bt-tuse">✋</button><button class="bt-tswap">🔁</button><button class="bt-tatk">💥</button></div>
+        <button class="bt-mb bt-zip" hidden>🪝<small>R</small></button><button class="bt-mb bt-robot" hidden><b>🤖</b><small>X</small></button>
+        <button class="bt-try" data-a="mega" hidden>🤖 MEGA BATTLE<small>Giant robots! Tap to start</small></button>
         <div class="bt-hint"></div>
       </div>
       <div class="bt-pop bt-invite" hidden></div>
@@ -62,10 +66,12 @@ const game: GameModule = {
     const hud = $('.bt-hud'), screen = $('.bt-screen'), hpEl = $('.bt-hp'), topEl = $('.bt-top'), teamEl = $('.bt-team'), feedEl = $('.bt-feed');
     const toastsEl = $('.bt-toasts'), bannerEl = $('.bt-banner'), outEl = $('.bt-out'), slotsEl = $('.bt-slots'), hintEl = $('.bt-hint'), hurtEl = $('.bt-hurt');
     const promptEl = $('.bt-prompt'), ammoEl = $('.bt-ammo'), inviteEl = $('.bt-invite'), menuEl = $('.bt-menu'), crossEl = $('.bt-cross');
+    const zipBtn = $<HTMLButtonElement>('.bt-zip'), robotBtn = $<HTMLButtonElement>('.bt-robot'), tryBtn = $('.bt-try');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
     const view = new View(canvas, touchMode);
+    const stopAim = aimAt(() => view.aimPoints());
     view.setMap(Math.floor(Math.random() * MAPS.length));
     let alive = true;
 
@@ -95,6 +101,9 @@ const game: GameModule = {
     let body: Body = { x: 0, y: 0, z: 0, vy: 0, ground: true };
     let yaw = 0, pitch = -0.1, slot = 0, cdUntil = 0, swing = 0, zoom = false;
     let kbx = 0, kbz = 0;
+    // MEGA BATTLE: skydiving in, the grapple, and the giant robot
+    let mega = false, power = 0, diving = false, robotHp = 0, robotUntil = 0, rocketsAt = 0;
+    let zip: { x: number; y: number; z: number; until: number } | null = null, zipAt = 0;
 
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
@@ -105,6 +114,7 @@ const game: GameModule = {
     let botFill = Math.max(0, Math.min(11, Number(localStorage.getItem(BOTS_KEY) ?? 6)));
 
     const myWeapon = () => slots[slot] ?? W.fists;
+    const inHand = () => (robotHp > 0 ? ROBOT_GUN : WEAPONS[myWeapon()]);
 
     // ---------- messages from the host ----------
     function apply(m: ToFriend) {
@@ -113,12 +123,12 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasRound = round;
-          phase = m.phase; endAt = m.endAt; ring = m.ring; aliveN = m.alive; winner = m.winner;
+          phase = m.phase; endAt = m.endAt; ring = m.ring; aliveN = m.alive; winner = m.winner; mega = !!m.mega;
           if (m.map !== map) { map = m.map; view.setMap(map); }
           round = m.round;
           if (phase === 'start' && (was !== 'start' || wasRound !== round)) {
             const d = MAPS[map];
-            banner(`${d.icon} ${d.name}`, d.about);
+            banner(mega ? `🤖 MEGA ${d.name}` : `${d.icon} ${d.name}`, mega ? 'Skydive in, swing on your 🪝 and call your giant robot!' : d.about);
             bannerEl.hidden = false;
             outEl.hidden = true;
             watchId = -1;
@@ -137,6 +147,13 @@ const game: GameModule = {
           const off = m.time - now();
           clockOffset = clockOffset === null ? off : Math.max(clockOffset - 0.02, Math.min(off, clockOffset + 0.5) * 0.1 + clockOffset * 0.9);
           others = m.ps; pr = m.pr;
+          view.setRobots(m.rb ?? []);
+          {
+            const at = (m.rb ?? []).findIndex((v, i) => i % 2 === 0 && v === myId);
+            const had = robotHp;
+            robotHp = at < 0 ? 0 : m.rb![at + 1];
+            if (robotHp > 0 && had <= 0) { robotUntil = now() + ROBOT.secs; rocketsAt = now() + 0.8; zoom = false; zip = null; banner('🤖 GIANT ROBOT!', touchMode ? 'Hold 💥 to shoot, tap 🚀 for rockets' : 'Hold click to shoot, X for rockets'); sound('giant'); }
+          }
           for (let i = 0; i < m.ps.length; i += PS) {
             weaponOf.set(m.ps[i], m.ps[i + 7]);
             if (m.ps[i] !== myId) continue;
@@ -153,13 +170,15 @@ const game: GameModule = {
           const had = slots.length;
           if (m.ammo > ammo || m.slots.length > slots.length) sound('pick');
           slots = m.slots; ammo = m.ammo;
+          if ((m.power ?? 0) >= 100 && power < 100) { toast(`Your giant robot is ready! ${touchMode ? 'Tap 🤖' : 'Press X'}`); sound('chest'); }
+          power = m.power ?? 0;
           if (!had && slots.length) slot = 0;
           if (m.kills > kills) { recordStat(GAME_ID, 'Knockouts', m.kills - Math.max(kills, lastKills)); lastKills = m.kills; recordBest(GAME_ID, 'Most knockouts in a round', m.kills); }
           kills = m.kills;
           drawSlots();
           break;
         }
-        case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; kbx = kbz = 0; yaw = Math.atan2(-m.x, -m.z); break;
+        case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; kbx = kbz = 0; zip = null; yaw = Math.atan2(-m.x, -m.z); diving = m.y > 30; pitch = diving ? -0.75 : -0.1; break;
         case 'kb': body.vy = Math.max(body.vy, m.vy); body.ground = false; kbx += m.vx; kbz += m.vz; break;
         case 'fx': {
           const near = Math.hypot(m.x - body.x, m.z - body.z) < 30;
@@ -175,6 +194,8 @@ const game: GameModule = {
           } else if (m.k === 'open') { view.sparkle(m.x, m.y, m.z); if (near) sound('chest'); }
           else if (m.k === 'pick') view.sparkle(m.x, m.y, m.z, 0xffffff, 5);
           else if (m.k === 'ko') { for (let i = 0; i < 18; i++) view.puff(m.x, m.y + 0.9, m.z, i % 2 ? 0xffffff : 0xffd45a, 3, 0.1); if (m.c === myId) sound('ko'); }
+          else if (m.k === 'zip' && m.a) { if (m.c !== myId) { view.rope(m.c ?? -1, m.a, 0.7); if (near) sound('twang'); } }
+          else if (m.k === 'call') { view.beacon(m.x, m.y, m.z); if (near) sound('bell'); }
           else if (m.k === 'swing' && m.c !== myId && near) sound('swing');
           break;
         }
@@ -209,10 +230,12 @@ const game: GameModule = {
       }
     }
 
-    async function startHosting() {
+    async function startHosting(big = advanced()) {
       leaveSession();
+      resetPerks();
       host = new Host();
       host.botFill = botFill;
+      host.mega = big;
       host.newRound(host.map);
       myId = host.join(savedName, getCharacter());
       flush();
@@ -295,7 +318,16 @@ const game: GameModule = {
       keyToId.clear(); idToSend.clear(); roster.clear(); openChests.clear(); weaponOf.clear();
       others = []; pr = []; ls = []; code = ''; myId = -1; clockOffset = null;
       phase = 'start'; myDead = 0; slots = []; ammo = 0; slot = 0; round = 0;
+      mega = diving = false; power = robotHp = 0; zip = null;
     }
+
+    /** The MEGA BATTLE button: turns on Advanced and starts a mega round, in the game you're already hosting if there is one. */
+    function goMega() {
+      setSetting('advanced', true);
+      if (host) { host.mega = true; host.round = 1; host.newRound(host.map); flush(); }
+      else void startHosting(true);
+    }
+    const megaBtn = (attr: string) => `<button class="bt-go bt-megago" ${attr}>🤖 MEGA BATTLE<small>Skydive in, swing on a grapple, drive a giant robot</small></button>`;
 
     function startOrLobby() {
       if (autoJoinOn()) void autoStart();
@@ -309,6 +341,7 @@ const game: GameModule = {
       screen.hidden = false;
       screen.innerHTML = `<div class="bt-card bt-lobby">${title}
         <label class="bt-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
+        ${megaBtn('data-l="mega"')}
         <button class="bt-go" data-l="host">Host a game<small>Friends can join you, bots fill the rest</small></button>
         <button class="bt-ghost" data-l="auto">Join any game</button>
         <div class="bt-join"><input class="bt-codein" maxlength="12" placeholder="CODE"><button data-l="code">Join</button></div>
@@ -334,6 +367,7 @@ const game: GameModule = {
         if (a === 'exit') onExit();
         else if (busy) return;
         else if (a === 'host') { busy = true; void startHosting(); }
+        else if (a === 'mega') { busy = true; goMega(); }
         else if (a === 'auto') { busy = true; void autoStart(); }
         else if (a === 'code') join(card.querySelector<HTMLInputElement>('.bt-codein')!.value);
       };
@@ -351,9 +385,11 @@ const game: GameModule = {
       hud.hidden = true;
       screen.hidden = false;
       screen.innerHTML = `<div class="bt-card">${title}<p class="bt-spin">Looking for a battle to join…</p>
+        ${megaBtn('data-a="mega-now"')}
         <button class="bt-ghost" data-a="host-now">Host my own game</button><button class="bt-ghost" data-a="exit">← Games</button></div>`;
       let cancelled = false;
       screen.querySelector<HTMLElement>('[data-a="host-now"]')!.onclick = () => { cancelled = true; void startHosting(); };
+      screen.querySelector<HTMLElement>('[data-a="mega-now"]')!.onclick = (e) => { e.stopPropagation(); cancelled = true; goMega(); };
       screen.querySelector<HTMLElement>('[data-a="exit"]')!.onclick = () => onExit();
       if (!skipJoin) {
         try {
@@ -472,6 +508,7 @@ const game: GameModule = {
       menuEl.innerHTML = `<div class="bt-card bt-menucard"><h2>⚔️ Battle</h2>
         <label class="bt-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="bt-go" data-a="close-menu">Keep playing</button>
+        ${host?.mega ? '<button class="bt-ghost" data-a="mega-off">Go back to normal Battle</button>' : megaBtn('data-a="mega"')}
         ${host ? `<div class="bt-set"><b>🤖 Bots</b><span>Fill up to <button data-a="bots-" class="bt-mini">−</button> <b>${botFill}</b> <button data-a="bots+" class="bt-mini">+</button> fighters</span><small>Changes at the next round.</small></div>
         <div class="bt-set"><b>🗺️ Next map</b><div class="bt-maps"><button data-map="-1" class="${next < 0 ? 'on' : ''}">🎲 Random</button>${MAPS.map((d, i) => `<button data-map="${i}" class="${next === i ? 'on' : ''}">${d.icon} ${esc(d.name)}</button>`).join('')}</div>
         <button class="bt-ghost" data-a="next-now">Go to the next map now</button></div>` : ''}
@@ -497,6 +534,8 @@ const game: GameModule = {
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'watch') nextWatch();
+      else if (a === 'mega') { menuEl.hidden = true; goMega(); }
+      else if (a === 'mega-off') { menuEl.hidden = true; if (host) { host.mega = false; host.newRound(host.map); flush(); } }
       else if (a === 'bots-' || a === 'bots+') {
         botFill = Math.max(0, Math.min(11, botFill + (a === 'bots+' ? 1 : -1)));
         localStorage.setItem(BOTS_KEY, String(botFill));
@@ -539,6 +578,8 @@ const game: GameModule = {
       else if (k === 'g') { if (slots[slot] !== undefined) send({ t: 'drop', slot }); }
       else if (k === 'f') attack();
       else if (k === 'z') zoom = !zoom;
+      else if (k === 'r') grapple();
+      else if (k === 'x') robot();
       if (myDead && (k === ' ' || k === 'arrowright')) nextWatch();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     };
@@ -602,6 +643,10 @@ const game: GameModule = {
     hold('.bt-tatk', () => { atkHeld = true; if (myDead) nextWatch(); }, () => { atkHeld = false; });
     hold('.bt-tjump', () => { touchJump = true; }, () => { touchJump = false; });
     hold('.bt-tuse', () => use(), () => {});
+    hold('.bt-zip', () => grapple(), () => {});
+    hold('.bt-robot', () => robot(), () => {});
+    zipBtn.onclick = () => grapple();
+    robotBtn.onclick = () => robot();
     hold('.bt-tswap', () => setSlot((slot + 1) % SLOTS), () => {});
 
     // ---------- actions ----------
@@ -630,19 +675,63 @@ const game: GameModule = {
       return null;
     }
 
+    /** Shoots a rope at whatever is in the middle of the screen and pulls you there. */
+    function grapple() {
+      const t = now();
+      if (!mega || myDead || phase !== 'fight' || diving || robotHp !== 0 || !view.world) return;
+      if (zip) { zip = null; body.vy = Math.max(body.vy, 6); return; }
+      if (t < zipAt) return;
+      const o = view.camera.position, p = view.aimWall();
+      if (!p || p.distanceTo(o) > GRAPPLE.range) { sound('empty'); zipAt = t + 0.3; return; }
+      zipAt = t + GRAPPLE.cd;
+      zip = { x: p.x, y: p.y, z: p.z, until: t + 2.2 };
+      body.ground = false;
+      sound('twang');
+      send({ t: 'zip', x: p.x, y: p.y, z: p.z });
+    }
+
+    /** Calls the robot when the meter is full. Inside it: rockets. */
+    function robot() {
+      if (!mega || myDead || phase !== 'fight' || diving) return;
+      const t = now();
+      if (robotHp > 0) { if (t < rocketsAt) return; rocketsAt = t + ROBOT.rocketCd; sound('rocket'); }
+      else if (power < 100 || robotHp < 0) { if (robotHp === 0) toast(`Your robot is ${power}% ready. Hit people to fill it faster!`); return; }
+      const p = view.aimPoint(myId);
+      send({ t: 'robot', dx: p.x - body.x, dy: p.y - body.y - 3.75, dz: p.z - body.z });
+    }
+
+    /** The grapple's pull: straight to the spot, then a hop at the end so you land on top of things. */
+    function pull(w: NonNullable<typeof view.world>, dt: number) {
+      if (!zip) return;
+      const dx = zip.x - body.x, dy = zip.y - (body.y + 1), dz = zip.z - body.z, d = Math.hypot(dx, dy, dz);
+      const go = Math.min(d, GRAPPLE.speed * dt), nx = body.x + (dx / d) * go, nz = body.z + (dz / d) * go;
+      body.ground = false;
+      const stuck = w.blocked(nx, nz, body.y);
+      if (!stuck) { body.x = nx; body.z = nz; }
+      const up = (dy / d) * go;
+      if (!(up > 0 && w.ceiling(body.x, body.z, body.y + up))) body.y = Math.max(body.y + up, w.floorAt(body.x, body.z, body.y));
+      body.vy = 0;
+      if (d < 1.3 || now() > zip.until || (stuck && Math.abs(dy) < 0.6)) {
+        kbx += (dx / d) * 5; kbz += (dz / d) * 5;
+        body.vy = 8.5;
+        zip = null;
+      }
+    }
+
     let lastDry = 0;
     function attack() {
       const t = now();
       if (t < cdUntil || myDead || phase !== 'fight' || myId < 0) return;
-      const wp = WEAPONS[myWeapon()];
+      if (robotHp < 0) return;
+      const wp = inHand();
       if (wp.perBox && shotsOf(wp, ammo) <= 0) {
         if (t - lastDry > 0.4) { lastDry = t; sound('empty'); }
         if (!wp.auto) cdUntil = t + 0.25;
         return;
       }
-      cdUntil = t + wp.cd;
+      cdUntil = t + wp.cd * (host ? quickness(myId) : 1);
       swing++;
-      const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + 1.45, oz = body.z + Math.sin(yaw) * 0.25;
+      const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + (robotHp > 0 ? ROBOT.gun : 1.45), oz = body.z + Math.sin(yaw) * 0.25;
       let dx = Math.sin(yaw), dy = 0, dz = Math.cos(yaw);
       if (wp.kind !== 'melee') {
         const p = view.aimPoint(myId);
@@ -691,7 +780,16 @@ const game: GameModule = {
         if (ml > 1) { mx /= ml; mz /= ml; }
         const sprint = keys.has('shift') && fwd > 0 && !zoom;
         if (!myDead && phase !== 'start') {
-          step(w, body, mx, mz, jump, PLAYER_SPEED * (sprint ? 1.4 : zoom ? 0.6 : 1), dt);
+          if (zip) pull(w, dt);
+          else {
+            const hop = robotHp > 0 && jump && body.ground;
+            step(w, body, mx, mz, jump, diving ? DIVE_SPEED : PLAYER_SPEED * (robotHp > 0 ? ROBOT.speed : 1) * (sprint ? 1.4 : zoom ? 0.6 : 1), dt, modOn('moon') && !diving);
+            if (hop) body.vy = ROBOT.hop;
+          }
+          if (diving) {
+            body.vy = Math.max(-DIVE_FALL, body.vy);
+            if (body.ground) { diving = false; if (pitch < -0.3) pitch = -0.1; sound('whack'); for (let i = 0; i < 10; i++) view.puff(body.x, body.y + 0.2, body.z, 0xffffff, 3, 0.12); }
+          }
           // blast pushes slide off quickly
           if (Math.abs(kbx) + Math.abs(kbz) > 0.05) {
             const nx = body.x + kbx * dt, nz = body.z + kbz * dt;
@@ -723,6 +821,7 @@ const game: GameModule = {
         list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, weapon: myWeapon(), swing, dead: !!myDead });
         if (myDead && !watched) { nextWatch(); }
         view.setPeople(list, dt);
+        if (zip) view.rope(myId, [zip.x, zip.y, zip.z], 0.05);
         view.setLoot(ls);
         view.setChests(openChests);
         view.setProjectiles(pr);
@@ -731,7 +830,10 @@ const game: GameModule = {
         view.fov = zoom && !myDead ? (sniper ? 22 : 45) : 68;
         crossEl.classList.toggle('zoom', zoom && sniper && !myDead);
         if (watched) view.frame(dt, { x: watched.x, y: watched.y, z: watched.z, yaw: watched.yaw, pitch: watched.pitch * 0.5, dist: 4.2 });
-        else view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: zoom ? 1.6 : 3.3 });
+        else {
+          const big = robotHp > 0;
+          view.frame(dt, { x: body.x, y: body.y + (big ? 2.6 : 0), z: body.z, yaw, pitch, dist: big ? 7.5 : diving ? 6 : zoom ? 1.6 : 3.3 });
+        }
         // the HUD
         if (t - lastHud > 0.2) {
           lastHud = t;
@@ -741,10 +843,28 @@ const game: GameModule = {
           if (near) promptEl.textContent = near === 'chest' ? `${touchMode ? '✋' : 'E'} Open the chest` : `${touchMode ? '✋' : 'E'} Swap your ${WEAPONS[myWeapon()].name} for this`;
           if (myDead && watched) outEl.dataset.watch = watched.name;
         }
-        if (myHp !== shownHp) {
+        const inBot = robotHp > 0;
+        zipBtn.hidden = !mega || inBot || !!myDead;
+        robotBtn.hidden = !mega || !!myDead;
+        tryBtn.hidden = !host || host.mega || !(phase === 'start' || myDead);
+        if (mega) {
+          zipBtn.classList.toggle('wait', t < zipAt);
+          const ready = inBot ? 1 - Math.max(0, rocketsAt - t) / ROBOT.rocketCd : power / 100;
+          robotBtn.style.setProperty('--p', `${Math.round(ready * 100)}%`);
+          robotBtn.classList.toggle('ready', ready >= 1);
+          const ic = inBot ? '🚀' : '🤖', b = robotBtn.firstElementChild!;
+          if (b.textContent !== ic) b.textContent = ic;
+        }
+        el.classList.toggle('in-robot', inBot);
+        if (inBot) {
+          shownHp = NaN;
+          hpEl.querySelector<HTMLElement>('i')!.style.width = `${(robotHp / ROBOT.hp) * 100}%`;
+          hpEl.querySelector('span')!.textContent = `🤖 ${robotHp} · ${Math.max(0, Math.ceil(robotUntil - t))}s left`;
+          hpEl.classList.remove('low');
+        } else if (myHp !== shownHp) {
           shownHp = myHp;
-          hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / HP_MAX) * 100)}%`;
-          hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${HP_MAX}`;
+          hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, Math.min(1, myHp / maxHpOf(host ? myId : 1)) * 100)}%`;
+          hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${maxHpOf(host ? myId : 1)}`;
           hpEl.classList.toggle('low', myHp < 30);
         }
         const outside = phase === 'fight' && !myDead && Math.hypot(body.x, body.z) > ringNow();
@@ -782,6 +902,7 @@ const game: GameModule = {
       removeEventListener('mousemove', onMouse);
       removeEventListener('resize', onResize);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
+      stopAim();
       view.dispose();
       root.innerHTML = '';
     };

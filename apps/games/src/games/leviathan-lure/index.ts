@@ -5,18 +5,32 @@ import './style.css';
 import type { GameModule } from '../types';
 import {
   BOAT_NAMES, FLOOR_M, SPECIES, SPECIES_BY_ID, UPGRADES, ZONES, newSave, upVal, zoneAt,
-  type SaveData, type Species,
+  type SaveData, type Species, type UpgradeId,
 } from './data';
 import { boatBob, drawBoat, drawCreature, rodTip } from './draw';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
+import { nameTag, together } from '../../net/together';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 
 const SAVE_KEY = 'leviathan-lure-v1';
 const WW = 480; // world width in units
 const M = 10; // units per meter
 const HOOK_R = 13;
 
+/** Advanced mode's power cards: one after every trip with a catch. They last until you leave the game. */
+const CARDS: Card[] = [
+  { id: 'cap', icon: '🪝', name: 'More hooks', note: 'Carry two more fish.' },
+  { id: 'gold', icon: '✨', name: 'Golden sea', note: 'More golden fish swim by.', max: 4 },
+  { id: 'sell', icon: '🪙', name: 'Good prices', note: 'Your catch sells for 15% more.' },
+  { id: 'zap', icon: '🧤', name: 'Rubber gloves', note: 'One zap every trip does nothing.', max: 3 },
+  { id: 'line', icon: '🧵', name: 'Longer line', note: 'Go 40 meters deeper.' },
+  { id: 'tough', icon: '💪', name: 'Steady hands', note: 'The green part is 15% wider in monster fights.', max: 4 },
+  { id: 'pull', icon: '🧲', name: 'Yummy bait', note: 'Fish swim toward your hook.', max: 3 },
+];
+
 interface Fish {
+  gold?: boolean; // Advanced mode: worth five times as much
   sp: Species;
   x: number;
   y: number;
@@ -40,6 +54,7 @@ interface Particle {
   text?: string;
 }
 interface Flyer {
+  gold?: boolean;
   sp: Species;
   x: number;
   y: number;
@@ -110,6 +125,20 @@ function thumb(sp: Species, px: number, hidden = false) {
 function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   document.title = 'Leviathan Lure';
   const save = loadSave();
+  resetPerks();
+  /** An upgrade's value with mods and power cards on top. */
+  const val = (id: UpgradeId) => {
+    const v = upVal(save, id);
+    if (id === 'hooks') return v * (modOn('net') ? 3 : 1) + 2 * perk('cap');
+    if (id === 'line') return Math.min(FLOOR_M, v + 40 * perk('line'));
+    if (id === 'strength') return modOn('mega') ? 6 : v;
+    if (id === 'boat') return Math.round(v * (1 + 0.15 * perk('sell')) * 100) / 100;
+    return v;
+  };
+  /** Somebody at the market wants this fish: it pays WANTED_PAYS times as much this trip. */
+  const WANTED_PAYS = 4;
+  let wanted = '';
+  const worth = (f: { sp: Species; gold?: boolean }) => Math.round(f.sp.value * val('boat') * (f.gold ? 5 : 1) * (f.sp.id === wanted ? WANTED_PAYS : 1) * (modOn('rich') ? 5 : 1));
   const persist = () => {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -195,6 +224,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   let holding = false; // fight: holding the reel
   const keys = new Set<string>();
   let pointerSteer = false;
+  let gloves = 0; // zaps you can shrug off this trip
+  let current = 0, currentT = 6; // Advanced mode: which way the sea pushes, and until when
 
   const resize = () => {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -222,7 +253,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     hooksEl.hidden = !diving;
     meterEl.hidden = !diving;
     reelBtn.hidden = mode !== 'drop';
-    if (diving) hooksEl.innerHTML = `🪝 ${hooked.length}/${upVal(save, 'hooks')}`;
+    if (diving) hooksEl.innerHTML = `🪝 ${hooked.length}/${val('hooks')}`;
   };
 
   const banner = (text: string, sub = '') => {
@@ -260,6 +291,42 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   };
 
   // ---------- trips ----------
+  // Friends drop their hooks in the same water. Anyone who lands a sea monster shares the prize money.
+  const friends = together<{ x: number; y: number; n: number }>(root, { game: 'leviathan-lure', unit: ' m' });
+  friends.listen<{ id: string }>('giant', (from, d) => {
+    const sp = SPECIES_BY_ID[String(d?.id)];
+    if (!sp?.giant) return;
+    const gift = Math.max(5, Math.round(sp.value * 0.1));
+    save.coins += gift;
+    save.earned += gift;
+    play('coin');
+    friends.say(`🎣 ${from.name} landed the ${sp.name}! You get 🪙 ${fmt(gift)}`);
+    if (mode !== 'harbor') hud();
+  });
+  function drawFriends() {
+    friends.score(Math.round(Math.max(save.bestM, tripBest)));
+    if (mode === 'harbor') return;
+    const vh = viewH();
+    friends.share({ x: Math.round(hook.x), y: Math.round(hook.y), n: hooked.length });
+    for (const o of friends.others()) {
+      const v = o.view;
+      if (!v) continue;
+      const off = v.y < camY + 20 ? -1 : v.y > camY + vh - 20 ? 1 : 0;
+      ctx.save();
+      if (off) { // above or below the screen: an arrow with how far
+        const y = off < 0 ? camY + 74 : camY + vh - 16;
+        nameTag(ctx, { name: `${off < 0 ? '▲' : '▼'} ${o.name} ${Math.round(v.y / M)} m`, color: o.color }, clamp(v.x, viewL + 60, viewR - 60), y);
+      } else {
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = o.color; ctx.lineCap = 'round';
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(WW / 2, Math.min(0, v.y)); ctx.lineTo(v.x, v.y - 10); ctx.stroke();
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(v.x, v.y - 10); ctx.lineTo(v.x, v.y + 4); ctx.arc(v.x - 5, v.y + 4, 5, 0, Math.PI * 0.95); ctx.stroke();
+        nameTag(ctx, { name: v.n > 0.5 ? `${o.name} 🐟${Math.round(v.n)}` : o.name, color: o.color }, v.x, v.y - 18);
+      }
+      ctx.restore();
+    }
+  }
+
   function startTrip() {
     unlockAudio();
     closePanel();
@@ -272,12 +339,18 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     caughtLeviathan = false;
     tripEarn = 0;
     tripBest = 0;
+    // every trip somebody at the market wants a different fish
+    const deep = val('line'), near = SPECIES.filter((q) => !q.hazard && !q.giant && q.id !== wanted && q.minM < deep * 0.9);
+    wanted = near.length ? near[Math.floor(Math.random() * near.length)].id : '';
+    if (wanted) banner(`Wanted: ${SPECIES_BY_ID[wanted].name}!`, `Pays ×${WANTED_PAYS} this trip · ${SPECIES_BY_ID[wanted].minM} to ${Math.min(deep, SPECIES_BY_ID[wanted].maxM)} m down`);
     lastZone = 0;
-    maxY = upVal(save, 'line') * M;
+    maxY = val('line') * M;
     hook.x = hook.targetX = WW / 2;
     hook.y = 0;
     hook.stun = 0;
     save.trips++;
+    friends.playing(true);
+    gloves = perk('zap'); current = 0; currentT = 4;
     // fill the sea
     fishes = [];
     const vw = viewR - viewL;
@@ -288,11 +361,25 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       const sp = pickWeighted(regular.filter((x) => m >= x.minM && m <= x.maxM), (x) => x.weight);
       if (sp) addFish(sp, rand(viewL, viewR), y);
     }
+    if (advanced()) {
+      for (const f of fishes) if (!f.sp.hazard && Math.random() < 0.05 * (1 + perk('gold'))) f.gold = true;
+      // jelly swarms, each with a golden fish hiding in the middle
+      for (let y = 45 * M; y < Math.min(maxY, (FLOOR_M - 30) * M); y += rand(90, 150) * M) {
+        const m = y / M, x = rand(viewL + 120, viewR - 120);
+        const jelly = regular.find((q) => q.hazard && m >= q.minM && m <= q.maxM);
+        const prize = pickWeighted(regular.filter((q) => !q.hazard && m >= q.minM && m <= q.maxM), (q) => q.value);
+        if (!jelly || !prize) continue;
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; addFish(jelly, x + Math.cos(a) * 95, y + Math.sin(a) * 95); }
+        addFish(prize, x, y);
+        const f = fishes[fishes.length - 1];
+        f.gold = true; f.vx *= 0.1;
+      }
+    }
     for (const sp of SPECIES.filter((x) => x.giant)) {
       const top = sp.minM * M;
-      const bottom = Math.min(sp.maxM, upVal(save, 'line') - 10) * M;
+      const bottom = Math.min(sp.maxM, val('line') - 10) * M;
       if (sp.id === 'leviathan') {
-        if (upVal(save, 'line') >= 990) addFish(sp, rand(viewL, viewR), 975 * M);
+        if (val('line') >= 990) addFish(sp, rand(viewL, viewR), 975 * M);
       } else if (bottom > top && Math.random() < 0.65) addFish(sp, rand(viewL, viewR), rand(top, bottom));
     }
     play('splash');
@@ -316,13 +403,14 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   function hookFish(f: Fish) {
     f.hooked = true;
     hooked.push(f);
+    gameEvent('score');
     play('hook');
     bubbles(f.x, f.y, 8);
     burst(hook.x, hook.y, f.sp.c1, 12, 140);
     const isNew = markSeen(f.sp);
-    popText(hook.x, hook.y - 20, isNew ? `NEW! ${f.sp.name}` : f.sp.name, isNew ? '#ffe066' : '#fff', isNew ? 20 : 16);
+    popText(hook.x, hook.y - 20, (isNew ? `NEW! ${f.sp.name}` : f.sp.name) + (f.gold ? ' ✨ GOLDEN!' : ''), isNew || f.gold ? '#ffe066' : '#fff', isNew ? 20 : 16);
     if (isNew) play('new');
-    if (hooked.length >= upVal(save, 'hooks') && mode === 'drop') {
+    if (hooked.length >= val('hooks') && mode === 'drop') {
       popText(hook.x, hook.y - 44, 'Hooks full!', '#7affd8', 18);
       startReel();
     }
@@ -331,6 +419,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
   function zap(f: Fish) {
     f.cd = 1.6;
+    if (modOn('god')) return;
+    if (gloves > 0) { gloves--; markSeen(f.sp); popText(hook.x, hook.y - 24, '🧤 No zap!', '#7affd8', 18); return; }
     hook.stun = 0.7;
     shake = Math.max(shake, 10);
     play('zap');
@@ -352,7 +442,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
   function touchGiant(f: Fish) {
     markSeen(f.sp);
-    if (upVal(save, 'strength') < f.sp.giant!) {
+    if (val('strength') < f.sp.giant!) {
       f.cd = 3;
       f.panic = 1;
       hook.stun = 0.9;
@@ -365,8 +455,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       return;
     }
     mode = 'fight';
-    const lvGap = upVal(save, 'strength') - f.sp.giant!;
-    fight = { f, tension: 0.35, prog: 0.25, zoneC: 0.5, zoneW: clamp(0.2 + lvGap * 0.06 - (f.sp.id === 'leviathan' ? 0.03 : 0), 0.15, 0.36), t: 0, nextYank: 1 };
+    const lvGap = val('strength') - f.sp.giant!;
+    fight = { f, tension: 0.35, prog: 0.25, zoneC: 0.5, zoneW: clamp(0.2 + lvGap * 0.06 - (f.sp.id === 'leviathan' ? 0.03 : 0), 0.15, 0.36) * (1 + 0.15 * perk('tough')) * (modOn('mega') ? 1.6 : 1), t: 0, nextYank: 1 };
     holding = false;
     play('giant');
     shake = 20;
@@ -383,6 +473,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     fightEl.hidden = true;
     holding = false;
     if (won) {
+      gameEvent('ko');
       f.hooked = true;
       hooked.push(f);
       play('caught');
@@ -405,8 +496,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     hook.y = 0;
     play('splash');
     burst(hook.x, 0, '#dff6ff', 24, 240);
-    const mult = upVal(save, 'boat');
     flyers = hooked.map((f, i) => ({
+      gold: f.gold,
       sp: f.sp,
       x: hook.x,
       y: -5,
@@ -420,8 +511,9 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     for (const f of hooked) {
       save.log[f.sp.id] = (save.log[f.sp.id] ?? 0) + 1;
       if (save.log[f.sp.id] === 1) newSpecies.push(f.sp.id);
-      tripEarn += Math.round(f.sp.value * mult);
+      tripEarn += worth(f);
       if (f.sp.id === 'leviathan') caughtLeviathan = true;
+      if (f.sp.giant) friends.send('giant', { id: f.sp.id });
     }
     save.bestM = Math.max(save.bestM, tripBest);
     surfaceTimer = 0;
@@ -436,6 +528,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
   function harbor() {
     mode = 'harbor';
+    friends.playing(false);
     fishes = [];
     hooked = [];
     flyers = [];
@@ -538,7 +631,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
     panel.innerHTML = `<h2>${hooked.length ? 'Trip report' : 'Nothing this time!'}</h2>
       <p class="ll-sub">Deepest: <b>${fmt(tripBest)} m</b>${tripBest >= save.bestM && tripBest > 0 ? ' 🏅 best ever!' : ''}</p>
       <div class="ll-catch"></div>
-      <div class="ll-total">🪙 +${fmt(tripEarn)}${save.lv.boat ? ` <small>(×${upVal(save, 'boat')} boat bonus)</small>` : ''}</div>
+      <div class="ll-total">🪙 +${fmt(tripEarn)}${save.lv.boat ? ` <small>(×${val('boat')} boat bonus)</small>` : ''}</div>
       <button class="ll-cast" data-p="harbor">⚓ Back to the harbor</button>`;
     const list = panel.querySelector('.ll-catch')!;
     for (const [id, n] of counts) {
@@ -550,10 +643,11 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       t.innerHTML = `${sp.name}${n > 1 ? ` ×${n}` : ''}${newSpecies.includes(id) ? ' <em>NEW!</em>' : ''}`;
       row.appendChild(t);
       const v = document.createElement('b');
-      v.textContent = `🪙 ${fmt(Math.round(sp.value * upVal(save, 'boat')) * n)}`;
+      v.textContent = `🪙 ${fmt(hooked.reduce((a, f) => a + (f.sp.id === id ? worth(f) : 0), 0))}`;
       row.appendChild(v);
       list.appendChild(row);
     }
+    if (hooked.length) offerCards('Good catch!', CARDS);
     if (!hooked.length) list.innerHTML = '<p class="ll-sub">Steer into fish to hook them. Watch out for jellies!</p>';
     persist();
   }
@@ -659,6 +753,11 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       f.cd = Math.max(0, f.cd - dt);
       f.panic = Math.max(0, f.panic - dt * 0.6);
       f.x += f.vx * dt * (1 + f.panic * 1.5);
+      const pull = f.sp.hazard || f.sp.giant || f.cd > 0 || (mode !== 'drop' && mode !== 'reel') ? 0 : (modOn('magnet') ? 210 : 0) + 45 * perk('pull');
+      if (pull) {
+        const dx = hook.x - f.x, dy = hook.y - f.baseY, d = Math.hypot(dx, dy);
+        if (d < pull && d > 1) { f.x += (dx / d) * 260 * dt; f.baseY += (dy / d) * 260 * dt; }
+      }
       f.y = f.baseY + Math.sin(time * 1.3 + f.t0) * (f.sp.hazard ? 14 : 6);
       if (f.sp.giant) {
         // sea monsters patrol back and forth so they stay mostly on screen
@@ -684,10 +783,22 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
         const dx = hook.targetX - hook.x;
         hook.x += clamp(dx * 10 * dt, -520 * dt, 520 * dt);
       }
+      if (advanced()) {
+        currentT -= dt;
+        if (currentT <= 0) {
+          current = current ? 0 : Math.random() < 0.5 ? -1 : 1;
+          currentT = current ? rand(2.5, 4) : rand(3, 6);
+          if (current) popText(hook.x, hook.y - 40, current > 0 ? '🌊 Current! →' : '← Current! 🌊', '#9fe8ff', 18);
+        }
+        if (current) {
+          hook.x += current * (110 + hook.y / M * 0.12) * dt;
+          if (Math.random() < dt * 30) particles.push({ x: hook.x - current * rand(60, 220), y: hook.y + rand(-160, 160), vx: current * 320, vy: 0, life: 0.7, max: 0.7, color: '#fff', size: rand(1.5, 3), kind: 'bubble' });
+        }
+      }
       hook.x = clamp(hook.x, viewL + 16, viewR - 16);
       const m = hook.y / M;
       if (mode === 'drop') {
-        hook.y += (135 + m * 0.6) * dt * (hook.stun > 0 ? 0.4 : 1);
+        hook.y += (135 + m * 0.6) * (modOn('slow') ? 0.55 : 1) * dt * (hook.stun > 0 ? 0.4 : 1);
         if (hook.y >= maxY) {
           hook.y = maxY;
           shake = 6;
@@ -707,7 +818,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       }
 
       // collisions
-      const cap = upVal(save, 'hooks');
+      const cap = val('hooks');
       for (const f of fishes) {
         if (f.hooked || f.cd > 0) continue;
         // hit area: an oval around the body (wide and flat for long creatures)
@@ -746,6 +857,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       F.zoneC = 0.5 + Math.sin(F.t * (0.5 + tier * 0.12)) * (0.05 + tier * 0.025);
       F.tension = clamp(F.tension, 0, 1.05);
       const inZone = Math.abs(F.tension - F.zoneC) < F.zoneW / 2;
+      if (modOn('mega')) { F.tension = Math.min(F.tension, 0.95); F.prog += 0.2 * dt; }
       F.prog += (inZone ? 0.14 - tier * 0.008 : -0.075) * dt;
       if (!inZone && Math.random() < dt * 8) play('tension');
       if (inZone && Math.random() < dt * 6) play('reel');
@@ -790,7 +902,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
         fl.rot += fl.vr * dt;
         if (fl.vy > 40) {
           fl.popped = true;
-          const v = Math.round(fl.sp.value * upVal(save, 'boat'));
+          const v = worth(fl);
           save.coins += v;
           save.earned += v;
           play('coin');
@@ -940,6 +1052,10 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       if (f.vx < 0 && f.sp.shape !== 'jelly') ctx.scale(-1, 1);
       if (fight && fight.f === f) ctx.rotate(Math.sin(time * 9) * 0.25);
       drawCreature(ctx, f.sp, time + f.t0, f.panic);
+      if (f.gold) {
+        ctx.strokeStyle = `rgba(255,214,70,${0.65 + 0.3 * Math.sin(time * 5 + f.t0)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, 0, f.sp.size * 0.62, f.sp.size * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -993,7 +1109,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
     // darkness: a dark layer with holes for the lamp and glowing creatures
     const midM = (camY + vh / 2) / M;
-    const darkness = clamp((midM - 70) / 330, 0, 0.94);
+    const darkness = modOn('sun') ? 0 : clamp((midM - 70) / 330, 0, 0.94);
     if (darkness > 0.02) {
       dctx.setTransform(1, 0, 0, 1, 0, 0);
       dctx.globalCompositeOperation = 'source-over';
@@ -1013,7 +1129,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
         dctx.fillStyle = g;
         dctx.fillRect(sx - rr, sy - rr, rr * 2, rr * 2);
       };
-      if (mode !== 'harbor' && mode !== 'surface') hole(hook.x, hook.y, upVal(save, 'lamp') * (1 + Math.sin(time * 3) * 0.03), 1);
+      if (mode !== 'harbor' && mode !== 'surface') hole(hook.x, hook.y, val('lamp') * (1 + Math.sin(time * 3) * 0.03), 1);
       for (const f of fishes) if (f.sp.glow && !f.hooked && visible(f.y, f.sp.size)) hole(f.x, f.y, f.sp.size * 0.75, 0.75);
       if (camY + vh > floorY - 200) for (let i = 0; i < 4; i++) hole(WW / 2 + (i - 1.5) * 150, floorY - 50, 70, 0.6);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1049,6 +1165,8 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
       ctx.lineTo(viewR + 20, 6);
       ctx.fill();
     }
+
+    drawFriends();
 
     // flying catch at the surface
     for (const fl of flyers) {
@@ -1119,6 +1237,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   return () => {
     cancelAnimationFrame(raf);
     persist();
+    friends.close();
     for (const c of cleanups) c();
     wrap.remove();
   };

@@ -1,11 +1,11 @@
 import { Peer, type DataConnection, type PeerOptions } from 'peerjs';
-import { CopJob, Fx, Game, Hero, IDLE, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
+import { CopJob, Fx, Game, Hero, IDLE, MAX_HEROES, Input, Person, PersonKind, Shot, Vehicle, VehicleKind, makePerson, makeVehicle } from './game';
 import { COURSE, COURSE2, T, buildBank, buildJail, jailTick, setBroken } from './map';
 import type { ArmyWeapon } from './data';
 import { sfx, sfxTap } from './audio';
 
 /*
- * 2 player mode over WebRTC. The host's phone runs the whole game; the friend's phone sends
+ * Up to 4 players over WebRTC. The host's phone runs the whole game; each friend's phone sends
  * its joystick and buttons and gets back what is near it about 20 times a second.
  * The free public PeerJS server only connects the two phones; after that they talk directly.
  */
@@ -223,12 +223,16 @@ type HeroRow = [
   string, // wearing
   number, // carried driver id or -1
   string, // army weapon
+  number?, // vz
+  number?, // air time
+  number?, // landing timer
 ];
 
 type ShotRow = [Shot['kind'], number, number, number, number, number, number, number];
 
 interface Snapshot {
   t: 's';
+  me?: number; // which robber is yours
   sc: 0 | 1 | 2; // city, bank or jail
   jc: number; // jail clock, for the blinking platforms
   jn?: 1 | 2; // which jail
@@ -265,7 +269,7 @@ type GuestMsg =
   | ({ t: 'i' } & Input)
   | { t: 'a'; a: 'buy' | 'rent' | 'deal' | 'wear' | 'call' | 'hack' | 'backup' | 'weapon'; id: string };
 
-type HostReply = { t: 'r'; text: string } | Snapshot;
+type HostReply = { t: 'r'; text: string } | { t: 'full' } | Snapshot;
 
 function personRow(p: Person): PersonRow {
   const flags = (p.moving ? 1 : 0) | (p.hostile ? 2 : 0) | (p.tired ? 4 : 0) | (p.sleeping ? 8 : 0) | (p.onShip ? 16 : 0) | (p.ally ? 32 : 0);
@@ -279,7 +283,7 @@ function vehicleRow(v: Vehicle): VehicleRow {
 function heroRow(h: Hero): HeroRow {
   const p = h.player;
   const flags = (p.moving ? 1 : 0) | (h.inVent ? 2 : 0) | (h.overlay ? 4 : 0) | (h.duty ? 8 : 0) | (h.bad ? 16 : 0);
-  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1, h.weapon];
+  return [h.id, r2(p.x), r2(p.y), r2(p.z), r2(p.fx), r2(p.fy), r2(p.walk), flags, r2(p.punch), r2(p.hit), Math.round(p.hp), Math.round(p.maxHp), h.vehicle?.id ?? -1, r2(h.ground), h.wearing ?? '', h.lift?.driver.id ?? -1, h.weapon, r2(p.vz), r2(p.air), r2(p.land)];
 }
 
 export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snapshot {
@@ -288,6 +292,7 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
   const hint = guest.hint;
   const snap: Snapshot = {
     t: 's',
+    me: guest.id,
     sc: g.scene === g.bank ? 1 : g.scene === g.jail ? 2 : 0,
     jc: r2(g.jailClock),
     jn: g.jailNo,
@@ -325,12 +330,19 @@ export function snapshot(g: Game, guest: Hero, fx: Fx[], sounds: string[]): Snap
 
 // ---------- host side ----------
 
+/** One friend's phone, and the robber it steers. */
+interface Seat {
+  link: Link;
+  hero: Hero;
+  input: Input;
+  sendT: number;
+  quiet: number; // seconds since that phone last said anything
+  fx: Fx[]; // what happened since the last message to it
+  sounds: string[];
+}
+
 export class HostNet {
-  link: Link | null = null;
-  hero: Hero | null = null;
-  input: Input = { ...IDLE };
-  sendT = 0;
-  quiet = 0; // seconds since the other phone last said anything
+  seats: Seat[] = [];
   onChange: (() => void) | null = null;
 
   constructor(
@@ -340,42 +352,46 @@ export class HostNet {
     room.onLink((link) => this.attach(link));
   }
 
+  /** Friends playing right now. */
+  get friends() {
+    return this.seats.length;
+  }
+
   attach(link: Link) {
-    if (this.link) {
-      // only one friend at a time
-      link.close();
+    const g = this.g;
+    if (g.heroes.length >= MAX_HEROES) {
+      link.send({ t: 'full' } satisfies HostReply);
+      setTimeout(() => link.close(), 500);
       return;
     }
-    const g = this.g;
-    this.link = link;
-    this.hero = g.addHero();
-    this.input = { ...IDLE };
-    g.fxLog = [];
-    sfxTap.log = [];
-    this.quiet = 0;
+    const seat: Seat = { link, hero: g.addHero(), input: { ...IDLE }, sendT: 0, quiet: 0, fx: [], sounds: [] };
+    this.seats.push(seat);
+    g.fxLog ??= [];
+    sfxTap.log ??= [];
     link.onMessage((raw) => {
-      this.quiet = 0;
-      this.handle(raw as GuestMsg);
+      seat.quiet = 0;
+      this.handle(seat, raw as GuestMsg);
     });
     link.onClose(() => {
-      if (this.link !== link) return;
-      if (this.hero) g.removeHero(this.hero);
-      this.link = null;
-      this.hero = null;
-      g.fxLog = null;
-      sfxTap.log = null;
+      if (!this.seats.includes(seat)) return;
+      this.seats = this.seats.filter((q) => q !== seat);
+      g.removeHero(seat.hero);
+      if (!this.seats.length) {
+        g.fxLog = null;
+        sfxTap.log = null;
+      }
       this.onChange?.();
     });
     this.onChange?.();
   }
 
-  handle(msg: GuestMsg) {
+  handle(seat: Seat, msg: GuestMsg) {
     const g = this.g;
-    const h = this.hero;
-    if (!h || !msg || typeof msg !== 'object') return;
+    const h = seat.hero;
+    if (!msg || typeof msg !== 'object') return;
     if (msg.t === 'i') {
-      const prev = this.input;
-      this.input = {
+      const prev = seat.input;
+      seat.input = {
         mx: Number(msg.mx) || 0,
         my: Number(msg.my) || 0,
         mag: Math.min(1, Number(msg.mag) || 0),
@@ -397,35 +413,43 @@ export class HostNet {
         if (msg.a === 'weapon') g.setWeapon(id);
         return '';
       });
-      this.link?.send({ t: 'r', text } satisfies HostReply);
+      seat.link.send({ t: 'r', text } satisfies HostReply);
     }
   }
 
-  /** The inputs for this frame: the host's own and the friend's. */
+  /** The inputs for this frame, one for each robber: the host's own and the friends'. */
   inputs(local: Input): Input[] {
-    return this.hero ? [local, this.input] : [local];
+    return this.g.heroes.map((h) => this.seats.find((q) => q.hero === h)?.input ?? local);
   }
 
   /** Call after each game update. */
   afterUpdate(dt: number) {
-    if (!this.link || !this.hero) return;
-    this.quiet += dt;
-    if (this.quiet > 6) {
-      this.link.close(); // their phone went to sleep or lost the internet
-      return;
-    }
-    this.input.punch = this.input.jump = this.input.use = false;
-    this.sendT += dt;
-    if (this.sendT < 0.05) return;
-    this.sendT = 0;
+    if (!this.seats.length) return;
     const g = this.g;
-    this.link.send(snapshot(g, this.hero, g.fxLog ?? [], sfxTap.log ?? []));
+    const fx = g.fxLog ?? [];
+    const sounds = sfxTap.log ?? [];
     g.fxLog = [];
     sfxTap.log = [];
+    for (const seat of [...this.seats]) {
+      seat.quiet += dt;
+      if (seat.quiet > 6) {
+        seat.link.close(); // their phone went to sleep or lost the internet
+        continue;
+      }
+      seat.input.punch = seat.input.jump = seat.input.use = false;
+      seat.fx.push(...fx);
+      seat.sounds.push(...sounds);
+      seat.sendT += dt;
+      if (seat.sendT < 0.05) continue;
+      seat.sendT = 0;
+      seat.link.send(snapshot(g, seat.hero, seat.fx, seat.sounds));
+      seat.fx = [];
+      seat.sounds = [];
+    }
   }
 
   close() {
-    this.link?.close();
+    for (const seat of [...this.seats]) seat.link.close();
     this.room.close();
   }
 }
@@ -442,12 +466,14 @@ export class GuestNet {
   got = false;
   onReply: ((text: string) => void) | null = null;
   onClose: (() => void) | null = null;
+  /** The host already has four players. */
+  full = false;
 
   constructor(
     public g: Game,
     public link: Link,
   ) {
-    // the friend is player 2 on this phone
+    // player 2 until the host says which robber is ours
     g.addHero();
     g.select(g.heroes[1]);
     g.banners = [];
@@ -456,6 +482,7 @@ export class GuestNet {
       const msg = raw as HostReply;
       if (!msg || typeof msg !== 'object') return;
       if (msg.t === 's') this.apply(msg);
+      else if (msg.t === 'full') this.full = true;
       else if (msg.t === 'r') this.onReply?.(String(msg.text ?? ''));
     });
     link.onClose(() => this.onClose?.());
@@ -625,9 +652,19 @@ export class GuestNet {
     if (s.sc === 0 && !sc.vehicles.includes(g.ship)) sc.vehicles.push(g.ship);
     g.myCar = s.my >= 0 ? (seenV.get(s.my) ?? null) : null;
 
-    // the two robbers
+    // the robbers: friends can come and go
+    for (const [id, x, y] of s.h)
+      if (!g.heroes.some((q) => q.id === id)) {
+        const h = g.addHero(id);
+        h.player.x = x;
+        h.player.y = y;
+      }
+    const mine = g.heroes.find((q) => q.id === (s.me ?? 1));
+    if (mine) g.select(mine);
+    for (const h of g.heroes) if (!s.h.some((row) => row[0] === h.id)) this.targets.delete(h.player);
+    g.heroes = g.heroes.filter((h) => s.h.some((row) => row[0] === h.id));
     for (const row of s.h) {
-      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried, weapon] = row;
+      const [id, x, y, z, fx, fy, walk, flags, punch, hit, hp, maxHp, veh, ground, wearing, carried, weapon, vz = 0, air = 0, land = 0] = row;
       const h = g.heroes.find((q) => q.id === id);
       if (!h) continue;
       const p = h.player;
@@ -636,7 +673,7 @@ export class GuestNet {
         p.y = y;
       }
       this.glide(p, x, y);
-      Object.assign(p, { z, fx, fy, walk, punch, hit, hp, maxHp });
+      Object.assign(p, { z, fx, fy, walk, punch, hit, hp, maxHp, vz, air, land });
       p.moving = !!(flags & 1);
       h.inVent = !!(flags & 2);
       h.duty = !!(flags & 8);

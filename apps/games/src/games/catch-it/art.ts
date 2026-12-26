@@ -1,5 +1,6 @@
 // Drawing for Catch it!: every pet is drawn in code from its body plan, type and seed,
 // so 114 pets need no image files. Also the village people.
+import { drawBlocky, stride } from '../../hub/blocky';
 import { rng, SPECIES, type Species, type Type } from './data';
 
 const PAL: Record<Type, string[]> = {
@@ -633,56 +634,11 @@ export function personLook(seed: number): PersonLook {
 
 /** A village person standing on (x, y), `s` px tall-ish. dir 0 down 1 left 2 right 3 up. */
 export function drawPerson(ctx: CanvasRenderingContext2D, look: PersonLook, x: number, y: number, s: number, dir: number, step: number) {
-  ctx.save();
-  ctx.translate(x, y);
-  const lw = Math.max(1, s * 0.05);
-  ctx.fillStyle = 'rgba(0,0,0,.2)';
-  blobPath(ctx, 0, 0, s * 0.3, s * 0.08);
-  ctx.fill();
-  const sw = Math.sin(step * Math.PI) * s * 0.08;
-  ctx.lineWidth = lw;
-  ctx.strokeStyle = OUT;
-  // legs
-  ctx.fillStyle = look.pants;
-  ctx.beginPath();
-  ctx.roundRect(-s * 0.17, -s * 0.32 + (sw > 0 ? -sw : 0), s * 0.14, s * 0.32, s * 0.04);
-  ctx.roundRect(s * 0.03, -s * 0.32 + (sw < 0 ? sw : 0), s * 0.14, s * 0.32, s * 0.04);
-  ctx.fill();
-  ctx.stroke();
-  // body
-  ctx.beginPath();
-  ctx.roundRect(-s * 0.24, -s * 0.66, s * 0.48, s * 0.38, s * 0.1);
-  ctx.fillStyle = look.shirt;
-  ctx.fill();
-  ctx.stroke();
-  if (look.captain) {
-    star(ctx, 0, -s * 0.5, s * 0.1, 0);
-  }
-  // head
-  blobPath(ctx, 0, -s * 0.84, s * 0.22, s * 0.21);
-  ctx.fillStyle = look.skin;
-  ctx.fill();
-  ctx.stroke();
-  // hair
-  ctx.beginPath();
-  if (dir === 3) ctx.ellipse(0, -s * 0.86, s * 0.22, s * 0.2, 0, 0, Math.PI * 2);
-  else ctx.ellipse(0, -s * 0.92, s * 0.22, s * 0.13, 0, Math.PI, Math.PI * 2);
-  ctx.fillStyle = look.hair;
-  ctx.fill();
-  if (look.hat || look.captain) {
-    ctx.beginPath();
-    ctx.ellipse(0, -s * 0.98, s * 0.26, s * 0.06, 0, 0, Math.PI * 2);
-    ctx.rect(-s * 0.15, -s * 1.12, s * 0.3, s * 0.14);
-    ctx.fillStyle = look.captain ? '#ffcc33' : look.hat!;
-    ctx.fill();
-  }
-  if (dir !== 3) {
-    ctx.fillStyle = OUT;
-    const ox = dir === 1 ? -s * 0.07 : dir === 2 ? s * 0.07 : 0;
-    if (dir !== 2) { blobPath(ctx, ox - s * 0.07, -s * 0.83, s * 0.025, s * 0.035); ctx.fill(); }
-    if (dir !== 1) { blobPath(ctx, ox + s * 0.07, -s * 0.83, s * 0.025, s * 0.035); ctx.fill(); }
-  }
-  ctx.restore();
+  drawBlocky(ctx, x, y, s * 1.08, {
+    skin: look.skin, hair: look.hair, shirt: look.shirt, pants: look.pants,
+    hat: look.captain ? '#ffcc33' : look.hat, hatKind: look.captain ? 'top' : 'cap',
+  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, walk: stride(step * Math.PI, step !== 0, dir === 1 ? -1 : dir === 2 ? 1 : 0) });
+  if (look.captain && dir !== 3) star(ctx, x, y - s * 0.48, s * 0.1, 0);
 }
 
 /** A catch ball, closed, at (x, y) with radius r. */

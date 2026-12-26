@@ -3,9 +3,11 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { BOT_INFO, LEVELS, WORLDS, type BotKind } from './levels';
-import { CANNON, MAX_PULL, launchVelocity, Sim } from './sim';
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
+import { CANNON, CARDS, MAX_PULL, launchVelocity, Sim } from './sim';
 import { Renderer, type Camera } from './render';
 
 const SAVE_KEY = 'bombots-progress-v1';
@@ -15,11 +17,16 @@ const PER_WORLD = 8;
 interface Progress {
   stars: number[]; // per level, 0 = not cleared
   best: number[];
+  /** Levels you were let past without beating them, after three misses in a row. */
+  skipped?: number[];
 }
+/** What friends see of you: your level and the bot that is flying (`n` counts your shots). */
+interface Seen { l: number; n: number; k: string; x: number; y: number; r: number; a: number }
+
 function loadProgress(): Progress {
   try {
     const p = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Partial<Progress>;
-    return { stars: p.stars ?? [], best: p.best ?? [] };
+    return { stars: p.stars ?? [], best: p.best ?? [], skipped: p.skipped ?? [] };
   } catch {
     return { stars: [], best: [] };
   }
@@ -32,12 +39,14 @@ function saveProgress(p: Progress) {
   }
 }
 const totalStars = (p: Progress) => p.stars.reduce((a, b) => a + (b || 0), 0);
-const unlocked = (p: Progress, i: number) => i === 0 || (p.stars[i - 1] ?? 0) > 0;
+const unlocked = (p: Progress, i: number) => i === 0 || (p.stars[i - 1] ?? 0) > 0 || !!p.skipped?.includes(i - 1);
+const SKIP_AFTER = 3;
 
 type Screen = 'title' | 'select' | 'play' | 'won' | 'lost';
 
 const game: GameModule = {
   mount(root, { onExit }) {
+    resetPerks();
     root.innerHTML = `
     <div class="bb">
       <canvas class="bb-canvas"></canvas>
@@ -98,6 +107,44 @@ const game: GameModule = {
     const showMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
     showMute();
 
+    // ---------- friends ----------
+    // Everybody topples their own tower. Friends' bots fly across your screen while they are on the same level, and
+    // clearing a level sends a spare bot to every friend who is still busy with one.
+    let banked = 0;
+    const friends = together<Seen>(root, {
+      game: 'bombots',
+      mix: (a, b, f) => (a.l !== b.l || a.n !== b.n ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen<{ l: number }>('won', (from, d) => {
+      if (screen === 'play' && sim && !demo && sim.goosLeft() > 0) {
+        const kinds = sim.level.bots;
+        sim.queue.push(kinds[Math.floor(Math.random() * kinds.length)]);
+        renderQueue();
+        friends.say(`${from.name} beat level ${(Number(d?.l) || 0) + 1} and sent you a spare bot! 🤖`);
+      } else friends.say(`${from.name} beat level ${(Number(d?.l) || 0) + 1}! 💥`);
+    });
+    function shareBot() {
+      if (!sim || demo || screen !== 'play') return;
+      const b = sim.bots[sim.bots.length - 1], p = b?.body.getPosition();
+      friends.score(banked + sim.score);
+      friends.share({ l: levelIdx, n: sim.shotsFired, k: b?.bot ?? '', x: p ? +p.x.toFixed(2) : 0, y: p ? +p.y.toFixed(2) : 0, r: b ? +b.r.toFixed(2) : 0, a: b ? +b.body.getAngle().toFixed(2) : 0 });
+    }
+    function drawFriends() {
+      if (screen !== 'play' || demo) return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== levelIdx || !(v.k in BOT_INFO)) continue;
+        const x = (v.x - cam.x) * cam.s, y = cam.groundY - v.y * cam.s;
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.translate(x, y);
+        ctx.rotate(-v.a);
+        R.drawBot(v.k as BotKind, v.r * cam.s, v.a, false, false);
+        ctx.restore();
+        nameTag(ctx, o, x, y - v.r * cam.s - 6, 12);
+      }
+    }
+
     // ---------- sizing ----------
     let dpr = 1;
     function resize() {
@@ -125,6 +172,7 @@ const game: GameModule = {
     // ---------- screens ----------
     function setScreen(s: Screen) {
       screen = s;
+      if (s === 'title' || s === 'select') friends.playing(false);
       const playing = s === 'play' || s === 'won' || s === 'lost';
       hud.hidden = !playing;
       queueEl.hidden = !playing;
@@ -197,6 +245,9 @@ const game: GameModule = {
       const left = sim.queue.length;
       const bonus = left * 10000;
       sim.score += bonus;
+      banked += sim.score;
+      friends.score(banked);
+      friends.send('won', { l: levelIdx });
       sim.scoring = false;
       const stars = starsFor(used, sim.level.par);
       const firstClear = !(progress.stars[levelIdx] > 0);
@@ -210,6 +261,7 @@ const game: GameModule = {
       if (firstClear) recordStat('bombots', 'Levels cleared');
       play('win');
       const hasNext = levelIdx + 1 < LEVELS.length;
+      if (hasNext) setTimeout(() => { if (!stopped && screen === 'won') offerCards('Level clear!', CARDS); }, 1500);
       screenEl.innerHTML = `
         <div class="bb-panel bb-win">
           <h2>${levelIdx + 1 === LEVELS.length ? 'YOU BEAT BOMBOTS!' : 'LEVEL CLEAR!'}</h2>
@@ -235,7 +287,11 @@ const game: GameModule = {
       }
     }
 
+    let misses = 0, missedOn = -1;
     function showLost() {
+      if (missedOn !== levelIdx) { missedOn = levelIdx; misses = 0; }
+      misses++;
+      const canSkip = misses >= SKIP_AFTER && levelIdx + 1 < LEVELS.length && !unlocked(progress, levelIdx + 1);
       setScreen('lost');
       if (sim) sim.scoring = false;
       play('lose');
@@ -248,6 +304,7 @@ const game: GameModule = {
             <button data-a="select" class="bb-btn alt">☰</button>
             <button data-a="retry" class="bb-btn">TRY AGAIN ↻</button>
           </div>
+          ${canSkip ? '<div class="bb-row"><button data-a="skip" class="bb-btn alt">SKIP THIS ONE ⏭</button></div>' : ''}
         </div>`;
     }
 
@@ -255,8 +312,9 @@ const game: GameModule = {
     function startLevel(i: number) {
       stopDemo();
       levelIdx = i;
+      friends.playing(true);
       const lv = LEVELS[i];
-      sim = new Sim(lv);
+      sim = new Sim(lv, true);
       R.reset();
       setScreen('play');
       screenEl.innerHTML = '';
@@ -366,9 +424,10 @@ const game: GameModule = {
       // trajectory preview: the first part of the arc
       const g = sim.level.gravity ?? -10;
       aiming.dots = [];
-      const span = g > -6 ? 2.0 : 1.1;
-      for (let i = 1; i <= 26; i++) {
-        const t = (i / 26) * span;
+      const far = modOn('scope') ? 3.2 : 1 + 0.35 * perk('scope');
+      const span = (g > -6 ? 2.0 : 1.1) * far, dots = Math.round(26 * far);
+      for (let i = 1; i <= dots; i++) {
+        const t = (i / dots) * span;
         const x = CANNON.x + v.vx * t;
         const y = CANNON.y + v.vy * t + 0.5 * g * t * t;
         if (y < 0) break;
@@ -461,6 +520,7 @@ const game: GameModule = {
       }
     }
     window.addEventListener('keydown', onKey);
+    if (import.meta.env.DEV) (window as unknown as { __bombots?: unknown }).__bombots = { startLevel, showLost }; // for play-testing
 
     root.addEventListener('click', onClick);
     function onClick(e: MouseEvent) {
@@ -491,6 +551,11 @@ const game: GameModule = {
       if (a === 'select') return showSelect();
       if (a === 'retry') return startLevel(levelIdx);
       if (a === 'next') return startLevel(levelIdx + 1);
+      if (a === 'skip') {
+        progress.skipped = [...(progress.skipped ?? []), levelIdx];
+        saveProgress(progress);
+        return startLevel(levelIdx + 1);
+      }
       if (t.dataset.w) {
         selWorld = Number(t.dataset.w);
         return showSelect();
@@ -520,6 +585,7 @@ const game: GameModule = {
           for (const ev of sim.events) {
             R.handle(ev);
             if (demo) continue;
+            if (ev.t === 'pop') gameEvent('ko');
             if (ev.t === 'break') play(ev.mat === 'tnt' ? 'boom' : ev.mat === 'ice' ? 'ice' : ev.mat === 'stone' ? 'stone' : 'wood', 0.7);
             else if (ev.t === 'pop') play('pop');
             else if (ev.t === 'boom') play('boom');
@@ -541,6 +607,8 @@ const game: GameModule = {
       const theme = WORLDS[sim ? sim.level.world : selWorld];
       const next = sim && screen === 'play' && sim.canFire() ? sim.queue[0] : demo && sim ? sim.queue[0] : null;
       R.draw(cam, sim, theme, aiming, next ?? null, sim?.level.width ?? 40);
+      shareBot();
+      drawFriends();
     }
 
     function gameLogic(dt: number) {
@@ -594,6 +662,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

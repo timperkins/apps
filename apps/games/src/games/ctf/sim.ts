@@ -3,6 +3,19 @@
 import {
   BLUE, BUSH, RED, clampTo, inRect, makeField, move, path, sideOf, tileAt, type Field, type Team,
 } from './map';
+import { Speedo, TIPTOE_SPEED, asleep, shake, type Mood } from './living';
+
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
+
+/** Advanced mode's power cards, for the host's own player: one every time your team captures a flag. */
+export const CARDS: Card[] = [
+  { id: 'run', icon: '👟', name: 'Fast shoes', note: 'Run 7% faster.' },
+  { id: 'heart', icon: '❤️', name: 'Extra heart', note: 'One more heart.', max: 3 },
+  { id: 'reach', icon: '🏏', name: 'Longer bat', note: 'Your bat reaches 20% farther.', max: 4 },
+  { id: 'cool', icon: '✨', name: 'Special training', note: 'Your special comes back 15% sooner.', max: 4 },
+  { id: 'jail', icon: '🔑', name: 'Hidden key', note: 'Get out of jail 4 seconds sooner.', max: 3 },
+  { id: 'item', icon: '🎁', name: 'Long lasting', note: 'Speed from the sky lasts 3 seconds longer.', max: 4 },
+];
 
 export type Phase = 'lobby' | 'play' | 'end';
 
@@ -44,13 +57,17 @@ export const STAT_NAMES = ['Speed (offence)', 'Defence', 'Special (every 30s)'];
 
 export const ZIP_DIST = 7;
 
-export type ItemKind = 0 | 1 | 2 | 3;
+export type ItemKind = 0 | 1 | 2 | 3 | 4;
+/** Advanced mode: lands, fizzes, and goes boom. */
+export const BOMB = 4, BOMB_FUSE = 2.2, BOMB_REACH = 2.7;
+const GOOD_ITEMS = 4;
 export const SPEED_ITEM = 0, SLOW_ITEM = 1, SHIELD_ITEM = 2, HEAL_ITEM = 3;
 export const ITEMS = [
   { name: 'Speed', icon: '⚡', color: '#ffd23f', text: 'Super speed for 6 seconds!' },
   { name: 'Slow enemies', icon: '🐌', color: '#7ddc6a', text: 'The other team is slow for 6 seconds!' },
   { name: 'Shield', icon: '🛡️', color: '#4fc3f7', text: 'Your shield blocks the next bat hit.' },
   { name: 'Heal', icon: '❤️', color: '#ff6b9d', text: 'All your hearts are back.' },
+  { name: 'Bomb', icon: '💣', color: '#ff5a3a', text: 'Run!' },
 ];
 export const ITEM_FALL = 1.6;
 export const ITEM_EVERY = 9;
@@ -68,7 +85,7 @@ export interface P {
   shield: boolean;
   /** Bumped when the host moves you (round start, jail, Zip), so your game jumps there. */ tp: number;
 }
-export interface Flag { x: number; y: number; carrier: number; home: boolean; dropped: number; }
+export interface Flag extends Mood { x: number; y: number; carrier: number; home: boolean; dropped: number; }
 export interface Item { id: number; k: ItemKind; x: number; y: number; land: number; }
 export interface Settings { caps: number; minutes: number; }
 
@@ -80,7 +97,7 @@ export type ToHost =
   | { t: 'pick'; ch: number }
   | { t: 'team'; team: Team }
   | { t: 'hello'; name: string; ch: number };
-export interface Fx { k: 'hit' | 'jail' | 'swing' | 'power' | 'toast' | 'grab' | 'score' | 'item' | 'free' | 'block' | 'stat'; x?: number; y?: number; text?: string; to?: number; id?: number; team?: number }
+export interface Fx { k: 'hit' | 'jail' | 'swing' | 'power' | 'toast' | 'grab' | 'score' | 'item' | 'free' | 'block' | 'stat' | 'scream'; x?: number; y?: number; text?: string; to?: number; id?: number; team?: number }
 /** What the host sends everyone. */
 export type ToFriend =
   | { t: 'you'; id: number }
@@ -96,21 +113,23 @@ export function unpackP(a: number[], into: Partial<P>) {
   into.tp = a[12];
   return into;
 }
-export const packFlag = (f: Flag) => [r2(f.x), r2(f.y), f.carrier, f.home ? 1 : 0, r2(f.dropped)];
-export const unpackFlag = (a: number[]): Flag => ({ x: a[0], y: a[1], carrier: a[2], home: a[3] === 1, dropped: a[4] });
+export const packFlag = (f: Flag) => [r2(f.x), r2(f.y), f.carrier, f.home ? 1 : 0, r2(f.dropped), r2(f.wake), f.loud ? 1 : 0, f.screamed ? 1 : 0];
+export const unpackFlag = (a: number[]): Flag => ({ x: a[0], y: a[1], carrier: a[2], home: a[3] === 1, dropped: a[4], wake: a[5] ?? 0, loud: a[6] === 1, screamed: a[7] === 1 });
 export const packItem = (i: Item) => [i.id, i.k, r2(i.x), r2(i.y), r2(i.land)];
 export const unpackItem = (a: number[]): Item => ({ id: a[0], k: a[1] as ItemKind, x: a[2], y: a[3], land: a[4] });
 
 export const angDiff = (a: number, b: number) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
+const CATCH_UP = 1.1;
 /** Everything the speed depends on, so every player's own game moves them the same way the host would. */
-export interface SpeedInfo { ch: number; team: Team; fast: number; carrying: boolean }
+export interface SpeedInfo { ch: number; team: Team; fast: number; carrying: boolean; /** Their team has fewer points. */ behind: boolean }
 export function speedOf(p: SpeedInfo, slow: number[], time: number) {
   let s = BASE_SPEED * CHARACTERS[p.ch].speed;
   if (time < p.fast) s *= 1.5;
   if (time < slow[p.team]) s *= 0.6;
   if (p.carrying) s *= 0.92;
+  if (p.behind) s *= CATCH_UP; // so a team that's ahead can't just stay home and guard
   return s;
 }
 
@@ -124,7 +143,7 @@ export function hiddenness(m: Field, p: P, time: number) {
   return { alpha: 1, seenFrom: 99 };
 }
 
-interface Bot { job: 'attack' | 'defend'; path: { x: number; y: number }[]; goalKey: string; think: number; wander: number; guard: { x: number; y: number } | null; }
+interface Bot { job: 'attack' | 'defend'; path: { x: number; y: number }[]; goalKey: string; think: number; wander: number; guard: { x: number; y: number } | null; tiptoe: boolean; }
 
 const BOT_NAMES = ['Bonky', 'Pickle', 'Waffles', 'Noodle', 'Biscuit', 'Sprout', 'Turnip', 'Jellybean', 'Muffin', 'Pebble', 'Sock', 'Toast'];
 
@@ -146,9 +165,15 @@ export class Host {
   private nextDrop = 0;
   private meSeq = new Map<number, number>();
   private regen = new Map<number, number>();
+  private speedo = new Speedo();
   private fx: Fx[] = [];
   private t0 = performance.now();
   rosterDirty = true;
+  /** The host's own player: mods and power cards are for them. */
+  me = -1;
+  onCapture: (team: Team) => void = () => {};
+  private nextBomb = 0;
+  private captain = -1;
   onRoundEnd: (winner: number) => void = () => {};
 
   constructor() { this.resetFlags(); }
@@ -156,7 +181,7 @@ export class Host {
   now() { return (performance.now() - this.t0) / 1000; }
 
   private resetFlags() {
-    this.flags = [RED, BLUE].map((t) => ({ x: this.field.base[t].x, y: this.field.base[t].y, carrier: -1, home: true, dropped: 0 }));
+    this.flags = [RED, BLUE].map((t) => ({ x: this.field.base[t].x, y: this.field.base[t].y, carrier: -1, home: true, dropped: 0, ...asleep() }));
   }
 
   private teamSize(t: Team) { return [...this.players.values()].filter((p) => p.team === t).length; }
@@ -171,7 +196,7 @@ export class Host {
       hp: CHARACTERS[ch].hearts, ab: 0, cd: 0, swing: -9, hurt: 0, jail: 0, fast: 0, shield: false, tp: 1,
     };
     this.players.set(id, p);
-    if (bot) this.bots.set(id, { job: this.teamBots(team) % 2 === 0 ? 'attack' : 'defend', path: [], goalKey: '', think: 0, wander: 0, guard: null });
+    if (bot) this.bots.set(id, { job: this.teamBots(team) % 2 === 0 ? 'attack' : 'defend', path: [], goalKey: '', think: 0, wander: 0, guard: null, tiptoe: false });
     this.rosterDirty = true;
     return p;
   }
@@ -224,6 +249,8 @@ export class Host {
     return { ...s };
   }
 
+  private heartsOf(p: P) { return CHARACTERS[p.ch].hearts + (p.id === this.me ? perk('heart') : 0) + (p.id === this.captain ? 1 : 0); }
+
   carrying(id: number) { return this.flags.some((f) => f.carrier === id); }
 
   handle(id: number, msg: ToHost) {
@@ -268,12 +295,14 @@ export class Host {
 
   private swing(p: P, x: number, y: number, f: number, t: number) {
     if (this.phase !== 'play' || p.jail || t - p.swing < BAT_COOLDOWN - 0.05) return;
+    const mine = p.id === this.me, reach = BAT_RANGE * (mine ? (modOn('reach') ? 2 : 1) * (1 + 0.2 * perk('reach')) : 1);
     p.swing = t; p.f = f;
     this.fx.push({ k: 'swing', x, y, id: p.id });
     for (const e of this.players.values()) {
       if (e.team === p.team || e.jail || t < e.hurt) continue;
       const d = Math.hypot(e.x - x, e.y - y);
-      if (d > BAT_RANGE + 0.3) continue;
+      if (d > reach + 0.3) continue;
+      if (e.id === this.me && modOn('god')) { this.fx.push({ k: 'block', x: e.x, y: e.y, id: e.id }); continue; }
       if (d > 0.6 && angDiff(Math.atan2(e.y - y, e.x - x), f) > 1.1) continue;
       // Tim's page: "a bat to get people in jail if they're on your side"
       if (sideOf(e.x) !== p.team) continue;
@@ -288,7 +317,7 @@ export class Host {
         this.toast('Your shield blocked a hit!', e.id);
         continue;
       }
-      e.hp -= 1;
+      e.hp -= mine && modOn('mega') ? 9 : 1;
       e.hurt = t + 0.8;
       this.fx.push({ k: 'hit', x: e.x, y: e.y, id: e.id });
       if (e.hp <= 0) this.sendToJail(e, p, t);
@@ -302,7 +331,8 @@ export class Host {
   private sendToJail(e: P, by: P, t: number) {
     this.dropFlag(e.id);
     const j = this.field.jail[by.team];
-    e.jail = t + JAIL_TIME;
+    e.jail = t + (e.id === this.me ? (modOn('nojail') ? 1 : JAIL_TIME - 4 * perk('jail')) : JAIL_TIME);
+    if (by.id === this.me) gameEvent('ko');
     e.ab = 0;
     e.x = j.x + 1 + Math.random() * (j.w - 2); e.y = j.y + 1 + Math.random() * (j.h - 2); e.tp++;
     this.fx.push({ k: 'jail', id: e.id, x: e.x, y: e.y });
@@ -315,7 +345,7 @@ export class Host {
   private dropFlag(id: number) {
     for (const f of this.flags) if (f.carrier === id) {
       const p = this.players.get(id);
-      f.carrier = -1; f.home = false; f.dropped = this.now();
+      f.carrier = -1; f.home = false; f.dropped = this.now(); Object.assign(f, asleep());
       if (p) { f.x = p.x; f.y = p.y; }
     }
   }
@@ -329,7 +359,7 @@ export class Host {
       p.x = n.x; p.y = n.y; p.f = f; p.tp++;
     }
     p.ab = t + c.dur;
-    p.cd = t + SPECIAL_CD;
+    p.cd = t + (p.id === this.me ? (modOn('power') ? 3 : SPECIAL_CD * Math.pow(0.85, perk('cool'))) : SPECIAL_CD);
     this.fx.push({ k: 'power', x: p.x, y: p.y, id: p.id });
   }
 
@@ -348,9 +378,12 @@ export class Host {
     this.score = [0, 0];
     this.slow = [0, 0];
     this.nextDrop = t + 5;
+    this.nextBomb = t + 20;
+    const mate = this.players.get(this.me)?.team ?? RED;
+    this.captain = advanced() ? [...this.players.values()].find((p) => p.bot && p.team !== mate)?.id ?? -1 : -1;
     for (const p of this.players.values()) {
       const sp = this.spawnSpot(p.team);
-      Object.assign(p, { x: sp.x, y: sp.y, f: p.team === RED ? 0 : Math.PI, hp: CHARACTERS[p.ch].hearts, ab: 0, cd: t + 5, swing: -9, hurt: 0, jail: 0, fast: 0, shield: false });
+      Object.assign(p, { x: sp.x, y: sp.y, f: p.team === RED ? 0 : Math.PI, hp: this.heartsOf(p), ab: 0, cd: t + 5, swing: -9, hurt: 0, jail: 0, fast: 0, shield: false });
       p.tp++;
     }
     // bots: half attack, half defend on each team
@@ -362,6 +395,8 @@ export class Host {
     this.end = t + this.set.minutes * 60;
     this.win = '';
     this.toast(`Capture the flag! First to ${this.set.caps} wins.`);
+    const cap = this.players.get(this.captain);
+    if (cap) this.toast(`👑 ${cap.name} is their captain: faster, with one more heart!`);
   }
 
   private finish(winner: number) {
@@ -398,7 +433,7 @@ export class Host {
   /** Out of jail (broken out or time's up): Tim says you go back to your base. */
   private release(p: P, t: number) {
     const sp = this.spawnSpot(p.team);
-    p.jail = 0; p.hp = CHARACTERS[p.ch].hearts; p.hurt = t + 2;
+    p.jail = 0; p.hp = this.heartsOf(p); p.hurt = t + 2;
     p.x = sp.x; p.y = sp.y; p.f = p.team === RED ? 0 : Math.PI; p.tp++;
   }
 
@@ -411,7 +446,7 @@ export class Host {
       }
       if (p.jail) continue;
       // hearts come back slowly on your own side
-      if (sideOf(p.x) === p.team && p.hp < CHARACTERS[p.ch].hearts) {
+      if (sideOf(p.x) === p.team && p.hp < this.heartsOf(p)) {
         const r = (this.regen.get(p.id) ?? 0) + dt;
         if (r >= 5) { p.hp++; this.regen.set(p.id, 0); } else this.regen.set(p.id, r);
       }
@@ -437,32 +472,45 @@ export class Host {
           }
         } else if (!this.carrying(p.id)) {
           f.carrier = p.id; f.home = false;
+          Object.assign(f, asleep());
+          this.speedo.forget(p.id);
           this.fx.push({ k: 'grab', x: f.x, y: f.y, id: p.id, team: ti });
-          this.toast(`${p.name} has the ${TEAM_NAMES[ti]} flag!`);
+          // the flag is asleep: only the thieves know it's gone, until it screams
+          this.teamToast(`${p.name} has the ${TEAM_NAMES[ti]} flag! Shh…`, p.team);
         }
       }
       const carried = this.flags.findIndex((f) => f.carrier === p.id);
       if (carried >= 0) {
         const f = this.flags[carried];
         f.x = p.x; f.y = p.y;
+        if (shake(f, this.speedo.read(p.id, p.x, p.y, t), dt)) {
+          this.fx.push({ k: 'scream', x: p.x, y: p.y, id: p.id, team: carried });
+          this.teamToast(`The ${TEAM_NAMES[carried]} flag is screaming! ${p.name} has it!`, carried as Team);
+          this.toast('You woke the flag up! Tiptoe to calm it down.', p.id);
+        }
         if (dist(p, m.base[p.team]) < 1.3) {
           this.score[p.team]++;
+          const sneaky = !f.screamed;
           f.carrier = -1; f.home = true; f.x = m.base[carried].x; f.y = m.base[carried].y;
+          Object.assign(f, asleep());
           this.fx.push({ k: 'score', x: p.x, y: p.y, id: p.id, team: p.team });
-          this.toast(`${p.name} captured the flag! ${TEAM_NAMES[p.team]} scores!`);
+          this.toast(`${p.name} ${sneaky ? 'tiptoed home with the flag and it never woke up' : 'captured the flag'}! ${TEAM_NAMES[p.team]} scores!`);
+          if (sneaky) this.stat(p.id, 'Sneaky captures');
           this.stat(p.id, 'Flags captured');
+          this.onCapture(p.team);
           if (this.score[p.team] >= this.set.caps) { this.finish(p.team); return; }
+          if (this.score[p.team] > this.score[1 - p.team]) this.teamToast('You\'re behind, so your team runs faster until you catch up!', (1 - p.team) as Team);
         }
       }
       // items from the sky
       for (const it of [...this.items]) {
-        if (t < it.land || dist(it, p) > 0.8) continue;
+        if (it.k === BOMB || t < it.land || dist(it, p) > 0.8) continue;
         this.items = this.items.filter((o) => o !== it);
         this.fx.push({ k: 'item', x: it.x, y: it.y, id: p.id, team: it.k });
-        if (it.k === SPEED_ITEM) p.fast = t + 6;
+        if (it.k === SPEED_ITEM) p.fast = t + 6 + (p.id === this.me ? 3 * perk('item') : 0);
         else if (it.k === SLOW_ITEM) { this.slow[1 - p.team] = t + 6; this.teamToast(`🐌 ${p.name} slowed you down!`, (1 - p.team) as Team); }
         else if (it.k === SHIELD_ITEM) p.shield = true;
-        else p.hp = CHARACTERS[p.ch].hearts;
+        else p.hp = this.heartsOf(p);
         this.toast(`${ITEMS[it.k].icon} ${ITEMS[it.k].text}`, p.id);
       }
     }
@@ -472,29 +520,68 @@ export class Host {
         this.toast(`The ${TEAM_NAMES[ti]} flag went back home.`);
       }
     }
+    if (advanced()) this.bombs(t);
     // Tim's page: "items should drop from the sky"
     if (t >= this.nextDrop) {
-      this.nextDrop = t + ITEM_EVERY;
-      if (this.items.length < MAX_ITEMS) {
+      const storm = modOn('storm');
+      this.nextDrop = t + (storm ? 1.5 : ITEM_EVERY);
+      if (this.items.length < (storm ? 16 : MAX_ITEMS)) {
         for (let k = 0; k < 30; k++) {
           const i = m.open[Math.floor(Math.random() * m.open.length)];
           const x = (i % m.w) + 0.5, y = ((i / m.w) | 0) + 0.5;
           if (m.base.some((b) => Math.hypot(b.x - x, b.y - y) < 4) || m.jail.some((j) => inRect(j, x, y, 1))) continue;
-          this.items.push({ id: this.nextItem++, k: Math.floor(Math.random() * ITEMS.length) as ItemKind, x, y, land: t + ITEM_FALL });
+          this.items.push({ id: this.nextItem++, k: Math.floor(Math.random() * GOOD_ITEMS) as ItemKind, x, y, land: t + ITEM_FALL });
           break;
         }
       }
     }
   }
 
+  /** Advanced mode: bombs fall near somebody, fizz, and bonk everyone close by. Whoever holds a flag drops it. */
+  private bombs(t: number) {
+    if (t >= this.nextBomb) {
+      this.nextBomb = t + 9 + Math.random() * 6;
+      const free = [...this.players.values()].filter((p) => !p.jail);
+      const carriers = free.filter((p) => this.carrying(p.id));
+      const from = carriers.length && Math.random() < 0.6 ? carriers : free;
+      const at = from[Math.floor(Math.random() * from.length)];
+      if (at) this.items.push({ id: this.nextItem++, k: BOMB, x: at.x + Math.cos(at.f) * 2, y: at.y + Math.sin(at.f) * 2, land: t + ITEM_FALL });
+    }
+    for (const b of this.items.filter((i) => i.k === BOMB && t >= i.land + BOMB_FUSE)) {
+      this.items = this.items.filter((i) => i !== b);
+      this.fx.push({ k: 'score', x: b.x, y: b.y });
+      for (const p of this.players.values()) {
+        if (p.jail || dist(p, b) > BOMB_REACH || t < p.hurt || (p.id === this.me && modOn('god'))) continue;
+        this.dropFlag(p.id);
+        p.hp = Math.max(1, p.hp - 1); p.hurt = t + 1.5;
+        this.fx.push({ k: 'hit', x: p.x, y: p.y, id: p.id });
+        this.toast('💣 BOOM! Watch out for the bombs!', p.id);
+      }
+    }
+  }
+
   // ---------- bots ----------
   private visibleTo(p: P, o: P, t: number) {
+    if (this.flags.some((f) => f.carrier === o.id && f.loud)) return true;
     return dist(p, o) < hiddenness(this.field, o, t).seenFrom;
+  }
+
+  /** Does this bot's team know where the thief with their flag is? Only if it's screaming or somebody can see them. */
+  private spotted(team: Team, thief: P, t: number) {
+    if (this.flags[team].loud) return true;
+    return [...this.players.values()].some((o) => o.team === team && !o.jail && dist(o, thief) < Math.min(9, hiddenness(this.field, thief, t).seenFrom));
   }
 
   private botTick(p: P, b: Bot, dt: number, t: number) {
     const m = this.field;
-    const sp = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: this.carrying(p.id) }, this.slow, t);
+    // with the flag: run until it stirs, tiptoe until it settles. If someone's right behind, just run!
+    const held = this.flags.find((f) => f.carrier === p.id);
+    if (!held) b.tiptoe = false;
+    else if ([...this.players.values()].some((o) => o.team !== p.team && !o.jail && dist(o, p) < 5)) b.tiptoe = false;
+    else if (held.wake > 0.75 && (held.loud || p.id % 2 === 0)) b.tiptoe = true; // half the bots are careful, half only notice once it screams
+    else if (held.wake < 0.2) b.tiptoe = false;
+    const run = speedOf({ ch: p.ch, team: p.team, fast: p.fast, carrying: !!held, behind: this.score[p.team] < this.score[1 - p.team] }, this.slow, t) * (modOn('sleepy') ? 0.5 : 1) * (p.id === this.captain ? 1.1 : 1);
+    const sp = b.tiptoe ? Math.min(run, TIPTOE_SPEED) : run;
     if (this.phase !== 'play') {
       if (t > b.wander) { b.wander = t + 2 + Math.random() * 3; this.botGoTo(p, b, this.randomOpen(p.team)); }
       this.botWalk(p, b, sp * 0.5, dt);
@@ -516,20 +603,20 @@ export class Host {
     let key = '';
     const carrying = theirs.carrier === p.id;
     const jailed = [...this.players.values()].filter((o) => o.team === p.team && o.jail);
-    const item = carrying ? null : this.items.find((it) => t >= it.land && dist(it, p) < 4);
+    const item = carrying ? null : this.items.find((it) => it.k !== BOMB && t >= it.land && dist(it, p) < 4);
     // Tim: bots try really hard to break teammates out. Everyone goes except whoever has the flag
     // (and defenders chasing someone who has our flag).
-    const rescue = jailed.length > 0 && !carrying && (b.job === 'attack' || mine.carrier === -1);
+    const rescue = jailed.length > 0 && !carrying && (b.job === 'attack' || mine.carrier === -1 || !mine.loud);
     if (carrying) { goal = m.base[p.team]; key = 'home'; }
     else if (rescue) {
       const j = m.jail[1 - p.team];
       goal = { x: j.x + j.w / 2, y: j.y + j.h / 2 }; key = 'free';
     } else if (item) { goal = item; key = 'item' + item.id; }
-    else if (mine.carrier !== -1) {
+    else if (mine.carrier !== -1 && this.spotted(p.team, this.players.get(mine.carrier)!, t)) {
       // someone has our flag: chase them (only hittable on our side, so wait for them there)
       const c = this.players.get(mine.carrier);
       if (c) { goal = c; key = 'chase' + c.id; }
-    } else if (!mine.home && (b.job === 'defend' || dist(p, mine) < 10)) { goal = mine; key = 'return'; }
+    } else if (mine.carrier === -1 && !mine.home && (b.job === 'defend' || dist(p, mine) < 10)) { goal = mine; key = 'return'; }
     else if (b.job === 'attack') {
       if (theirs.carrier === -1) { goal = theirs; key = 'flag'; }
       else { const c = this.players.get(theirs.carrier); if (c) { goal = { x: c.x, y: c.y + 1 }; key = 'escort'; } }

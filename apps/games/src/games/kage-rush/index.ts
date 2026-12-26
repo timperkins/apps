@@ -1,15 +1,21 @@
 // Kage Rush: an endless ninja runner across the rooftops. Jump, slide, dash, wall-run and slash,
 // fill your Ki for Shadow Mode, and spend coins in the Dojo on upgrades and outfits.
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { isMuted, play, setMuted, setSfx, startMusic, stopMusic, unlockAudio } from './audio';
 import { SKINS, UPGRADES, type UpgradeId } from './data';
-import { H, Run, type Hint } from './game';
-import { draw } from './render';
+import { H, PX_PER_M, Run, type Hint } from './game';
+import { draw, drawNinja } from './render';
+import { nameTag, together } from '../../net/together';
 
 const SAVE_KEY = 'kage-rush-save-v1';
 const GAME_ID = 'kage-rush';
+/** Playing with friends, every this many enemies you beat charge up their Shadow Mode a bit. */
+const HELP_EVERY = 6;
+/** What friends see of you. `m` is what you are doing: 1 slide, 2 in the air, 4 wall, 8 dash, 16 slash. */
+interface Seen { x: number; y: number; ph: number; fl: number; vy: number; m: number; s: string }
 
 interface Save {
   coins: number;
@@ -46,7 +52,7 @@ function writeSave(s: Save) {
 }
 
 const HINTS: Record<Hint, string> = {
-  jump: 'Spikes! Jump over them (Space / ↑ / tap JUMP). Jump again in the air for a double jump.',
+  jump: 'Spikes! Jump over them (Space, ↑ or the JUMP button). Jump again in the air for a double jump.',
   slide: 'Laser gate! Slide under it (↓ / S / tap SLIDE).',
   wall: 'Wall run! Run into walls to run straight up them. Press jump to kick higher.',
   slash: 'Enemy ninja! Slash it (J / F / tap SLASH), dash through it, or stomp on its head. Slash shuriken to send them back!',
@@ -102,6 +108,34 @@ const game: GameModule = {
     let isTouch = matchMedia('(pointer: coarse)').matches;
 
     const skin = () => SKINS.find((s) => s.id === save.skin) ?? SKINS[0];
+
+    // Friends run over the same rooftops. When nobody is running yet, one player's start starts everyone.
+    let helped = 0;
+    const friends = together<Seen>(root, { game: GAME_ID, unit: ' m' });
+    friends.listen('go', () => { if (mode === 'title' || mode === 'over') startRun(); });
+    friends.listen('ki', (from) => {
+      if (mode !== 'play' || run.over || run.p.feverT > 0) return;
+      run.p.ki = Math.min(1, run.p.ki + 0.2);
+      showBanner('+ KI', `from ${from.name}`);
+    });
+    function drawFriends(c: CanvasRenderingContext2D) {
+      let row = 0;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        if (v.x > run.camX - 40 && v.x < run.camX + W + 40) {
+          c.save();
+          c.globalAlpha = 0.6;
+          const m = v.m;
+          drawNinja(c, v.x, v.y, v.ph, { slide: !!(m & 1), air: !!(m & 2), wall: !!(m & 4), dash: !!(m & 8), slash: m & 16 ? 0.1 : 0, slashDir: 0, flip: v.fl, vy: v.vy }, SKINS.find((s) => s.id === v.s) ?? SKINS[0]);
+          c.restore();
+          nameTag(c, o, v.x, v.y - 64, 13);
+        } else {
+          const d = Math.round((v.x - run.p.x) / PX_PER_M), right = d > 0;
+          nameTag(c, { name: `${right ? '' : '◀ '}${o.name} ${Math.abs(d)} m${right ? ' ▶' : ''}`, color: o.color }, run.camX + (right ? W - 70 : 70), run.camY + H * 0.3 + row++ * 20, 13);
+        }
+      }
+    }
 
     function makeDemo() {
       setSfx(false);
@@ -248,6 +282,7 @@ const game: GameModule = {
 
     function overScreen() {
       mode = 'over';
+      friends.playing(false);
       stopMusic();
       touch.hidden = true;
       pauseBtn.hidden = true;
@@ -283,13 +318,19 @@ const game: GameModule = {
       unlockAudio();
       setSfx(true);
       mode = 'play';
+      if (!friends.others().some((o) => o.playing)) friends.send('go');
+      friends.playing(true);
+      helped = 0;
       overlay.className = 'kr-overlay';
       overlay.innerHTML = '';
       run = new Run({ ...save.up }, save.runs < 3, {
         onHint: showHint,
         onZone: (name) => showBanner(name, 'New zone!'),
         onOver: () => window.setTimeout(() => mode === 'play' && overScreen(), 1100),
-      });
+      }, friends.seed());
+      run.live = true;
+      resetPerks();
+      run.p.jumpsLeft = run.maxJumps();
       run.W = W;
       touch.hidden = !isTouch;
       pauseBtn.hidden = false;
@@ -524,9 +565,15 @@ const game: GameModule = {
       } else if (mode === 'play' || mode === 'over') {
         run.update(dt);
         const canFever = run.p.ki >= 1 && run.p.feverT <= 0;
+        if (mode === 'play') {
+          const p = run.p;
+          friends.score(run.meters);
+          if (!run.over) friends.share({ x: Math.round(p.x), y: Math.round(p.y), ph: +p.runPhase.toFixed(1), fl: +p.flip.toFixed(1), vy: Math.round(p.vy), s: save.skin, m: (p.slideT > 0 ? 1 : 0) + (!p.onGround && !p.wall ? 2 : 0) + (p.wall ? 4 : 0) + (p.dashT > 0 ? 8 : 0) + (p.slashT > 0 ? 16 : 0) });
+          if (friends.count > 1 && run.kills >= helped + HELP_EVERY) { helped = run.kills; friends.send('ki'); }
+        }
         if (feverBtn.hidden === canFever) feverBtn.hidden = !canFever;
       }
-      draw(run, { ctx, scale, W, skin: skin(), demo: mode === 'title' });
+      draw(run, { ctx, scale, W, skin: skin(), demo: mode === 'title', friends: mode === 'title' ? undefined : drawFriends });
       if (import.meta.env.DEV) (window as unknown as { __kr?: Run }).__kr = run; // for play-testing
     }
     titleScreen();
@@ -534,6 +581,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       stopMusic();
       setSfx(true);
       ro.disconnect();

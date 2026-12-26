@@ -8,8 +8,11 @@ import {
   type Build, type BoostKey, type Mode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
 } from './data';
 import {
-  LOBBY_SPAWN, blocksNear, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
+  LOBBY_SPAWN, blocksNear, findSpawn, hitsWall, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
+import { advanced, gameEvent, modOn, resetPerks } from '../../hub/mods/state';
+import { CARD_EVERY, TITAN_EVERY, tankCard, titan, tuned } from './advanced';
+import { BREAK_TIME, crackOf, layerAt, ruleAt, toughness } from './layers';
 import { packLook, randomLook, unpackLook } from './look';
 
 export interface Tank {
@@ -28,6 +31,8 @@ export interface Tank {
   nextShot: number; firing: boolean;
   lastHurt: number; burnUntil: number; burnDps: number; burnBy: number; burnKind: number; iceUntil: number; iceSlow: number; stunUntil: number;
   kills: number;
+  /** Advanced mode's giant: lots of health and shoots all around. It's gone for good once you beat it. */
+  titan?: boolean;
   /** Sprinting right now (players tell the host; bots decide here). */
   sprint: boolean; sprintUntil: number; sprintReady: number;
   /** Adrenaline: faster until this time. */
@@ -58,7 +63,7 @@ export interface Bullet {
 }
 
 export interface Fx {
-  k: 'boom' | 'hit' | 'blk' | 'lvl' | 'super' | 'dia' | 'kill' | 'toast' | 'push' | 'beam' | 'zap' | 'pop' | 'grind';
+  k: 'boom' | 'hit' | 'blk' | 'lvl' | 'super' | 'dia' | 'kill' | 'toast' | 'push' | 'beam' | 'zap' | 'pop' | 'grind' | 'quake' | 'fall';
   x?: number; y?: number; to?: number; z?: number; n?: number; text?: string; dx?: number; dy?: number;
   /** beams and zaps: the far end, and whose they are (for the color) */
   x2?: number; y2?: number; team?: number; owner?: number;
@@ -92,8 +97,9 @@ export type ToHost =
 export type ToFriend =
   | { t: 'you'; id: number }
   | { t: 'roster'; list: [number, string, number, number?][] }
-  | { t: 's'; time: number; z: Zone; seed: number; T: number[][]; B: number[][]; me: MeInfo | null; cnt: number[] }
-  | { t: 'blk'; z: Zone; seed: number; l: number[] }
+  /** d: how deep this arena has fallen, cr: how cracked its ground is (0..1). */
+  | { t: 's'; time: number; z: Zone; seed: number; d: number; cr: number; T: number[][]; B: number[][]; me: MeInfo | null; cnt: number[] }
+  | { t: 'blk'; z: Zone; seed: number; d: number; l: number[] }
   | { t: 'fx'; list: Fx[] };
 
 // tank flags in snapshots
@@ -109,7 +115,7 @@ const RAIL_CAP = 24;
 
 const emptyAi = () => ({ think: 0, target: -1, block: -1, wander: Math.random() * Math.PI * 2, stuck: 0, lx: 0, ly: 0, strafe: Math.random() < 0.5 ? 1 : -1, hunt: false, huntUntil: 0 });
 
-interface Arena { map: GameMap; changed: Set<number>; dirty: number[]; respawn: { i: number; at: number }[]; burning: { i: number; until: number; dps: number; by: number }[] }
+interface Arena { map: GameMap; changed: Set<number>; dirty: number[]; respawn: { i: number; at: number }[]; burning: { i: number; until: number; dps: number; by: number }[]; /** Cracks so far, and when the ground gives way (0 = not yet). */ crack: number; breakAt: number }
 
 export class Host {
   tanks = new Map<number, Tank>();
@@ -129,6 +135,7 @@ export class Host {
   private nextId = 1;
   private nextBullet = 1;
   private fillAt = 0;
+  private titanAt = 40;
 
   constructor(opts?: { mode?: Mode; bots?: number }) {
     if (opts?.mode) this.mode = opts.mode;
@@ -138,11 +145,14 @@ export class Host {
   now() { return this.time; }
 
   map(z: Zone): GameMap { return z === LOBBY ? this.lobby : this.arena(z).map; }
-  seedOf(z: Zone) { return z === LOBBY ? 1 : this.seed + z; }
+  /** How many times each arena's ground has broken. */
+  private depths = new Map<Zone, number>();
+  depthOf(z: Zone) { return this.depths.get(z) ?? 0; }
+  seedOf(z: Zone) { return z === LOBBY ? 1 : this.seed + z + this.depthOf(z) * 7919; }
 
   arena(z: Zone): Arena {
     let a = this.arenas.get(z);
-    if (!a) { a = { map: makeArena(z, this.seedOf(z)), changed: new Set(), dirty: [], respawn: [], burning: [] }; this.arenas.set(z, a); }
+    if (!a) { a = { map: makeArena(z, this.seedOf(z), this.depthOf(z)), changed: new Set(), dirty: [], respawn: [], burning: [], crack: 0, breakAt: 0 }; this.arenas.set(z, a); }
     return a;
   }
 
@@ -193,11 +203,31 @@ export class Host {
   }
 
   // ---------- builds ----------
+  /** Tank 1 is whoever's game it is: their mods and cards count. */
+  private tune(t: Tank, st: TankStats): TankStats { return t.id === 1 ? tuned(st) : t.titan ? titan(st) : st; }
+
+  /** Your cards or mods changed: work the numbers out again (the rest of the game keeps its own). */
+  retune() { const t = this.tanks.get(1); if (t && t.alive) this.refresh(t); }
+
+  private titanTick() {
+    if (!advanced() || this.time < this.titanAt) return;
+    this.titanAt = this.time + TITAN_EVERY;
+    const me = this.tanks.get(1);
+    if (!me || me.zone !== FFA || [...this.tanks.values()].some((t) => t.titan)) return;
+    const b = this.newTank('👑 TITAN', true);
+    b.titan = true;
+    this.go(b, FFA, -1, false);
+    this.gainXp(b, 4000 + me.level * 200);
+    this.refresh(b);
+    b.hp = b.st.maxHp;
+    this.emit({ k: 'toast', to: me.id, text: '👑 A TITAN rolled in! Beat it for tons of XP.' });
+  }
+
   private refresh(t: Tank) {
     const old = t.st.maxHp;
     t.build.perks = t.perks;
     t.build.perm = t.perm;
-    t.st = statsOf(t.build, t.first || undefined);
+    t.st = this.tune(t, statsOf(t.build, t.first || undefined));
     t.hp = Math.min(t.st.maxHp, t.hp * (t.st.maxHp / old));
   }
 
@@ -206,7 +236,7 @@ export class Host {
     t.level = 1; t.xp = 0; t.points = 0; t.picks = 0; t.first = '';
     if (t.perks.includes('start')) startLevel = Math.max(startLevel, SUPER_EVERY);
     t.level = startLevel; t.points = startLevel - 1;
-    t.st = statsOf(t.build);
+    t.st = this.tune(t, statsOf(t.build));
     t.hp = t.st.maxHp;
     t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.firing = false; t.rushUntil = 0; t.echoes = [];
     if (t.bot) this.botSpend(t);
@@ -214,7 +244,7 @@ export class Host {
 
   private gainXp(t: Tank, n: number) {
     if (t.perks.includes('magnet')) n *= 1.5;
-    n *= t.st.xpMul;
+    n *= t.st.xpMul * ruleAt(this.depthOf(t.zone)).xp;
     if (t.bot) n *= 0.6; // bots level up a bit slower than people
     t.xp += n;
     let up = false;
@@ -308,6 +338,7 @@ export class Host {
   }
 
   private spawn(t: Tank) {
+    if (t.id === 1) resetPerks();
     const m = this.map(t.zone), s = spawnArea(t.zone, t.team);
     const p = findSpawn(m, s.x, s.y, s.spread);
     t.x = p.x; t.y = p.y; t.alive = true; t.killer = '';
@@ -339,7 +370,7 @@ export class Host {
     const need = (z: Zone, team: number, want: number) => {
       const here = all.filter((t) => t.zone === z && (team < 0 || t.team === team));
       const humans = all.filter((t) => t.zone === z && !t.bot).length;
-      const bots = here.filter((t) => t.bot);
+      const bots = here.filter((t) => t.bot && !t.titan);
       const target = humans === 0 ? 0 : Math.max(0, want);
       for (let i = bots.length; i < target; i++) {
         const used = new Set(all.map((t) => t.name));
@@ -392,6 +423,8 @@ export class Host {
     this.time += dt;
     const now = this.time;
     if (now > this.fillAt) { this.fillAt = now + 2; this.fillBots(); }
+    this.titanTick();
+    this.groundTick();
     const byZone = new Map<Zone, Tank[]>();
     for (const t of this.tanks.values()) {
       let l = byZone.get(t.zone);
@@ -401,6 +434,7 @@ export class Host {
     for (const t of this.tanks.values()) {
       if (!isArena(t.zone)) continue;
       if (!t.alive) {
+        if (t.titan) { this.tanks.delete(t.id); this.rosterDirty = true; continue; }
         if (t.bot && now - t.diedAt > 3) this.spawn(t);
         continue;
       }
@@ -413,7 +447,8 @@ export class Host {
       if (!t.alive) continue;
       const near = byZone.get(t.zone) ?? [];
       if (t.firing && now >= t.nextShot && !t.st.noGun) {
-        t.nextShot = now + t.st.reload; this.shoot(t, near);
+        t.nextShot = now + t.st.reload * ruleAt(this.depthOf(t.zone)).reload; this.shoot(t, near);
+        this.arena(t.zone).crack += crackOf(t.st.reload, t.bot);
         for (let k = 1; k <= Math.min(3, t.st.echo); k++) t.echoes.push(now + 0.22 * k);
       }
       // Echo: the same shot again a moment later
@@ -436,6 +471,48 @@ export class Host {
         a.changed.delete(r.i);
         a.dirty.push(r.i, a.map.bhp[r.i]);
       }
+    }
+  }
+
+  /** Tim's pick: the ground cracks with every shot, and when it can't take any more, everybody falls to the map below. */
+  private groundTick() {
+    for (const [z, a] of this.arenas) {
+      const here = [...this.tanks.values()].filter((t) => t.zone === z), people = here.filter((t) => !t.bot).length;
+      if (!people) {
+        // nobody's home: the next player starts on top again
+        if (this.depthOf(z)) { this.depths.delete(z); this.arenas.delete(z); this.bullets = this.bullets.filter((b) => b.zone !== z); }
+        continue;
+      }
+      if (!a.breakAt && this.crackOf(z) >= 1) { a.breakAt = this.time + BREAK_TIME; this.emit({ k: 'quake', z }); }
+      if (a.breakAt && this.time >= a.breakAt) this.fall(z);
+    }
+  }
+
+  /** How cracked an arena's ground is, 0 to 1. */
+  crackOf(z: Zone) {
+    if (!isArena(z)) return 0;
+    let people = 0, bots = 0;
+    for (const t of this.tanks.values()) if (t.zone === z) { if (t.bot) bots++; else people++; }
+    return Math.min(1, this.arena(z).crack / toughness(people, bots));
+  }
+
+  /** The map breaks. Everyone lands right below where they were and keeps their level and upgrades. */
+  fall(z: Zone) {
+    this.depths.set(z, this.depthOf(z) + 1);
+    this.arenas.delete(z);
+    this.bullets = this.bullets.filter((b) => b.zone !== z);
+    const m = this.arena(z).map, L = layerAt(m.depth)!;
+    for (const t of this.tanks.values()) {
+      if (t.zone !== z) continue;
+      if (!t.bot) { this.needBlocks.add(t.id); this.emit({ k: 'fall', to: t.id, n: m.depth, text: L.text }); }
+      if (!t.alive) continue;
+      let p = { x: t.x, y: t.y };
+      for (const spread of [30, 120, 300, 700]) { p = findSpawn(m, t.x, t.y, spread); if (!hitsWall(m, p.x, p.y, TANK_R)) break; }
+      t.x = p.x; t.y = p.y; t.tp++;
+      t.burnUntil = 0; t.iceUntil = 0; t.stunUntil = 0; t.echoes = [];
+      t.hp = Math.min(t.st.maxHp, t.hp + t.st.maxHp * 0.3); // a soft landing
+      t.ai = emptyAi();
+      if (!t.bot) this.gainXp(t, needFor(t.level) * 0.3);
     }
   }
 
@@ -560,12 +637,14 @@ export class Host {
   private addBullet(t: Tank | { id: number; team: number; zone: Zone; st: TankStats; x?: number; y?: number }, x: number, y: number, ang: number, dmg: number, r: number, max: number, split: boolean, back = false, ember = false): Bullet {
     const st = t.st, now = this.time;
     const orbit = !ember && st.orbit > 0 && t.x != null;
+    const rule = ruleAt(this.depthOf(t.zone)), speed = st.bspeed * rule.bspeed;
+    r *= rule.size; max *= rule.range;
     const bl: Bullet = {
       id: this.nextBullet++, zone: t.zone, owner: t.id, team: t.team,
-      x, y, vx: Math.cos(ang) * st.bspeed, vy: Math.sin(ang) * st.bspeed, r, r0: r,
+      x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r, r0: r,
       dmg, dist: 0, max, pierce: st.pierce, hit: [],
       seek: st.seeker, target: -1, retarget: 0,
-      st, age: 0, base: ang, bounce: st.bounce, split: split && st.split > 0, back, mineUntil: 0, look: ember ? SHOTS.indexOf('ember') : st.look,
+      st, age: 0, base: ang, bounce: st.bounce + rule.bounce, split: split && st.split > 0, back, mineUntil: 0, look: ember ? SHOTS.indexOf('ember') : st.look,
       orbUntil: orbit ? now + st.orbit : 0, orbA: orbit ? Math.atan2(y - t.y!, x - t.x!) : 0, orbR: TANK_R + 26 + Math.random() * 24,
       splits: ember ? 0 : st.splitter, splitAt: now + 0.35, trailAt: now + 0.1, ember,
     };
@@ -853,7 +932,7 @@ export class Host {
   }
 
   private hurt(v: Tank, dmg: number, by: Tank | null, show: boolean, thorns = true) {
-    if (!v.alive) return;
+    if (!v.alive || (v.id === 1 && modOn('god'))) return;
     if (v.st.shield) dmg *= 0.5; // the Shield from the shop blocks 50% of damage
     if (v.st.guard) dmg *= 1 - v.st.guard; // Force Field
     v.hp -= dmg;
@@ -876,6 +955,7 @@ export class Host {
     }
     if (by && by !== v && by.zone === v.zone) {
       by.kills++;
+      if (by.id === 1) { gameEvent('ko'); if (by.kills % CARD_EVERY === 0) tankCard(by.kills, () => this.retune()); }
       if (by.st.feast && by.alive) { by.hp = Math.min(by.st.maxHp, by.hp + by.st.maxHp * by.st.feast); this.emit({ k: 'pop', z: by.zone, x: by.x, y: by.y - 34, text: 'YUM!' }); }
       // Tim's page: "you get 8-20% of its XP when you destroy a tank"
       const share = KILL_XP_MIN + Math.random() * (KILL_XP_MAX - KILL_XP_MIN);
@@ -949,7 +1029,7 @@ export class Host {
     } else t.ta += angTo(t.ta, t.a) * Math.min(1, dt * 4);
     if (now < t.stunUntil) return;
     t.sprint = now < t.sprintUntil;
-    const sp = t.st.speed * (now < t.iceUntil ? 1 - t.iceSlow : 1) * 0.85 * (t.sprint ? TURBO_MUL : 1) * (now < t.rushUntil ? 1 + t.st.rush : 1);
+    const sp = t.st.speed * ruleAt(this.depthOf(t.zone)).speed * (now < t.iceUntil ? 1 - t.iceSlow : 1) * (modOn('sleepy') ? 0.4 : 0.85) * (t.sprint ? TURBO_MUL : 1) * (now < t.rushUntil ? 1 + t.st.rush : 1);
     t.a += angTo(t.a, goal) * Math.min(1, dt * 6);
     const p = move(m, t.x, t.y, Math.cos(t.a) * sp * dt, Math.sin(t.a) * sp * dt, TANK_R);
     t.x = p.x; t.y = p.y;
@@ -959,7 +1039,7 @@ export class Host {
   private packTank(t: Tank) {
     const now = this.time, s = t.build.supers;
     const burning = now < t.burnUntil;
-    const bits = (burning && t.burnKind === 0 ? F_BURN : 0) | (burning && t.burnKind !== 0 ? F_POISON : 0) | (now < t.iceUntil ? F_ICE : 0) | (t.st.shield ? F_SHIELD : 0) | (t.perks.includes('gold') ? F_GOLD : 0)
+    const bits = (burning && t.burnKind === 0 ? F_BURN : 0) | (burning && t.burnKind !== 0 ? F_POISON : 0) | (now < t.iceUntil ? F_ICE : 0) | (t.st.shield ? F_SHIELD : 0) | (t.perks.includes('gold') || t.titan ? F_GOLD : 0)
       | (t.alive ? 0 : F_DEAD) | (s.shower ? F_SHOWER : 0) | (s.crusher ? F_CRUSH : 0) | (s.fire ? F_FIRE : 0) | (s.ice ? F_ICEGUN : 0) | (s.seeker ? F_SEEK : 0) | (t.bot ? F_BOT : 0)
       | (now < t.stunUntil ? F_STUN : 0) | (t.st.guard ? F_GUARD : 0) | (t.sprint && t.alive ? F_SPRINT : 0) | (t.st.grind ? F_GRIND : 0) | (t.st.noGun ? F_NOGUN : 0);
     // the gun's look: the first super upgrade picked (Tim's page)
@@ -994,9 +1074,9 @@ export class Host {
     const info: MeInfo | null = me ? {
       lv: me.level, xp: Math.floor(me.xp), need: needFor(me.level), pts: me.points, pend: this.pending(me),
       ups: me.build.ups, sup: me.build.supers, alive: me.alive, killer: me.killer, kills: me.kills, team: me.team, tp: me.tp,
-      x: Math.round(me.x), y: Math.round(me.y), sp: (now < me.stunUntil ? 0 : now < me.iceUntil ? 1 - me.iceSlow : 1) * (now < me.rushUntil ? 1 + me.st.rush : 1), speed: me.st.speed,
+      x: Math.round(me.x), y: Math.round(me.y), sp: (now < me.stunUntil ? 0 : now < me.iceUntil ? 1 - me.iceSlow : 1) * (now < me.rushUntil ? 1 + me.st.rush : 1), speed: me.st.speed * ruleAt(this.depthOf(z)).speed,
       mode: this.mode, rail: me.st.rail, first: me.first, bo: me.build.boost ?? {}, scd: r2(me.st.sprintCd), nogun: me.st.noGun,
     } : null;
-    return { t: 's', time: r2(this.time), z, seed: this.seedOf(z), T, B, me: info, cnt };
+    return { t: 's', time: r2(this.time), z, seed: this.seedOf(z), d: this.depthOf(z), cr: r2(this.crackOf(z)), T, B, me: info, cnt };
   }
 }

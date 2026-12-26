@@ -141,7 +141,7 @@ const INTRO: { icon: string; title: string; lines: string[] }[] = [
     'After 10 minutes, about 1 in 3 asteroids is <b>big</b>: slower, 4 shots to break, and it breaks into 8 little ones. Big ones hurt you and crack the platform, and a second hit breaks a tile off with whatever is built on it.'] },
   { icon: '🦾', title: 'Catchers', lines: [
     'A <b>catcher</b> (20 stone, Production tab) shoots out a long grabby arm that reaches 20 tiles, grabs the nearest little asteroid and pulls it back.',
-    'Each one gives 1 stone, 2 copper and usually 1 iron. They go out the front (<kbd>R</kbd> turns it) onto a belt or into a chest, or tap the catcher to take them. It holds 30 things before it stops catching.'] },
+    'Each one gives 1 stone, 2 copper and usually 1 iron. They go out the front (<span class="for-keys"><kbd>R</kbd> turns it</span><span class="for-touch">Turn turns it</span>) onto a belt or into a chest, or tap the catcher to take them. It holds 30 things before it stops catching.'] },
   { icon: '⚙️', title: 'Crafting and building', lines: [
     'Press <kbd>Shift</kbd> (or the Inventory button) for your inventory on the left and crafting on the right, in tabs: Logistics, Production, Parts and Combat.',
     'Crafting takes time: things line up in the queue at the top left (tap one to cancel it). Missing parts like gears, wire or circuits get made first.',

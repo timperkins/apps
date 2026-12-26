@@ -1,8 +1,8 @@
 // Build Royale, from Tim's ask: a battle royale with all the guns and weapons, where you press 1, 2, 3, 4 or 5 (or
 // click the slot) to switch to what's in it. Z, X, C and V build a wall, floor, ramp or cone, F edits a piece, G is the
-// pickaxe, and holding Space against a ledge climbs onto it. Shift sprints; Ctrl
-// slides if you're sprinting and crouches if you aren't. Everyone rides the Sky Whale over one big
-// island, jumps off, finds weapons and fights until one is left. You play as your own My Character.
+// pickaxe, and jumping at a ledge climbs onto it. Shift sprints; Ctrl
+// slides if you're sprinting and crouches if you aren't. Everyone starts on a surfboard, a
+// huge wave throws them over one big island, and they float down, find weapons and fight until one is left. You play as your own My Character.
 //
 // Multiplayer is the hub's usual: auto-join an online game or host one (⚙️ Settings), a lobby otherwise, codes and
 // QR links, Party tickets, Shift+click to host. Bots fill the empty places.
@@ -17,10 +17,10 @@ import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
   AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS,
-  grounded, reloadTime, ringAt, wid, shipAt, spare, type Item, type Phase, type Ship, type Skill, type Storm, type ToFriend, type ToHost,
+  grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
 import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, partsOf, rayPart, type Piece, type Spec } from './builds';
-import { EDGE, LOW, LOW_H, MODE, PLACES, SLIDE_V, fall, island, slide, step, type Body, type Slide } from './world';
+import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SLIDE_V, SURF_WIDE, chute, fall, island, ledgeAhead, slide as slideOn, step, surfOff, surfer, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -49,7 +49,7 @@ const game: GameModule = {
         <div class="ri-box ri-top"></div>
         <div class="ri-side"><canvas class="ri-mini" width="336" height="336"></canvas><div class="ri-box ri-count"></div>
           <div class="ri-btns"><button data-a="map" title="Map">🗺️</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div><div class="ri-feed"></div></div>
-        <div class="ri-life"><div class="sh"><i></i><span></span></div><div class="hp"><i></i><span></span></div></div>
+        <div class="ri-life">${[['sh', '<path d="M12 2l9 3v7c0 5.200-3.800 8.600-9 10.500C6.800 20.600 3 17.200 3 12V5z"/><path class="hi" d="M12 5l-6 2v5c0 1.200.2 2.200.7 3.200z"/>'], ['hp', '<path d="M12 21.500C5 16.500 2 13 2 8.700 2 5.400 4.500 3 7.400 3 9.300 3 11 4 12 5.700 13 4 14.700 3 16.600 3 19.500 3 22 5.400 22 8.700c0 4.300-3 7.800-10 12.800z"/><path class="hi" d="M7.300 5.500c-1.700 0-3 1.400-3 3.200 0 .8.2 1.500.5 2.200 1-2.300 2.200-3.800 4.200-4.900-.5-.3-1-.5-1.700-.5z"/>']].map(([k, p]) => `<div class="ri-bar ${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><div class="ri-track"><s></s><i></i><u></u></div><b></b></div>`).join('')}</div>
         <div class="ri-cross"><u></u><u></u><u></u><u></u></div><div class="ri-mark"></div>
         <div class="ri-toasts"></div>
         <div class="ri-banner" hidden></div>
@@ -94,7 +94,7 @@ const game: GameModule = {
     const loot = new Map<number, number[]>();
     let others: number[] = [], pr: number[] = [];
     const openChests = new Set<number>();
-    let phase: Phase = 'start', endAt = 0, round = 0, storm: Storm = [], ship: Ship = [0, 0, 1, 1, 0, 1], aliveN = 0, winner = '';
+    let phase: Phase = 'start', endAt = 0, round = 0, tsunami: Tsunami = [], surf: Surf = [0, 0, 0, 1, 0], aliveN = 0, winner = '';
     let slots: (Item | null)[] = Array(SLOTS).fill(null), ammo = 0, kills = 0, mats = MATS_START;
     /** What you're building (-1: nothing), and the piece you're cutting squares out of. */
     let building = -1, editing: { id: number; m: number; over: number; cut: boolean } | null = null, gunSlot = 0, placeAt = 0, lastPlaced = '';
@@ -104,12 +104,14 @@ const game: GameModule = {
     const now = () => performance.now() / 1000;
     const hostTime = () => (host ? host.now() : now() + (clockOffset ?? 0));
 
-    let body: Body = { x: 0, y: 90, z: 0, vy: 0, ground: false }, mode: number = MODE.ship;
+    let body: Body = { x: 0, y: 0, z: 0, vy: 0, ground: false }, mode: number = MODE.surf;
+    /** On the wave: meters along it, how fast you're sliding, and a hop (height and speed). */
+    let off = 0, slide = 0, hop = 0, hopV = 0;
     let yaw = 0, pitch = -0.1, slot: number = PICK_SLOT, cdUntil = 0, swing = 0, zoom = false, slowUntil = 0, lastPlace = '';
     let busy: { kind: 'reload' | 'heal'; slot: number; from: number; until: number } | null = null;
     let kbx = 0, kbz = 0, bag = false;
     /** Crouching or sliding, and how far the camera has come down with you. */
-    let low: number = LOW.stand, sliding: Slide | null = null, dip = 0, touchLow = false;
+    let low: number = LOW.stand, sliding: Slide | null = null, dip = 0, touchLow = false, seenY = 0;
 
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
@@ -121,6 +123,8 @@ const game: GameModule = {
     let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill;
     const held = () => WEAPONS[slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
 
+    const faceIsland = () => { yaw = surfer(surf, 0, 0).yaw; pitch = -0.22; };
+
     // ---------- messages from the host ----------
     function apply(m: ToFriend) {
       switch (m.t) {
@@ -128,9 +132,9 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasRound = round;
-          phase = m.phase; endAt = m.endAt; storm = m.storm; ship = m.ship; aliveN = m.alive; winner = m.winner; round = m.round;
-          if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.ship) { yaw = shipAt(ship, 0).yaw; pitch = -0.35; } if (phase === 'start') banner('🐋 All aboard!', 'Pick a place to land, find weapons, build walls and ramps, and be the last one standing!'); }
-          if (phase === 'fight' && was === 'start' && round === wasRound) { banner('JUMP!', touchMode ? 'Tap ⤒ to jump off the Sky Whale' : 'Press Space to jump off the Sky Whale'); sound('go'); }
+          phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round;
+          if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
+          if (phase === 'fight' && was === 'start' && round === wasRound) { banner('🌊 WHOOSH!', touchMode ? 'Drag to steer your parachute · tap ⤒ to drop, tap again to open it' : 'W A S D steers your parachute · Space lets go to drop, Space again opens it', 5); sound('wave'); sound('go'); }
           break;
         }
         case 'roster':
@@ -174,7 +178,7 @@ const game: GameModule = {
           drawSlots();
           break;
         }
-        case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: false }; mode = m.m; kbx = kbz = 0; if (mode === MODE.ship) { yaw = shipAt(ship, 0).yaw; pitch = -0.35; } break;
+        case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: false }; mode = m.m; kbx = kbz = 0; off = m.off ?? 0; slide = hop = hopV = 0; if (mode === MODE.surf) faceIsland(); break;
         case 'kb': if (m.vy) { body.vy = Math.max(body.vy, m.vy); body.ground = false; } kbx += m.vx; kbz += m.vz; break;
         case 'slow': slowUntil = now() + m.s; break;
         case 'fx': {
@@ -182,8 +186,8 @@ const game: GameModule = {
           if (m.k === 'boom') { if (d < 200) view.boom(m.x, m.y, m.z, m.r ?? 4); if (d < 120) sound('boom'); }
           else if (m.k === 'hit') {
             const mine = m.by === myId && m.c !== myId, head = !!((m.w ?? 0) & 1);
-            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 0.8, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : head ? '#ffd23a' : (m.w ?? 0) & 2 ? '#7fd0ff' : '#ffffff', head);
-            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x7fd0ff : 0xffffff, 1.5, 0.09);
+            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : (m.w ?? 0) & 2 ? '#4ab4ff' : head ? '#ffd91f' : '#5fe34a', head);
+            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x4ab4ff : head ? 0xffd91f : 0x5fe34a, 1.5, 0.09);
             if (m.c === myId) sound('hurt');
             else if (mine) { sound(head ? 'head' : 'hit'); markEl.className = `ri-mark${head ? ' head' : ''}`; void markEl.offsetWidth; markEl.classList.add('on'); }
           } else if (m.k === 'shot' && m.a) {
@@ -218,7 +222,7 @@ const game: GameModule = {
         }
         case 'over': {
           const me = m.id === myId;
-          banner(me ? '👑 YOU WIN!' : m.winner ? `👑 ${m.winner} wins!` : 'Nobody wins!', me ? 'last one standing on the island!' : 'The Sky Whale is coming back for the next round…');
+          banner(me ? '👑 YOU WIN!' : m.winner ? `👑 ${m.winner} wins!` : 'Nobody wins!', me ? 'last one standing on the island!' : 'Grab your surfboard for the next round…');
           sound(me ? 'win' : 'lose');
           if (me) { recordStat(GAME_ID, 'Wins'); recordStat(GAME_ID, 'Rounds played'); }
           else watchId = m.id;
@@ -326,7 +330,7 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear(); openChests.clear(); loot.clear(); view.clearLoot();
       others = []; pr = []; code = ''; myId = -1; clockOffset = null; drops = []; busy = null;
-      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); round = 0; mode = MODE.ship;
+      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); round = 0; mode = MODE.surf;
       outEl.hidden = true;
     }
 
@@ -403,8 +407,8 @@ const game: GameModule = {
       hud.hidden = false;
       drawSlots();
       hintEl.textContent = touchMode
-        ? 'Left: move · drag right: look · 💥 use or build · hold ⤒ at a ledge to climb'
-        : 'Z wall · X floor · C ramp · V cone · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Hold Space at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
+        ? 'Left: move · drag right: look · 💥 use or build · ⤒ at a ledge to climb'
+        : 'Z wall · X floor · C ramp · V cone · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Jump at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
       setTimeout(() => { hintEl.textContent = ''; }, 24000);
     }
     function toast(text: string) {
@@ -435,17 +439,18 @@ const game: GameModule = {
 
     let lastCount = 0;
     function drawTop() {
-      const t = hostTime(), ring = ringAt(storm, t);
+      const t = hostTime(), ring = ringAt(tsunami, t);
       let html = '', hot = false;
       if (phase === 'start') {
         const left = Math.max(0, Math.ceil(endAt - t));
-        html = `🐋 Sky Whale<small>Doors open in ${Math.min(left, START_SECS)}…</small>`;
+        html = `🏄 Surf’s up!<small>The big wave hits in ${Math.min(left, START_SECS)}…</small>`;
         if (left !== lastCount && left > 0 && left <= 3) sound('tick');
         lastCount = left;
       } else if (phase === 'fight') {
         hot = ring.closing && !ring.done;
-        html = mode === MODE.ship && !myDead ? `🐋 Jump when you like<small>Everyone out in ${Math.max(0, Math.ceil(ship[5] - t))}s</small>`
-          : ring.done ? '🌪️ Final storm!<small>Nowhere left to hide</small>' : `🌪️ ${clock(ring.left)}<small>${ring.closing ? 'The storm is closing in!' : 'until the storm closes in'}</small>`;
+        const air = mode !== MODE.foot && !myDead, key = touchMode ? '⤒' : 'Space';
+        html = air ? mode === MODE.glide ? body.y - world.floorAt(body.x, body.z, body.y) > GLIDE_AT + 3 ? `🪂 Floating down<small>${key}: drop fast</small>` : '🪂 Floating down<small>Almost there!</small>' : mode === MODE.dive ? `💨 Dropping!<small>${key}: open your parachute</small>` : '🌊 Whoosh!<small>Here we go!</small>'
+          : ring.done ? '🌊 Last wave!<small>Nowhere left to hide</small>' : `🌊 ${clock(ring.left)}<small>${ring.closing ? 'The tsunami is coming in!' : ring.i ? 'until the tsunami moves again' : 'until the tsunami hits the island'}</small>`;
       } else html = `${winner ? `👑 ${esc(winner)}` : 'Round over'}<small>Next round in ${Math.max(0, Math.ceil(endAt - t))}s</small>`;
       topEl.classList.toggle('hot', hot);
       if (topEl.innerHTML !== html) topEl.innerHTML = html;
@@ -473,7 +478,7 @@ const game: GameModule = {
       if (buildEl.dataset.h !== html) { buildEl.dataset.h = html; buildEl.innerHTML = html; }
     }
 
-    // the map: the island painted once from above, then the storm and you on top
+    // the map: the island painted once from above, then the tsunami and you on top
     const PX = 640, painted = document.createElement('canvas');
     painted.width = painted.height = PX;
     {
@@ -498,10 +503,10 @@ const game: GameModule = {
       c.drawImage(painted, X(-EDGE), Z(-EDGE), EDGE * 2 * k, EDGE * 2 * k);
       c.fillStyle = '#2f8f8a';
       for (const p of world.builds.all.values()) if (p.k !== KIND.wall) c.fillRect(X(p.ix * TILE), Z(p.iz * TILE), TILE * k, TILE * k);
-      const ring = ringAt(storm, hostTime()), circ = (x: number, z: number, r: number) => c.arc(X(x), Z(z), Math.max(0, r * k), 0, 7);
+      const ring = ringAt(tsunami, hostTime()), circ = (x: number, z: number, r: number) => c.arc(X(x), Z(z), Math.max(0, r * k), 0, 7);
       if (phase !== 'start') {
-        c.fillStyle = 'rgba(140,50,230,.42)'; c.beginPath(); c.rect(0, 0, S, S); circ(ring.x, ring.z, ring.r); c.fill('evenodd');
-        c.lineWidth = big ? 4 : 3; c.strokeStyle = '#c98aff'; c.beginPath(); circ(ring.x, ring.z, ring.r); c.stroke();
+        c.fillStyle = 'rgba(16,92,190,.5)'; c.beginPath(); c.rect(0, 0, S, S); circ(ring.x, ring.z, ring.r); c.fill('evenodd');
+        c.lineWidth = big ? 4 : 3; c.strokeStyle = '#bdf0ff'; c.beginPath(); circ(ring.x, ring.z, ring.r); c.stroke();
         c.strokeStyle = '#fff'; c.beginPath(); circ(ring.nx, ring.nz, ring.nr); c.stroke();
       }
       c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -511,10 +516,10 @@ const game: GameModule = {
       c.font = `${big ? 34 : 24}px system-ui`;
       drops = drops.filter((d) => d.until > hostTime());
       for (const d of drops) c.fillText('🎈', X(d.x), Z(d.z));
-      const s = shipAt(ship, hostTime());
-      if (phase === 'start' || (phase === 'fight' && s.k < 1)) {
-        c.setLineDash([10, 8]); c.lineWidth = big ? 4 : 3; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(ship[0]), Z(ship[1])); c.lineTo(X(ship[2]), Z(ship[3])); c.stroke(); c.setLineDash([]);
-        c.fillText('🐋', X(s.x), Z(s.z));
+      if (phase === 'start') {
+        const s = surfer(surf, 0, hostTime()), half = SURF_WIDE * k, icon = big ? 34 : 24;
+        c.save(); c.translate(X(s.x), Z(s.z)); c.rotate(-s.yaw); c.strokeStyle = '#fff'; c.lineWidth = big ? 7 : 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-half, -icon * 0.6); c.quadraticCurveTo(0, -icon * 0.2, half, -icon * 0.6); c.stroke(); c.restore();
+        c.setLineDash([10, 8]); c.lineWidth = big ? 4 : 3; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(s.x), Z(s.z)); c.lineTo(X(surf[0] + surf[2] * 73), Z(surf[1] + surf[3] * 73)); c.stroke(); c.setLineDash([]);
       }
       const w = myDead ? shown(watchId) : null, mx = w ? w.x : body.x, mz = w ? w.z : body.z;
       c.save(); c.translate(X(mx), Z(mz)); c.rotate(Math.PI - (w ? w.yaw : yaw)); c.scale(big ? 1.5 : 1.35, big ? 1.5 : 1.35);
@@ -627,7 +632,7 @@ const game: GameModule = {
       // Ctrl is crouch here, so Ctrl+S, D, R, F and so on are just moving and building
       if (e.ctrlKey && !hud.hidden && !popOpen()) e.preventDefault();
       const k = e.key.toLowerCase();
-      if (e.type === 'keyup') { keys.delete(k); return; }
+      if (e.type === 'keyup') { keys.delete(k); if (k === 'f') atkHeld = false; return; }
       if (hud.hidden) return;
       if (k === 'escape') {
         if (!mapEl.hidden) mapEl.hidden = true;
@@ -865,19 +870,24 @@ const game: GameModule = {
     }
 
     // ---------- the loop ----------
-    let lastFrame = now(), lastSend = 0, raf = 0, lastHud = 0, watchYaw = 0;
+    let lastFrame = now(), lastSend = 0, raf = 0, lastHud = 0, watchYaw = 0, roarAt = 0;
     const onResize = () => view.resize();
     addEventListener('resize', onResize);
     function frame() {
       raf = requestAnimationFrame(frame);
       const t = now(), dt = Math.min(0.05, t - lastFrame);
       lastFrame = t;
-      const ht = hostTime(), sh = shipAt(ship, ht);
-      const ring = ringAt(storm, ht);
-      view.setStorm(ring, !hud.hidden && phase !== 'start');
+      const ht = hostTime();
+      const ring = ringAt(tsunami, ht);
+      if (!hud.hidden) {
+        // it rises out of the sea before it starts to move
+        view.setTsunami(ring, phase === 'start' || ring.r > 900 ? 0 : ring.i > 0 || ring.closing ? 1 : Math.max(0, 1 - ring.left / 40), phase !== 'start');
+        view.setWave(ht < surf[4] + 5 ? surf : null, ht);
+      }
       if (hud.hidden || myId < 0) {
         view.setPeople([], dt);
-        view.setWhale({ x: Math.sin(t * 0.05) * 90, y: 62, z: Math.cos(t * 0.05) * 90, yaw: t * 0.05 + Math.PI / 2, k: 0 }, true);
+        view.setTsunami({ x: 0, z: 0, r: 212 + Math.sin(t * 0.3) * 6, nx: 0, nz: 0, nr: 0 }, 1, false);
+        view.setWave(null, 0);
         view.frame(dt, { x: Math.sin(t * 0.04 + 2) * 60, y: 38, z: Math.cos(t * 0.04 + 2) * 60, yaw: t * 0.04 + 5, pitch: -0.3, dist: 30, side: 0 });
         return;
       }
@@ -897,13 +907,23 @@ const game: GameModule = {
       const ml = Math.hypot(mx, mz);
       if (ml > 1) { mx /= ml; mz /= ml; }
       if (!myDead) {
-        if (mode === MODE.ship) {
-          body.x = sh.x; body.y = sh.y; body.z = sh.z; body.vy = 0;
-          if (phase === 'fight' && ((jumpFresh && !blocked) || ht >= ship[5])) { mode = MODE.dive; body.y = sh.y - 15; sound('jump'); banner('Pick a spot!', 'Steer with W A S D · look down and hold W to fall faster', 3); }
+        if (mode === MODE.surf) {
+          // steer along the wave, and Space for a little hop
+          slide += (side * 11 - slide) * Math.min(1, dt * 4);
+          off = Math.max(-SURF_WIDE, Math.min(SURF_WIDE, off + slide * dt));
+          if (jump && !hop && phase === 'start') { hopV = JUMP; sound('jump'); }
+          hopV -= 16 * dt; hop = Math.max(0, hop + hopV * dt); if (!hop) hopV = 0;
+          const s = surfer(surf, off, Math.min(ht, surf[4]));
+          body.x = s.x; body.y = s.y + hop; body.z = s.z; body.vy = 0;
+          if (phase === 'fight') { mode = MODE.fling; body.vy = FLING_UP; hop = hopV = 0; }
+        } else if (mode === MODE.fling) {
+          mode = fall(world, body, mode, surf[2] + mx * 0.35, surf[3] + mz * 0.35, false, dt);
+          if (mode === MODE.glide) sound('pop');
         } else if (mode !== MODE.foot) {
           const was = mode;
+          if (jumpFresh && !blocked) mode = chute(world, body, mode);
           mode = fall(world, body, mode, mx, mz, fwd > 0 && pitch < -0.7, dt);
-          if (was === MODE.dive && mode === MODE.glide) sound('pop');
+          if (was !== mode) sound(mode === MODE.glide ? 'pop' : mode === MODE.dive ? 'jump' : 'thump');
         } else {
           const sprint = keys.has('shift') && fwd > 0 && !zoom || (stickId >= 0 && fwd > 0.95);
           // Ctrl: slide out of a sprint, or crouch. You stay down while there's no room to stand up.
@@ -917,7 +937,7 @@ const game: GameModule = {
           body.low = low > 0;
           const sp = PLAYER_SPEED * (low ? 0.5 : sprint ? 1.38 : zoom ? 0.6 : 1) * (t < slowUntil ? 0.45 : 1) * (busy?.kind === 'heal' ? 0.6 : 1);
           const climbing = !!body.climb;
-          if (sliding) { if (!slide(world, body, sliding, mx, mz, jump, dt)) { sliding = null; low = LOW.crouch; if (jump) { low = LOW.stand; touchLow = false; } } }
+          if (sliding) { if (!slideOn(world, body, sliding, mx, mz, jump, dt)) { sliding = null; low = LOW.crouch; if (jump) { low = LOW.stand; touchLow = false; } } }
           else if (step(world, body, mx, mz, jump, sp, dt)) sound('boing');
           if (body.climb && !climbing) sound('climb');
           if (Math.abs(kbx) + Math.abs(kbz) > 0.05) {
@@ -930,18 +950,22 @@ const game: GameModule = {
       }
       if (mode !== MODE.foot || myDead) { low = LOW.stand; sliding = null; touchLow = false; body.low = false; }
       dip += ((low === LOW.slide ? 0.75 : low ? 0.55 : 0) - dip) * Math.min(1, dt * 14);
+      // steps are half a meter each: glide up them instead of hopping
+      seenY = mode === MODE.foot && body.ground && Math.abs(body.y - seenY) < 1.2 ? seenY + (body.y - seenY) * Math.min(1, dt * 15) : body.y;
       jumpFresh = false;
       if (busy && t >= busy.until) busy = null;
       if (!canBuild()) { building = -1; editing = null; }
       const cutting = editing ? world.builds.all.get(editing.id) ?? null : null;
       if (editing && (!cutting || Math.hypot((cutting.ix + 0.5) * TILE - body.x, (cutting.iz + 0.5) * TILE - body.z) > REACH + 2)) editing = null;
       if (editing && cutting) editing.over = squareAt(cutting);
-      if (!blocked && atkHeld && editing && cutting) editClick(cutting);
-      else if (!blocked && atkHeld && building >= 0) place();
-      else if (!blocked && atkHeld) attack(); else if (!atkHeld) atkFresh = false;
+      if (!blocked && (atkHeld || atkFresh) && editing && cutting) editClick(cutting);
+      else if (!blocked && (atkHeld || atkFresh) && building >= 0) place();
+      // a quick press right after switching slots still counts
+      else if (!blocked && (atkHeld || atkFresh)) attack();
+      if (!atkHeld && (blocked || t >= cdUntil || cdUntil - t > 0.2)) atkFresh = false;
       // an empty gun reloads by itself
       if (!busy && building < 0 && !editing && t > cdUntil + 0.1 && held().mag && slots[slot]!.n === 0) reload();
-      if (t - lastSend > 0.05) { lastSend = t; send({ t: 'p', x: body.x, y: body.y, z: body.z, yaw, pitch, slot: building >= 0 || editing ? PICK_SLOT : slot, m: mode, low }, true); }
+      if (t - lastSend > 0.05) { lastSend = t; send({ t: 'p', x: body.x, y: body.y, z: body.z, yaw, pitch, slot: building >= 0 || editing ? PICK_SLOT : slot, m: mode, low: body.climb ? LOW.climb : low }, true); }
 
       const list: ShownP[] = [];
       let watched: ShownP | null = null;
@@ -953,7 +977,7 @@ const game: GameModule = {
         if (s.id === watchId && !s.dead) watched = s;
       }
       const scoped = zoom && !myDead && mode === MODE.foot && held().zoom <= 28;
-      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, mode, low });
+      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, mode, low: body.climb ? LOW.climb : low });
       if (myDead && !watched) nextWatch();
       view.setPeople(list, dt);
       view.setBuilds(dt);
@@ -968,14 +992,13 @@ const game: GameModule = {
       }
       view.setChests(openChests);
       view.setProjectiles(pr);
-      view.setWhale(sh, phase === 'start' || (phase === 'fight' && ht < ship[5] + 0.2));
-      view.fov = zoom && !myDead && mode === MODE.foot ? held().zoom : mode === MODE.dive && !myDead ? 82 : sliding ? 78 : 70;
+      view.fov = zoom && !myDead && mode === MODE.foot ? held().zoom : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : sliding ? 78 : 70;
       crossEl.classList.toggle('scope', scoped);
       crossEl.hidden = mode !== MODE.foot || !!myDead;
       if (watched) {
         let d = watched.yaw - watchYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); watchYaw += d * Math.min(1, dt * 6);
         view.frame(dt, { x: watched.x, y: watched.y, z: watched.z, yaw: watchYaw, pitch: -0.12, dist: watched.mode === MODE.foot ? 4.6 : 9 });
-      } else view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: mode === MODE.ship ? 34 : mode !== MODE.foot ? 8 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: mode === MODE.foot && !scoped ? 0.75 : 0, up: 1.6 - dip });
+      } else view.frame(dt, { x: body.x, y: seenY, z: body.z, yaw, pitch, dist: mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: mode === MODE.foot && !scoped ? 0.75 : 0, up: 1.6 - dip, wave: mode === MODE.surf });
 
       busyEl.hidden = !busy || !!myDead;
       if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
@@ -983,14 +1006,25 @@ const game: GameModule = {
       lastHud = t;
       drawTop(); drawSlots(); drawBuild();
       const near = phase === 'fight' ? nearThing() : null, E = `<b>${touchMode ? '✋' : 'E'}</b>`, F = touchMode ? '✏️' : 'F';
-      const say = editing ? `<b>${F}</b>${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : 'Click squares to cut them out'}, then ${F} to finish${touchMode ? '' : ' · right-click resets'}` : !near ? '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
+      const climbable = canBuild() && body.ground && building < 0 && !low && !!ledgeAhead(world, body, Math.sin(yaw), Math.cos(yaw));
+      const say = editing ? `<b>${F}</b>${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : 'Click squares to cut them out'}, then ${F} to finish${touchMode ? '' : ' · right-click resets'}` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
       promptEl.hidden = !say;
       if (promptEl.dataset.t !== say) { promptEl.dataset.t = say; promptEl.innerHTML = say; }
-      const [shB, hpB] = [lifeEl.children[0], lifeEl.children[1]];
-      shB.querySelector<HTMLElement>('i')!.style.width = `${(myShield / SHIELD_MAX) * 100}%`; shB.querySelector('span')!.textContent = `🛡️ ${myShield}`;
-      hpB.querySelector<HTMLElement>('i')!.style.width = `${(myHp / HP_MAX) * 100}%`; hpB.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)}`;
+      for (const [k, v, max] of [['sh', myShield, SHIELD_MAX], ['hp', Math.max(0, myHp), HP_MAX]] as const) {
+        const bar = lifeEl.querySelector<HTMLElement>(`.${k}`)!, was = Number(bar.dataset.v ?? v);
+        if (bar.dataset.v === String(v)) continue;
+        bar.dataset.v = String(v);
+        bar.style.setProperty('--v', `${(v / max) * 100}%`); // the pale strip behind catches up later, so you see what you lost
+        bar.querySelector('b')!.textContent = String(v);
+        bar.classList.toggle('none', !v);
+        bar.classList.remove('up', 'down');
+        void bar.offsetWidth;
+        if (v !== was) bar.classList.add(v > was ? 'up' : 'down');
+      }
       lifeEl.classList.toggle('low', myHp < 30);
-      el.classList.toggle('in-storm', phase === 'fight' && !myDead && mode === MODE.foot && Math.hypot(body.x - ring.x, body.z - ring.z) > ring.r);
+      const gap = ring.r - Math.hypot(body.x - ring.x, body.z - ring.z), wet = phase === 'fight' && !myDead && mode === MODE.foot && gap < 0;
+      el.classList.toggle('in-water', wet);
+      if (phase === 'fight' && !myDead && gap < 40 && ring.closing && t > roarAt) { roarAt = t + 1.1; sound(gap < 14 ? 'roar' : 'roarfar'); }
       el.classList.toggle('cold', t < slowUntil);
       if (mode === MODE.foot && !myDead) { const p = world.placeAt(body.x, body.z); if (p && p.name !== lastPlace) { lastPlace = p.name; banner(`${p.icon} ${p.name}`, '', 2); } }
       const next = outEl.querySelector<HTMLElement>('.go');

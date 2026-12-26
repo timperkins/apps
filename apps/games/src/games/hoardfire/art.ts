@@ -3,8 +3,11 @@ import type { Dragon } from './data';
 
 const INK = '#2a1a10';
 
-/** Draws a dragon facing right (face = -1 flips it) centered at x, y. `s` is its length in px, `flap` is -1..1. */
-export function drawDragon(c: CanvasRenderingContext2D, x: number, y: number, s: number, d: Dragon, flap: number, face: number) {
+/**
+ * Draws a dragon facing right (face = -1 flips it) centered at x, y. `s` is its length in px, `flap` is -1..1.
+ * `rider` draws whoever sits on its back, with the seat at (0, 0) and the dragon 60 units long.
+ */
+export function drawDragon(c: CanvasRenderingContext2D, x: number, y: number, s: number, d: Dragon, flap: number, face: number, rider?: () => void) {
   c.save();
   c.translate(x, y);
   c.scale((face * s) / 60, s / 60);
@@ -131,6 +134,12 @@ export function drawDragon(c: CanvasRenderingContext2D, x: number, y: number, s:
   c.strokeStyle = shade(d.wing, -0.35);
   c.lineWidth = 1.2;
   c.stroke();
+  if (rider) {
+    c.save();
+    c.translate(-3, -8);
+    rider();
+    c.restore();
+  }
   c.restore();
 }
 

@@ -47,6 +47,8 @@ export async function autoJoinOrHost(o: AutoJoinOpts): Promise<'joined' | 'hoste
     o.say?.('Hosting a game…');
     try { await o.host(); return 'hosted'; } catch (err) { console.warn('[auto-join] could not host', err); return 'failed'; }
   }
+  // no internet: say so right away instead of trying for half a minute (each lobby has a way to play alone)
+  if (navigator.onLine === false) return 'failed';
   o.say?.('Looking for a game to join…');
   try {
     const games = (await timeout(o.list(), 6000)).filter((g) => g.code && (o.max == null || (g.players ?? 1) < o.max));
@@ -75,6 +77,11 @@ export function setOpenGame(gameId: string) {
 
 export function markForceHost(gameId: string) {
   try { sessionStorage.setItem(HOST_KEY, gameId); } catch { /* private mode: just opens normally */ }
+}
+
+/** Did the player Shift+click this game to host it? Only looks; takeForceHost() uses it up. */
+export function hostAsked(gameId: string) {
+  try { return sessionStorage.getItem(HOST_KEY) === gameId; } catch { return false; }
 }
 
 /** True (once) if the player Shift+clicked this game to host it. */

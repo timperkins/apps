@@ -1,11 +1,14 @@
 // Battle's drawing: the map, everyone as their own My Character holding what they picked up, chests, loot,
 // rockets and bolts, flames, the storm ring and effects.
 import * as THREE from 'three';
+import { onScreen, type AimPoint } from '../../hub/mods/aim';
+import { modOn } from '../../hub/mods/state';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
-import { animate, bakeRig, buildPerson, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
+import { animate, bakeRig, buildPerson, healthBar, nameTag, stout, type Rig } from '../zombie-invasion/models';
 import { RARITY, buildAmmo, buildMap, buildMed, buildWeapon, setupLighting, toon, type MapView } from './models';
 import { World } from './maps';
+import { SEAT, buildRobot, dropRobot, moveRobot, type Robot } from './robot';
 import { LOOT, LS, PR, WEAPONS } from './sim';
 
 export interface ShownP {
@@ -14,7 +17,7 @@ export interface ShownP {
   weapon: number; swing: number; dead: boolean;
 }
 
-interface PersonV { rig: Rig; key: string; lookRef: Character; nameRef: string; tag: THREE.Sprite | null; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3 }
+interface PersonV { rig: Rig; key: string; lookRef: Character; nameRef: string; tag: THREE.Sprite | null; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; robot: Robot | null }
 interface LootV { g: THREE.Group; item: THREE.Object3D; seen: boolean; y: number; phase: number }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'ring'; vx?: number; vy?: number; vz?: number; s?: number }
 
@@ -107,6 +110,19 @@ export class View {
   }
 
   // ---------- people ----------
+  /** Where to aim (aim assist): everyone who's still in, except you. Walls hide people, so those don't count. */
+  aimPoints() {
+    const out: AimPoint[] = [], from = this.camera.position;
+    for (const v of this.people.values()) {
+      if (!v.tag || !v.rig.root.visible) continue;
+      const x = v.pos.x, y = v.pos.y + 1.2, z = v.pos.z, d = Math.hypot(x - from.x, y - from.y, z - from.z) || 1;
+      if (d > 45 || (this.world && this.world.ray(from.x, from.y, from.z, (x - from.x) / d, (y - from.y) / d, (z - from.z) / d, d) < d - 0.4)) continue;
+      const p = onScreen({ x, y, z }, this.camera, this.canvas);
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
   setPeople(list: ShownP[], dt: number) {
     const seen = new Set<number>();
     for (const s of list) {
@@ -114,15 +130,17 @@ export class View {
       let v = this.people.get(s.id);
       if (v && (v.lookRef !== s.look || v.nameRef !== s.name)) {
         const key = JSON.stringify(s.look) + s.name;
-        if (v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; } else { v.lookRef = s.look; v.nameRef = s.name; }
+        if (v.key !== key) { if (v.robot) dropRobot(v.robot); this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; } else { v.lookRef = s.look; v.nameRef = s.name; }
       }
       if (!v) {
-        const rig = bakeRig(buildPerson(s.look));
+        const rig = bakeRig(stout(buildPerson(s.look)));
+        if (!s.me && modOn('bigheads')) rig.head.scale.multiplyScalar(1.8);
+        if (s.name.startsWith('👑')) rig.root.scale.multiplyScalar(1.25);
         const tag = s.me ? null : nameTag(s.name);
         // Battle: walls hide name tags, so they don't give away where people are hiding
         if (tag) { tag.position.y = 2.25; tag.material.depthTest = true; rig.root.add(tag); }
         this.scene.add(rig.root);
-        v = { rig, key: JSON.stringify(s.look) + s.name, lookRef: s.look, nameRef: s.name, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z) };
+        v = { rig, key: JSON.stringify(s.look) + s.name, lookRef: s.look, nameRef: s.name, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), robot: null };
         this.people.set(s.id, v);
       }
       if (v.gunId !== s.weapon) {
@@ -164,15 +182,82 @@ export class View {
       if (s.me) v.pos.set(s.x, s.y, s.z);
       else { const k = Math.min(1, dt * 14); v.pos.x += (s.x - v.pos.x) * k; v.pos.y += (s.y - v.pos.y) * k; v.pos.z += (s.z - v.pos.z) * k; }
       r.position.copy(v.pos);
+      this.robotFrame(v, s, dt);
       r.rotation.set(0, s.yaw, 0);
       r.visible = !s.dead;
       const wp = WEAPONS[s.weapon];
       const ranged = wp && wp.kind !== 'melee';
-      animate(v.rig, this.time, v.speed, 0, ranged ? { aim: s.pitch } : { swing: v.swingT });
+      const inRobot = !!v.robot && !v.robot.fall;
+      if (v.gun) v.gun.visible = !inRobot;
+      animate(v.rig, this.time, inRobot ? 0 : v.speed, 0, ranged ? { aim: s.pitch } : { swing: v.swingT });
       // flames out of the flamethrower while it's going
       if (wp?.kind === 'flame' && v.fireT < 0.16 && !s.dead) this.flames(v, s.yaw, s.pitch);
     }
-    for (const [id, v] of this.people) if (!seen.has(id)) { this.scene.remove(v.rig.root); this.people.delete(id); }
+    for (const [id, v] of this.people) if (!seen.has(id)) { if (v.robot) dropRobot(v.robot); this.scene.remove(v.rig.root); this.people.delete(id); }
+  }
+
+  // ---------- MEGA BATTLE: robots, ropes and beacons ----------
+  /** Who has a robot now: id, health (-1 while it's still falling). */
+  private robots = new Map<number, number>();
+  setRobots(rb: number[]) {
+    this.robots.clear();
+    for (let i = 0; i + 1 < rb.length; i += 2) this.robots.set(rb[i], rb[i + 1]);
+  }
+
+  private robotFrame(v: PersonV, s: ShownP, dt: number) {
+    const hp = s.dead ? undefined : this.robots.get(s.id);
+    if (hp === undefined) {
+      if (v.robot) { dropRobot(v.robot); v.robot = null; }
+      return;
+    }
+    if (!v.robot) { v.robot = buildRobot(s.id); this.scene.add(v.robot.g); }
+    const falling = hp < 0, g = v.robot.g;
+    if (!falling) v.robot.fall = 0;
+    const air = !!this.world && v.pos.y - this.world.floorAt(v.pos.x, v.pos.z, v.pos.y) > 0.4;
+    g.position.set(v.pos.x, 0, v.pos.z);
+    g.rotation.y = s.yaw;
+    moveRobot(v.robot, dt, { falling, speed: v.speed, pitch: s.pitch, firing: v.fireT < 0.2, air });
+    g.position.y += v.pos.y;
+    if (!falling) v.rig.root.position.y += SEAT; // the driver stands in the cockpit
+    if (Math.random() < 0.5 && (falling || air)) this.puff(g.position.x, g.position.y, g.position.z, 0xffb040, 2, 0.2);
+  }
+
+  private ropes = new Map<number, { l: THREE.Mesh; to: THREE.Vector3; until: number }>();
+  /** A grapple rope from someone's hands to a spot, for a moment. */
+  rope(id: number, to: number[], secs: number) {
+    let r = this.ropes.get(id);
+    if (!r) {
+      r = { l: new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe08a' })), to: new THREE.Vector3(), until: 0 };
+      r.l.frustumCulled = false;
+      this.scene.add(r.l);
+      this.ropes.set(id, r);
+    }
+    r.to.set(to[0], to[1], to[2]);
+    r.until = this.time + secs;
+  }
+  private ropeFrame() {
+    for (const [id, r] of this.ropes) {
+      const from = this.time < r.until ? this.handPos(id) : null;
+      r.l.visible = !!from;
+      if (!from) continue;
+      r.l.position.copy(from);
+      r.l.lookAt(r.to);
+      r.l.scale.set(1, 1, from.distanceTo(r.to));
+    }
+  }
+
+  /** A ring of sparks where a robot is about to land. */
+  beacon(x: number, y: number, z: number) {
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; this.puff(x + Math.cos(a) * 2.5, y + 0.2, z + Math.sin(a) * 2.5, 0xff5040, 1, 0.14); }
+  }
+
+  /** Where the middle of the screen meets a wall or the ground, or null for the sky. */
+  aimWall(): THREE.Vector3 | null {
+    if (!this.world) return null;
+    const o = this.camera.position.clone(), d = new THREE.Vector3();
+    this.camera.getWorldDirection(d);
+    const t = this.world.ray(o.x, o.y, o.z, d.x, d.y, d.z, 200);
+    return t >= 199 ? null : o.addScaledVector(d, t);
   }
 
   private flames(v: PersonV, yaw: number, pitch: number) {
@@ -351,6 +436,7 @@ export class View {
   /** Over the shoulder: behind you, a little up and to the right. Pulled in when a wall is in the way. */
   frame(dt: number, cam: { x: number; y: number; z: number; yaw: number; pitch: number; dist: number }) {
     this.time += dt;
+    this.ropeFrame();
     if (Math.abs(this.camera.fov - this.fov) > 0.1) { this.camera.fov += (this.fov - this.camera.fov) * Math.min(1, dt * 12); this.camera.updateProjectionMatrix(); }
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -422,11 +508,12 @@ export class View {
     if (this.world) best = this.world.ray(o.x, o.y, o.z, d.x, d.y, d.z, best);
     for (const [id, v] of this.people) {
       if (id === myId || !v.rig.root.visible) continue;
-      for (const hy of [0.5, 1.0, 1.5]) {
+      const big = !!v.robot;
+      for (const hy of big ? [0.8, 2.2, 3.4] : [0.5, 1.0, 1.5]) {
         const c = new THREE.Vector3(v.pos.x, v.pos.y + hy, v.pos.z);
         const tc = c.clone().sub(o).dot(d);
         if (tc < 0 || tc > best) continue;
-        if (o.clone().addScaledVector(d, tc).distanceTo(c) < 0.42) best = tc;
+        if (o.clone().addScaledVector(d, tc).distanceTo(c) < (big ? 1.2 : 0.42)) best = tc;
       }
     }
     return o.clone().addScaledVector(d, best);

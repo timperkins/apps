@@ -25,7 +25,14 @@ export const STORIES: Record<string, Panel[]> = {
     { img: IMG(4), text: 'For one moment a girl stands on the water, holding a lantern. “Papa,” says Marisol. “You kept sailing.”' },
     { img: IMG(1), text: 'Bram can’t say a word. He just nods, with tears running into his beard.' },
     { img: IMG(1), text: '“I can’t come home yet. The light needs all seven Tide Pearls. Find the rest, and I’ll keep it burning until you do.” Then she is gone, and the sea is calm.' },
-    { img: IMG(3), text: 'Far away at Haven Rock, the first ring of the Great Lighthouse rises out of the sea, and its lamp flickers on. Chapter 1 complete. To be continued…' },
+    { img: IMG(3), text: 'Far away at Haven Rock, the first ring of the Great Lighthouse rises out of the sea, and its lamp flickers on. Chapter 1 complete. Three great sea monsters guard the pearls that are left…' },
+  ],
+  home: [
+    { img: IMG(2), text: 'Seven Tide Pearls, side by side at last. Courage, Joy, Sorrow, Hope, Wisdom, Wonder… and Home. They rise out of your hands, one by one.' },
+    { img: IMG(1), text: 'Stone by stone, the Great Lighthouse climbs out of the sea and stands on Haven Rock again. Its lamp wakes up, and every boat for a hundred miles turns to look.' },
+    { img: IMG(4), text: 'Far out in the storm, the last green fire goes out. The Drowned Lantern was never a monster. It was only someone holding a light, waiting for morning.' },
+    { img: IMG(1), text: 'Someone is walking up the dock with wet boots and an old lantern. “Papa,” says Marisol. “Who kept my light on?” Bram laughs and cries at the same time, and points at you.' },
+    { img: IMG(3), text: 'The whole Raft Market sings until sunrise. And in the morning the sea is wide, the sails are full, and there is still treasure out there. THE END… and good winds, Captain!' },
   ],
 };
 
@@ -34,9 +41,14 @@ export const PEARLS = [
   { id: 'courage', name: 'Pearl of Courage', where: 'the Sunken Temple', color: '#7fe8ff' },
   { id: 'joy', name: 'Pearl of Joy', where: 'the Raft Market', color: '#ffc85a' },
   { id: 'sorrow', name: 'Pearl of Sorrow', where: 'the Grey Shallows', color: '#b9a8ff' },
+  { id: 'hope', name: 'Pearl of Hope', where: 'Thunderfin', color: '#8affa0' },
+  { id: 'wisdom', name: 'Pearl of Wisdom', where: 'Old Barnacle', color: '#ff9a5a' },
+  { id: 'wonder', name: 'Pearl of Wonder', where: 'The Maw', color: '#ff7ad8' },
+  { id: 'home', name: 'Pearl of Home', where: 'Captain Bram', color: '#fff2b0' },
 ] as const;
 export type PearlId = (typeof PEARLS)[number]['id'];
 export const ALL_PEARLS = 7;
+export const pearlCount = (f: Flags) => PEARLS.reduce((n, p) => n + (f[p.id] ? 1 : 0), 0);
 
 export interface Flags {
   talked: boolean; // talked to Bram
@@ -44,10 +56,12 @@ export interface Flags {
   courage: boolean; joy: boolean; sorrow: boolean;
   door: boolean; // Ring Door open
   sawMarket: boolean;
+  hope: boolean; wisdom: boolean; wonder: boolean; home: boolean; // from the three sea monsters, and from Bram
+  finale: boolean; // all seven pearls brought home
   boss: boolean; // the Drowned Lantern beaten
   ghosts: number; // ghost ships sunk at the Grey Shallows
 }
-export const NO_FLAGS: Flags = { talked: false, sailed: false, courage: false, joy: false, sorrow: false, door: false, sawMarket: false, boss: false, ghosts: 0 };
+export const NO_FLAGS: Flags = { talked: false, sailed: false, courage: false, joy: false, sorrow: false, door: false, sawMarket: false, hope: false, wisdom: false, wonder: false, home: false, finale: false, boss: false, ghosts: 0 };
 
 export const GHOSTS_FOR_SORROW = 3;
 
@@ -68,6 +82,13 @@ export function questFor(f: Flags, near: { coral: boolean; market: boolean; unde
   if (!f.joy) return { text: 'Get treasure maps from Coralie, chests and ghost ships. Legend: the Barrel Race at the Raft Market', target: 'market' };
   if (!f.sorrow) return { text: `Get treasure maps by sinking ghost ships. Legend: the Grey Shallows (${f.ghosts}/${GHOSTS_FOR_SORROW} sunk)`, target: 'grey' };
   if (!f.boss) return { text: 'Legend: face the Drowned Lantern in the southern storm. Aim for the glowing light!', target: 'lantern' };
+  if (f.finale) return { text: 'Sail free! Fill the bounty board, find every relic and become a Sea Legend', target: '' };
+  if (pearlCount(f) >= ALL_PEARLS) return { text: 'All seven Tide Pearls! Bring them home to Haven Rock', target: 'haven' };
+  if (!f.hope || !f.wisdom || !f.wonder) {
+    const next = !f.hope ? ['Thunderfin, the giant shark', 'fin'] : !f.wisdom ? ['Old Barnacle, the island turtle', 'shell'] : ['The Maw, the living whirlpool', 'maw'];
+    return { text: `Legend: hunt ${next[0]}. Each sea monster guards a Tide Pearl`, target: next[1] };
+  }
+  if (!f.home) return { text: 'Finish bounties (📌 or L) to become a Captain. Then talk to Bram about the last pearl', target: '' };
   return { text: 'Sail free! Dig treasure, paint your ship, race, and hunt ghost ships', target: '' };
 }
 
@@ -100,6 +121,9 @@ export const TREASURES: Treasure[] = [
   { id: 'keep-compass', kind: 'keep', name: 'Compass that points home', e: '🧭', a: '', b: '' },
   { id: 'keep-duck', kind: 'keep', name: 'Rubber duck captain', e: '🦆', a: '', b: '' },
   { id: 'keep-shell', kind: 'keep', name: 'Singing conch', e: '🐚', a: '', b: '' },
+  { id: 'keep-tooth', kind: 'keep', name: 'Thunderfin’s tooth', e: '🦷', a: '', b: '' },
+  { id: 'keep-plate', kind: 'keep', name: 'Old Barnacle’s plate', e: '🛡️', a: '', b: '' },
+  { id: 'keep-eye', kind: 'keep', name: 'Eye of the Maw', e: '👁️', a: '', b: '' },
 ];
 /** You start with these. */
 export const STARTER_TREASURES = ['sail-classic', 'flag-tide'];
@@ -204,6 +228,15 @@ export const TALK: Record<string, Line[]> = {
     { who: 'ghost', text: 'You… you sank us. Thank you. We were lost in the Great Storm, and we have sailed in this fog ever since.' },
     { who: 'ghost', text: 'Tell the keeper’s girl… we saw her light. We were just too far away. Take this. It is all the sadness we carried.' },
   ],
+  bramHome: [
+    { who: 'bram', text: 'Captain. That’s what they call you now, all over this sea. So it’s time I showed you something.' },
+    { who: 'bram', text: 'Marisol gave me this when she was six. She found it on our beach. I never told anyone it was a Tide Pearl. I was scared of losing the last piece of her.' },
+    { who: 'bram', text: 'It’s the Pearl of Home. You take it. I’m done being scared.' },
+  ],
+  beastFin: [{ who: 'bram', text: 'That fin is taller than our mast! She charges in a straight line, crew. Full sails, cut across her path, let her miss, then give her everything!' }],
+  beastShell: [{ who: 'bram', text: 'That’s no island. That’s Old Barnacle! His face is solid armor. Get around BEHIND him and shoot the crystals!' }],
+  beastMaw: [{ who: 'bram', text: 'Whirlpool! It’s got us! Full sails, steer away from the middle, and wait for that eye to open!' }],
+  beastDown: [{ who: 'bram', text: 'You did it! Look, it’s swimming off, happy as a fish. That pearl was hurting it all this time.' }],
   door: [{ who: 'shellby', text: 'The rings line up… the Ring Door is opening!' }],
 };
 

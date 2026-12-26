@@ -1,11 +1,14 @@
 // Tower Defence, from Tim's handwritten note: 6 kinds of thieves walk the path to your orbs,
 // each grabs 1/20 of them and walks back. Build towers (turret, inferno, laser, comet launcher,
 // meteorite, tesla and more) to pop them and get the orbs back.
+import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 import { ENEMIES, ENEMY_ORDER, LAST_WAVE, MAPS, ORBS, TILE, TOWER, TOWERS, WORLD_H, WORLD_W, waveGroups, type MapDef, type TowerId } from './data';
-import { Game } from './sim';
+import { Game, towerStats } from './sim';
 import { drawBackground, enemyIcon, render, towerIcon, type UiState } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 
@@ -56,20 +59,58 @@ const game: GameModule = {
     // Pictures for the shop and guide, made once.
     const icons = Object.fromEntries(TOWERS.map((t) => [t.id, towerIcon(t.id)])) as Record<TowerId, string>;
 
+    /** Remembers the game you're in, or forgets it when it's over. */
+    function remember() {
+      if (!g) return;
+      if (g.phase === 'lost' || g.phase === 'won') dropRun(GAME_ID);
+      else if (g.wave || g.towers.length) keepRun(GAME_ID, `${g.map.name}, wave ${g.wave}`, g.keep());
+    }
+
     // ---------- Title screen ----------
+    // Friends each guard their own orbs. You see where friends on your map are pointing, a cleared wave sends everybody
+    // coins.
+    const friends = together<{ m: number; x: number; y: number }>(root, {
+      game: GAME_ID, format: (n) => `wave ${Math.floor(n)}`,
+      mix: (a, b, f) => (a.m !== b.m ? b : { m: b.m, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    let point = { x: -1, y: -1 };
+    friends.listen<number>('cleared', (from, n) => {
+      if (!g || g.phase === 'won' || g.phase === 'lost') return;
+      const coins = 10 + Math.min(60, Math.max(0, Math.round(Number(n) || 0)));
+      g.coins += coins;
+      friends.say(`🪙 ${from.name} cleared wave ${Math.round(Number(n) || 0)}! You get ${coins} coins`);
+    });
+    function drawFriends() {
+      if (!g) return;
+      friends.score(g.wave);
+      friends.share({ m: MAPS.indexOf(g.map), x: Math.round(point.x), y: Math.round(point.y) });
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || MAPS[v.m] !== g.map || v.x < 0) continue;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = o.color; ctx.strokeStyle = '#1a1030'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + 5, v.y + 17); ctx.lineTo(v.x + 9, v.y + 10); ctx.lineTo(v.x + 17, v.y + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = 1;
+        nameTag(ctx, o, v.x + 10, v.y - 5, 13);
+      }
+    }
+
     function title() {
+      friends.playing(false);
+      remember();
       stop();
       g = null;
       ui.placing = null;
       ui.selected = null;
       wrap.innerHTML = '';
       const t = h('div', 'td-title');
+      const kept = keptNote(GAME_ID);
       const enemyGuide = new Game(MAPS[0]);
       t.innerHTML = `
         <button class="td-x" data-b="exit" title="Back to games">✕</button>
         <h1>Tower <span>Defence</span></h1>
         <p class="td-sub">Thieves are coming for your orbs! Each one grabs <b>1/20</b> of them and runs back to its cave.
         Build towers to pop them, and the orbs they drop roll back home. Survive ${LAST_WAVE} waves to win.</p>
+        ${kept ? `<button class="td-wave td-keep" data-b="keep">▶ Keep playing<small>${kept}</small></button>` : ''}
         <h2>Pick a map</h2>
         <div class="td-maps"></div>
         <h2>The thieves</h2>
@@ -104,6 +145,12 @@ const game: GameModule = {
         tg.appendChild(c);
       }
       t.querySelector<HTMLButtonElement>('[data-b=exit]')!.onclick = () => onExit();
+      const keepBtn = t.querySelector<HTMLButtonElement>('[data-b=keep]');
+      if (keepBtn) keepBtn.onclick = () => {
+        const k = keptRun<ReturnType<Game['keep']>>(GAME_ID);
+        const m = k && MAPS.find((x) => x.id === k.map);
+        if (k && m) start(m, k); else title();
+      };
       wrap.appendChild(t);
     }
 
@@ -117,17 +164,20 @@ const game: GameModule = {
     let waveBtn: HTMLButtonElement;
     let view = { s: 1, ox: 0, oy: 0 };
 
-    function start(map: MapDef) {
+    function start(map: MapDef, kept?: ReturnType<Game['keep']>) {
       unlockAudio();
+      if (!kept) resetPerks();
       g = new Game(map);
+      if (kept) g.restore(kept);
       g.onSfx = play;
       g.onEvent = onEvent;
       bg = drawBackground(g);
       speed = 1;
-      paused = false;
+      paused = !!kept && g.phase === 'wave'; // a moment to look around first
       ui.placing = null;
       ui.selected = null;
-      recordStat(GAME_ID, 'Games played');
+      if (!kept) recordStat(GAME_ID, 'Games played');
+      friends.playing(true);
       buildScreen();
       last = performance.now();
       raf = requestAnimationFrame(loop);
@@ -210,6 +260,7 @@ const game: GameModule = {
       const r = canvas.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * WORLD_W;
       const y = ((e.clientY - r.top) / r.height) * WORLD_H;
+      point = { x, y };
       return { x, y, col: Math.floor(x / TILE), row: Math.floor(y / TILE) };
     }
 
@@ -308,7 +359,7 @@ const game: GameModule = {
         return;
       }
       const d = TOWER[t.type];
-      const L = d.levels[t.level];
+      const L = towerStats(t.type, t.level);
       const N = t.level < 2 ? d.levels[t.level + 1] : null;
       const stat = (label: string, a: number | string, b?: number | string) =>
         `<div><span>${label}</span><b>${a}${b !== undefined && b !== a ? ` <em>→ ${b}</em>` : ''}</b></div>`;
@@ -400,6 +451,7 @@ const game: GameModule = {
       recordBest(GAME_ID, 'Best wave', reached);
       if (e === 'cleared') {
         if (autoWave) autoTimer = 2;
+        friends.send('cleared', g.wave);
         refreshButtons();
         return;
       }
@@ -420,11 +472,13 @@ const game: GameModule = {
           ['Pick another map', () => title()],
         ]);
       } else {
+        friends.playing(false);
         overlay(`<h2>The thieves got every orb!</h2><p>You made it through ${reached} wave${reached === 1 ? '' : 's'} on ${m.name}.</p>`, [
           ['Try again', () => g && start(g.map), 'go'],
           ['Pick another map', () => title()],
         ]);
       }
+      remember();
       refreshButtons();
     }
 
@@ -449,6 +503,7 @@ const game: GameModule = {
       }
       ctx.setTransform(view.s, 0, 0, view.s, 0, 0);
       render(ctx, g, bg, ui);
+      drawFriends();
       if (paused) {
         ctx.fillStyle = 'rgba(20,10,40,.25)';
         ctx.fillRect(0, 0, WORLD_W, WORLD_H);
@@ -502,9 +557,12 @@ const game: GameModule = {
     // Lets the local dev server poke at the game while testing.
     if (import.meta.env.DEV) (window as unknown as { __td: () => Game | null }).__td = () => g;
     title();
+    const stopKeep = autoKeep(remember);
 
     return () => {
+      stopKeep();
       stop();
+      friends.close();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', resize);
       root.innerHTML = '';

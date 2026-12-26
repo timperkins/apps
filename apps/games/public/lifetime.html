@@ -73,6 +73,20 @@ aside{background:var(--panel);border-radius:18px;padding:14px;align-self:start;b
 .sw{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}.sw button{width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;border:3px solid transparent}.sw button.on{border-color:var(--ink)}
 label{font-weight:800;font-size:14px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#ghost{margin-top:8px;background:var(--bg2);color:#fff;border-radius:16px;padding:10px 12px}
+#ghost .gh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:14px}
+#ghost .gh b{font:600 17px Fredoka,sans-serif}
+.gn{position:relative;flex:1 1 140px;height:12px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden}
+.gn i{display:block;height:100%;background:linear-gradient(90deg,#a78bfa,#ffd6f5);transition:width .3s}
+.gn u{position:absolute;top:0;bottom:0;width:2px;background:rgba(0,0,0,.4)}
+.gs{display:flex;align-items:center;gap:4px}.gs .gn{display:block;flex:none;width:64px}.gs .gn i{background:#ffe08a}
+.gt{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.gt button{background:rgba(255,255,255,.16);color:#fff;font-size:14px;min-height:40px;padding:6px 11px}
+.gt button:hover{background:rgba(255,255,255,.28)}.gt button.off{opacity:.45}
+.gt button.now{background:#ffd6f5;color:#3a1d5c;animation:gnow .7s ease-in-out infinite alternate}@keyframes gnow{to{transform:scale(1.1)}}
+.ga{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;background:#fff;color:#1a2a2d;border-radius:12px;padding:8px 12px}
+@media(max-width:600px){.gt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.gt button{padding:6px 2px;font-size:20px;line-height:1.1}.gt button span{display:block;font-size:10.5px}}
+@media(prefers-reduced-motion:reduce){.gt button.now{animation:none}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}}
 </style>
 </head>
@@ -93,6 +107,7 @@ label{font-weight:800;font-size:14px}
       <div id="toasts"></div>
     </div>
     <div id="hint"></div>
+    <div id="ghost"></div>
   </section>
   <aside>
     <div id="needs"></div>
@@ -206,7 +221,7 @@ function fresh(name,shirt){
   job:null,exp:0,loc:'home',travel:null,items:STARTER(),nid:10,puddles:[],
   friends:FR.map(f=>({id:f.id,f:0,st:'friend',spam:0,seen:-1e9,gift:-1})),
   spouse:null,kids:[],grown:[],preg:null,routine:{wake:7,bed:23,work:true,butler:false,eat:false,loo:false},
-  speed:1,ffPrev:null,log:[],gen:1,dead:null,retired:false,me:{x:3,y:5,path:[],act:null},cp:null,top:null};
+  speed:1,ffPrev:null,log:[],gen:1,dead:null,retired:false,me:{x:3,y:5,path:[],act:null},cp:null,top:null,gh:gfresh()};
 }
 const age=(t=S.t)=>Math.floor((t-S.born)/YEAR);
 const mod=()=>S.t%1440, hour=()=>mod()/60, dayN=()=>Math.floor(S.t/1440);
@@ -285,7 +300,7 @@ function events(a,b){
  if(age(a)!==age(b))birthday();
  for(const k of S.kids)if(Math.floor((a-k.born)/YEAR)!==Math.floor((b-k.born)/YEAR))kidBirthday(k);
  const R=S.routine;
- if(cross(a,b,R.wake*60)){const ac=S.me.act;if(ac&&ac.v==='sleep'&&ac.on&&!ac.cine&&S.needs.energy>40)wake('Good morning!')}
+ if(cross(a,b,R.wake*60)){const ac=S.me.act;if(ac&&ac.v==='sleep'&&ac.on&&!ac.cine&&S.needs.energy>40)wake(stage()>=4?'Morning, '+G().name+'!':'Good morning!')}
  if(cross(a,b,(R.bed%24)*60))bedtime();
  const j=jobDef();
  if(j&&!S.retired){
@@ -334,7 +349,7 @@ function needsTick(dt){
  if(S.health<=0)die('poor health');
 }
 function calcMood(){const n=S.needs;let m=(n.hunger*1.2+n.energy*1.2+n.bladder*.8+n.fun+n.social*.8)/5-S.stress*.4;
- if(S.awake>1080)m-=Math.min(25,(S.awake-1080)/20);if(S.loc==='home')m+=Math.min(12,decor())-S.puddles.length*4;if(S.spouse)m+=4;S.mood=clamp(m)}
+ if(S.awake>1080)m-=Math.min(25,(S.awake-1080)/20);if(S.loc==='home')m+=Math.min(12,decor())-S.puddles.length*4;if(S.spouse)m+=4;if(S.gh)m+=S.gh.waved?6:S.gh.n>=76?3:0;S.mood=clamp(m)}
 const moodName=m=>m>=70?['Cheerful','#36b37e']:m>=45?['Fine','#4aa3c7']:m>=30?['Grumpy','#f29a3d']:['Furious','#e5484d'];
 function accident(){S.needs.bladder=100;S.stress=clamp(S.stress+12);S.needs.fun=clamp(S.needs.fun-15);stopAct();S.me.path=[];
  if(S.loc==='home'){S.puddles.push({x:Math.round(S.me.x),y:Math.round(S.me.y)});toast(he()+' had an accident! Click the puddle to mop it up.')}
@@ -423,7 +438,7 @@ function startCine(){const R=S.routine;let to=Math.floor(S.t/1440)*1440+R.wake*6
 function cineTick(now){const p=Math.min(1,(now-cine.t0)/8000),goal=cine.from+(cine.to-cine.from)*p;
  while(S.t<goal-1e-6&&cine&&!S.dead&&!fire){sim(Math.min(1,goal-S.t));const a=S.me.act;if(!(a&&a.v==='sleep')||S.loc!=='home'){endCine(true);return}}
  if(p>=1)endCine()}
-function endCine(quiet){if(!cine)return;if(!quiet){S.t=Math.max(S.t,cine.to)}cine=null;$('over').innerHTML='';const a=S.me.act;if(a&&a.v==='sleep'){a.cine=false;wake('Good morning!');toast('Good morning! '+he()+' slept well.',0)}}
+function endCine(quiet){if(!cine)return;if(!quiet){S.t=Math.max(S.t,cine.to)}cine=null;$('over').innerHTML='';const a=S.me.act;if(a&&a.v==='sleep'){a.cine=false;wake(stage()>=4?'Morning, '+G().name+'!':'Good morning!');toast('Good morning! '+he()+' slept well.',0)}}
 
 /* ---------- fire ---------- */
 function maybeFire(it){if(S.loc!=='home')return;const ch=S.needs.energy<25?.07:.004;if(Math.random()<ch)startFire(it)}
@@ -456,6 +471,158 @@ function burnDown(){const f=fire,tired=S.needs.energy<15;fire=null;$('over').inn
   [['Carry on',()=>closeModal()],...(S.cp?[['Go back to this morning',()=>{rewind();closeModal()}]]:[])])}
 function rewind(){if(!S.cp)return;const cp=S.cp;S=JSON.parse(cp);S.cp=cp;fire=null;cine=null;$('over').innerHTML='';enterScene();toast('Went back to 6 AM this morning',0)}
 
+
+/* ---------- you, the ghost ----------
+   Tim's pick from the hooks list: you're the ghost and he starts to notice. Flicker the lights or slide a cup, and one
+   day he waves back. S.gh keeps how much he notices (n, 0 to 100); each day only counts so much, so it takes a while. */
+const STAGES=[[0,'He has no idea you\'re here'],[12,'He thinks it was the wind'],[30,'He\'s getting suspicious'],[52,'He knows you\'re real'],[76,'You two are friends'],[100,'He can see you!']];
+const TRICKS={
+ lights:{i:'💡',l:'Flicker the lights',c:25,g:3},
+ cup:{i:'☕',l:'Slide a cup',c:30,g:3.5,need:['table'],why:'Buy a table first'},
+ door:{i:'🚪',l:'Creak the door',c:20,g:2.5},
+ tv:{i:'📺',l:'Turn on the TV',c:30,g:3.5,need:['tv'],why:'Buy a TV first'},
+ piano:{i:'🎹',l:'Play a tune',c:35,g:4.5,need:['piano'],why:'Buy a piano first'},
+ snack:{i:'🥪',l:'Float him a snack',c:45,g:4.5,stage:2},
+ tuck:{i:'🛏️',l:'Tuck him in',c:25,g:4,sleep:1},
+ wave:{i:'👋',l:'Wave',c:5,g:.6},
+};
+const HEAR=[
+ {lights:['Hm. Bad bulb.','Did it just blink?'],cup:['Huh? Is the table crooked?','That cup moved. No, it didn\'t.'],door:['Must be the wind.','Drafty in here.'],tv:['Did I sit on the remote?'],piano:['Is that the neighbors?'],tuck:['Zzz... cozy...'],wave:[]},
+ {lights:['The wind can\'t do THAT.','Again?!'],cup:['Okay, the wind did that. Right?','Hey! My cup!'],door:['Hello? Mr. Wind?','I just closed that!'],tv:['I did NOT turn that on.'],piano:['Pianos don\'t do that!'],tuck:['Mmm... thanks...'],wave:[]},
+ {lights:['Is somebody there?','Who\'s doing that?!'],cup:['I SAW that!','Cups don\'t walk!'],door:['Come out, whoever you are!','Hello?'],tv:['You like this show?'],piano:['That was... pretty good?'],snack:['A flying sandwich?!','Uh... thank you?'],tuck:['Who... is... zzz...'],wave:['Brr, a cold breeze.']},
+ {lights:['Hi, ghost!','I see your blinks!'],cup:['Nice slide!','You want some coffee?'],door:['Come in, ghost!','After you!'],tv:['Good pick, ghost.'],piano:['Play it again!'],snack:['You made me lunch?','Best ghost ever.'],tuck:['Night, ghost...'],wave:['I can feel you there.','You\'re close, right?']},
+ {lights:['Ha! Hi, NAME!','Disco time, NAME!'],cup:['Cheers, NAME!','GOAL! Two points, NAME.'],door:['Welcome home, NAME!'],tv:['Movie night, NAME?'],piano:['Our song, NAME!'],snack:['Thanks, NAME!','Want half, NAME?'],tuck:['Night, NAME...'],wave:['Over there? No... there?','I almost saw you!']},
+ {lights:['Ha! Good one, NAME!'],cup:['Caught it! Hi, NAME!'],door:['There you are, NAME!'],tv:['Scoot over, NAME!'],piano:['Bravo, NAME!'],snack:['You\'re the best, NAME!'],tuck:['Love you, NAME... zzz'],wave:['Hi, NAME!','👋','Looking good, NAME!']},
+];
+/* He asks, you blink: once for yes, twice for no. fx: what the answer does to his needs, his stress and n (how much he notices). */
+const ASK=[
+ {q:'Are you friendly?',y:['Phew. Me too!',{stress:-15,n:4}],o:['Uh oh. Should I move out?',{stress:12,n:1}]},
+ {q:'Is this YOUR house?',y:['Sorry! Can I stay?',{n:3}],o:['Then we can share!',{n:3,social:10}]},
+ {q:'Do you like pizza?',y:['I knew it. Everybody does.',{fun:12,n:3}],o:['WHAT?! Everybody does!',{fun:6,n:2}]},
+ {q:'Should I dance?',y:['Watch THIS!',{fun:25,energy:-6,n:3}],o:['Good. I\'m awful at it.',{stress:-8,n:2}],dance:1},
+ {q:'Is it cold being a ghost?',y:['I\'ll leave a blanket out.',{n:4}],o:['Oh good!',{stress:-5,n:2}]},
+ {q:'Did you eat my leftovers?',y:['HA! I knew it!',{fun:15,n:3}],o:['Then who DID?',{stress:4,n:2}]},
+ {q:'Do my friends like me?',y:['Really? That\'s so nice.',{social:20,stress:-10,n:3}],o:['Oh. I\'ll be nicer.',{social:-8,n:1}]},
+ {q:'Will I be rich one day?',y:['Look, a coin on the floor!',{fun:8,n:2,money:25}],o:['That\'s okay. I have you.',{social:12,n:4}]},
+ {q:'Are you lonely?',y:['Not anymore. I\'m here.',{social:20,n:5}],o:['Good. Me neither.',{social:12,n:3}]},
+ {q:'Is there a monster under my bed?',y:['I\'m sleeping on the couch!',{stress:15,fun:10,n:2}],o:['Thanks for checking.',{stress:-15,n:3}]},
+ {q:'Am I doing okay?',y:['Thanks. I needed that.',{stress:-25,social:10,n:4}],o:['I\'ll try harder tomorrow.',{stress:5,n:1}]},
+ {q:'Will you stay with me?',y:['Good. Stay as long as you want.',{social:25,stress:-15,n:6}],o:['Oh... okay. I\'d miss you.',{social:-10,n:2}]},
+];
+const GNAMES=['Boo','Misty','Wisp','Sheets','Marshmallow','Mr. Floaty','Puff','Moonbeam','Biscuit','Whooo'];
+const gfresh=(n=0)=>({n,sp:100,day:-1,today:0,spam:{},cup:0,name:'',q:null,asked:[],nextQ:0,waved:0,past:[],kid:-1,tricks:0});
+function G(){if(!S.gh)S.gh=gfresh();return S.gh}
+const stage=()=>{const n=G().n;if(G().waved)return 5;let i=0;while(i<4&&n>=STAGES[i+1][0])i++;return i};
+const named=tx=>tx.replace(/NAME/g,G().name||'ghost');
+let gfx={},gp={x:7,y:2,tx:null,ty:null},wavec=null,actx=null;
+function beep(f,d=.2,type='sine',v=.09,slide=1,at=0){try{actx=actx||new AudioContext();if(actx.state==='suspended')actx.resume();const t=actx.currentTime+at,o=actx.createOscillator(),m=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f*slide),t+d);m.gain.setValueAtTime(v,t);m.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(m).connect(actx.destination);o.start(t);o.stop(t+d+.02)}catch(e){}}
+const boo=()=>{beep(520,.5,'sine',.08,1.5);beep(780,.6,'sine',.04,.7,.15)};
+const inHouse=()=>S.loc==='home'||S.loc[0]==='f';
+const asleep=()=>!!(S.me.act&&S.me.act.on&&(S.me.act.v==='sleep'||S.me.act.k==='passout'));
+function gfeel(fx){for(const k in fx){if(k==='n')notice(fx.n,1);else if(k==='stress')S.stress=clamp(S.stress+fx.stress);else if(k==='money'){S.money+=fx.money;float((S.me.x+.5)*T,S.me.y*T,'+$'+fx.money,'#36b37e')}else S.needs[k]=clamp(S.needs[k]+fx[k])}}
+/** He notices a bit more. Every day counts less and less, so he needs some nights to think about it. */
+function notice(v,sure){const h=G(),d=dayN(),was=stage();if(h.day!==d){h.day=d;h.today=0}
+ if(!sure)v*=Math.max(.12,1-h.today/14);h.today+=v;h.n=clamp(h.n+v);
+ float((S.me.x+.5)*T,S.me.y*T-10,'👀 +'+v.toFixed(1),'#8a6cf0');
+ const st=stage();if(st>was)stageUp(st);else if(h.n>=100&&!h.waved&&!h.ready){h.ready=1;toast('👻 Something feels different today. Try waving at '+he()+'.',7000)}}
+function stageUp(st){const h=G(),n=he();[523,659,784].forEach((f,i)=>beep(f,.3,'triangle',.08,1,i*.1));
+ if(st===1)toast('👻 '+n+' heard something! "Must be the wind," he says.',5000);
+ if(st===2)toast('👻 '+n+' looked under the bed. He thinks somebody is here. You can float things to him now!',6000);
+ if(st===3){toast('👻 '+n+' knows you\'re real! Now he asks you questions. Blink once for yes, twice for no.',7000);h.nextQ=S.t+30}
+ if(st===4){h.name=h.name||pick(GNAMES);dialog('<h2>"I\'ll call you '+esc(h.name)+'."</h2><p>'+esc(n)+' put out a second cup, just for you. He says good night to you now, and you cheer him up a little every day.</p><p class="soft">He still can\'t see you. Maybe one day...</p>',[['Aww',()=>closeModal()]])}}
+function trick(k){const h=G(),d=TRICKS[k],st=stage();
+ if(!d||modalOpen||fire||cine||wavec)return;
+ const why=cant(k);if(why){toast(why,0);return}
+ h.sp-=d.c;h.tricks++;boo();
+ const spam=h.spam[k]||0,sl=asleep(),night=hour()>=20||hour()<6;h.spam[k]=spam+1;
+ const it=d.need&&nearest(d.need),now=performance.now();
+ if(it){gp.tx=it.x+F[it.t].w/2;gp.ty=it.y-.2}else if(k==='door'){gp.tx=DOOR.x+.5;gp.ty=DOOR.y-.2}else if(k==='snack'||k==='wave'||k==='tuck'){gp.tx=S.me.x+1.5;gp.ty=S.me.y}
+ gfx[k]={t0:now,id:it&&it.id,x:gp.x,y:gp.y};
+ if(k==='lights')for(let i=0;i<5;i++)beep(1800,.03,'square',.03,.6,i*.16);
+ if(k==='cup'){h.cup=h.cup?0:1;beep(260,.5,'triangle',.08,1.6)}
+ if(k==='door')beep(190,.9,'sawtooth',.05,1.9);
+ if(k==='tv')beep(900,.4,'square',.03,.4);
+ if(k==='piano')[523,587,659,784,659].forEach((f,i)=>beep(f,.35,'triangle',.1,1,i*.17));
+ if(k==='snack'){S.needs.hunger=clamp(S.needs.hunger+25)}
+ if(k==='tuck'){S.needs.energy=clamp(S.needs.energy+6);S.stress=clamp(S.stress-15)}
+ if(k==='wave'){if(h.n>=100||h.waved){if(!h.waved){startWave();return}S.me.wave=now+2500;S.stress=clamp(S.stress-6);S.needs.social=clamp(S.needs.social+8)}}
+ // early on it spooks him a little, later it cheers him up
+ if(!sl&&k!=='wave'){if(st<2)S.stress=clamp(S.stress+3);else if(st>2){S.stress=clamp(S.stress-3);S.needs.fun=clamp(S.needs.fun+4)}}
+ const me=S.me;let tx=pick(HEAR[st][k]||[]);
+ if(spam>=2.5&&st<5&&k!=='wave')tx=st>2?'Okay, okay, I see it!':'I should call a repair guy.';
+ if(tx)setTimeout(()=>{if(S===cur)say(me,named(tx),2600)},k==='lights'||k==='cup'?700:300);const cur=S;
+ if(!h.waved)notice(d.g*(night&&k==='lights'?1.5:1)*(k==='snack'&&S.needs.hunger<50?1.5:1)/(1+spam*.9));
+ // little kids and friends notice too
+ for(const n of npcs){if(!n.vis)continue;const kd=n.kind==='kid'&&S.kids.find(x=>x.name===n.ref);
+  if(kd&&kidAge(kd)<9){setTimeout(()=>say(n,pick(['Hi, ghost!','Dad, who\'s that?','It waved at me!','Ghostie!']),2400),1300);n.wave=now+3800;if(h.kid!==dayN()){h.kid=dayN();notice(3,1)}}
+  else if(Math.random()<.6)setTimeout(()=>say(n,pick(n.kind==='friend'&&st>2?['Is that your ghost?!','So cool!']:['Did you see that?!','What was THAT?','Eek!']),2200),1300)}
+ lastSig='';}
+function cant(k){const h=G(),d=TRICKS[k];
+ if(!inHouse())return he()+' isn\'t here right now';
+ if(asleep()&&!d.sleep)return he()+' is asleep. You can tuck him in!';
+ if(d.sleep&&!asleep())return 'Wait until he\'s sleeping';
+ if(d.stage&&stage()<d.stage)return 'When he\'s suspicious';
+ if(d.need&&!nearest(d.need))return d.why;
+ if(h.sp<d.c)return 'Your spooky power is low';return ''}
+/** He asks a question when he has nothing to do. */
+function askTick(){const h=G();if(h.q!=null){if(S.t>h.qEnd){h.q=null;h.nextQ=S.t+240;say(S.me,'Maybe you\'re out.')}return}
+ if(stage()<3||S.t<(h.nextQ||0)||S.loc!=='home'||S.me.act||S.me.path.length||isFast()||npcs.some(n=>n.busy))return;
+ let left=ASK.map((q,i)=>i).filter(i=>!h.asked.includes(i));if(!left.length){h.asked=[];left=ASK.map((q,i)=>i)}
+ h.q=pick(left);h.asked.push(h.q);h.qEnd=S.t+150;say(S.me,ASK[h.q].q,6000);boo()}
+function answer(yes){const h=G();if(h.q==null)return;const q=ASK[h.q],[tx,fx]=yes?q.y:q.o;h.q=null;h.nextQ=S.t+rnd(300,600);
+ gfx.lights={t0:performance.now(),n:yes?1:2};for(let i=0;i<(yes?1:2);i++)beep(1500,.08,'square',.05,.7,i*.45);
+ const me=S.me;setTimeout(()=>{say(me,tx,3200);if(q.dance&&yes)me.dance=performance.now()+4000},900);gfeel(fx)}
+function ghostTick(dt,real){const h=G();h.sp=Math.min(100,h.sp+real*5);for(const k in h.spam)h.spam[k]=Math.max(0,h.spam[k]-dt/100);askTick()}
+
+/** The day he waves back. */
+function startWave(){const h=G();h.waved=S.t;h.n=100;h.name=h.name||pick(GNAMES);stopAct();S.me.path=[];S.me.act=null;closeMenu();sel=false;$('toasts').innerHTML='';wavec={t0:performance.now()};
+ [262,330,392,523,659,784,1046].forEach((f,i)=>beep(f,1.4,'triangle',.08,1,1.2+i*.42));log('👋 '+he()+' waved back at '+h.name+'!')}
+function waveDone(){wavec=null;const h=G();dialog('<h2>He waved back!</h2><p>Day '+(dayN()+1)+', age '+age()+'. After '+h.tricks+' little tricks, '+esc(he())+' looked right at you and waved.</p><p>From now on he can see you, '+esc(h.name)+'. Wave any time and he\'ll wave too.</p>',[['👋 Hi, '+he()+'!',()=>{closeModal();S.me.wave=performance.now()+3000;save()}]])}
+function drawWave(now){const w=W*T,h=H*T,t=(now-wavec.t0)/1000;drawHouse(now,1);
+ const k=clamp(t/1.2,0,1);g.fillStyle=`rgba(14,12,44,${.82*k})`;g.fillRect(0,0,w,h);
+ const gr=g.createRadialGradient(w/2,h*.6,20,w/2,h*.6,330);gr.addColorStop(0,`rgba(255,226,150,${.55*k})`);gr.addColorStop(1,'rgba(255,226,150,0)');g.fillStyle=gr;g.fillRect(0,0,w,h);
+ for(let i=0;i<34;i++){const y=(h+20-((now/28*(1+i%3*.4)+i*61)%(h+40))),x=(i*97.3)%w+Math.sin(now/700+i)*12;circ(x,y,1.5+i%3,`rgba(255,240,190,${.7*k})`)}
+ g.globalAlpha=k;g.save();g.translate(w*.36,h*.88);g.scale(4.1,4.1);person(0,0,lookMe(),{wave:t>4.2,look:t>2.6?1:0});g.restore();
+ ghost(w*.66,h*.56+Math.sin(now/500)*8,3.6,.5+.5*clamp((t-2.4)/2,0,1),1);g.globalAlpha=1;
+ const tx=t<1.4?'':t<2.8?'He stops.':t<4.3?'He looks right at you.':t<6.6?'And he waves.':'"Hi, '+G().name+'."';
+ g.font='700 34px Fredoka, sans-serif';g.fillStyle='#fff';g.textAlign='center';g.fillText(tx,w/2,58);g.textAlign='left';
+ if(t>9.5&&!modalOpen)waveDone()}
+
+/** You. The more he notices, the less see-through you are. */
+function ghost(x,y,s,a,wave,tint){const now=performance.now();g.save();g.translate(x,y);g.scale(s,s);g.globalAlpha*=a;
+ g.fillStyle=tint||'#fff';g.beginPath();g.moveTo(-13,14);g.lineTo(-13,-6);g.arc(0,-6,13,Math.PI,0);g.lineTo(13,14);
+ for(let i=0;i<4;i++){const x0=13-i*6.5;g.quadraticCurveTo(x0-1.6,8+Math.sin(now/220+i)*2,x0-3.25,12);g.quadraticCurveTo(x0-4.9,17+Math.sin(now/220+i)*2,x0-6.5,13)}
+ g.closePath();g.fill();g.strokeStyle='rgba(90,80,170,.55)';g.lineWidth=1.3;g.stroke();
+ g.save();g.translate(13,0);g.rotate(wave?-1.1+Math.sin(now/110)*.45:.5);g.fillStyle=tint||'#fff';g.beginPath();g.ellipse(5,0,7,3.4,0,0,7);g.fill();g.stroke();g.restore();
+ g.beginPath();g.ellipse(-14,4,5,3,-.6,0,7);g.fill();
+ circ(-4.5,-6,2.2,'#2b2650');circ(4.5,-6,2.2,'#2b2650');circ(-3.8,-6.8,.8,'#fff');circ(5.2,-6.8,.8,'#fff');circ(-8.5,-1.5,2,'rgba(255,130,170,.55)');circ(8.5,-1.5,2,'rgba(255,130,170,.55)');
+ g.strokeStyle='#2b2650';g.lineWidth=1.4;g.beginPath();g.arc(0,-3,3,.25,Math.PI-.25);g.stroke();g.restore()}
+/** Everything ghostly in the house: the cup, the tricks happening, and you. */
+function drawGhost(now){const h=G(),st=stage(),me=S.me,on=(k,s)=>gfx[k]&&now-gfx[k].t0<s?(now-gfx[k].t0)/s:null;
+ for(const it of sceneItems())if(it.t==='table'){const main=nearest(['table'])===it,k=main?on('cup',900):null,e=k==null?1:k*k*(3-2*k),p=main?(h.cup?e:1-e):0,x=(it.x+.42)*T+p*(F.table.w-.84)*T,y=(it.y+.42)*T;
+  rr(x-6,y-7,12,13,3,'#e05a47','#8f2f22',1.5);g.strokeStyle='#8f2f22';g.lineWidth=2;g.beginPath();g.arc(x+8,y-1,3.5,-1.4,1.4);g.stroke();
+  if(k!=null){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=2;for(let i=0;i<3;i++){const sx=x-(h.cup?1:-1)*(14+i*3);g.beginPath();g.moveTo(sx,y-5+i*5);g.lineTo(sx-(h.cup?1:-1)*10,y-5+i*5);g.stroke()}}
+  if(st>=4&&S.loc==='home'&&main)rr((it.x+.5)*T-5+T*.5,(it.y+.42)*T-18,10,11,3,'#fff','#8a6cf0',1.5)}
+ let k=on('tv',2600);if(k!=null){const it=findItem(gfx.tv.id);if(it){g.fillStyle=`hsl(${now/4%360},80%,65%)`;g.fillRect(it.x*T+10,it.y*T+8,F[it.t].w*T-20,19)}}
+ k=on('piano',1500);if(k!=null){const it=findItem(gfx.piano.id);if(it){g.font='20px sans-serif';g.fillStyle='#5b3fd1';for(let i=0;i<4;i++)g.fillText(i%2?'♪':'♫',(it.x+.4+i*.4)*T,it.y*T-k*46+Math.sin(now/120+i)*5)}}
+ k=on('door',1400);if(k!=null){const o=Math.sin(k*Math.PI);g.fillStyle='#10131f';g.fillRect(DOOR.x*T+10,DOOR.y*T+18,T-20,T-26);g.fillStyle='#a3774f';g.beginPath();const x=DOOR.x*T+10,y=DOOR.y*T+18,ww=(T-20)*(1-o*.75);g.moveTo(x,y);g.lineTo(x+ww,y+o*5);g.lineTo(x+ww,y+T-26+o*5);g.lineTo(x,y+T-26);g.fill()}
+ k=on('snack',1300);if(k!=null){const fx=gfx.snack;g.font='26px sans-serif';g.textAlign='center';g.fillText('🥪',(fx.x+(me.x+.5-fx.x)*k)*T,(fx.y+(me.y-.1-fx.y)*k)*T-Math.sin(k*Math.PI)*40);g.textAlign='left'}
+ k=on('tuck',2000);if(k!=null&&me.act&&me.act.lay){g.font='18px sans-serif';for(let i=0;i<4;i++)g.fillText(i%2?'💜':'✨',(me.act.lay.x+.1+i*.25)*T,(me.act.lay.y+1.3)*T-k*50-i*6)}
+ k=on('lights',gfx.lights&&gfx.lights.n?900:1100);if(k!=null){const n=gfx.lights.n||4,f=(k*n)%1;g.fillStyle=f<.5?'rgba(10,8,40,.62)':'rgba(255,246,190,.3)';g.fillRect(0,0,W*T,H*T)}
+ // you float over to where you point, or keep him company
+ const gx=gp.tx??me.x+1.6,gy=gp.ty??me.y-.6;gp.x+=(gx-gp.x)*.06;gp.y+=(gy-gp.y)*.06;
+ const y=gp.y*T+Math.sin(now/480)*5;
+ (h.past||[]).slice(-3).forEach((c,i)=>ghost(gp.x*T-34-i*26,y+10+Math.sin(now/520+i+1)*5,.72,.55,on('wave',1800)!=null,c));
+ ghost(gp.x*T,y,1,[.34,.42,.52,.64,.78,.96][st],on('wave',1800)!=null)}
+/** The bar under the house. */
+let gsig='';
+function ghostUI(){const h=G(),st=stage(),next=STAGES[Math.min(5,st+1)][0],ready=h.n>=100&&!h.waved,ask=h.q!=null&&S.loc==='home'?ASK[h.q]:null;
+ const can=Object.keys(TRICKS).map(k=>cant(k)?0:1).join(''),sig=[st,ask&&ask.q,can,h.name,ready,Math.floor(h.n),S.name].join('|');
+ if(sig!==gsig){gsig=sig;$('ghost').innerHTML='<div class="gh"><b>👻 '+(h.name?esc(h.name)+' (you)':'You')+'</b><span>'+(ready?'Something feels different. Try waving!':STAGES[st][1])+'</span><div class="gn" title="How much he notices you"><i style="width:'+h.n+'%"></i>'+STAGES.slice(1,5).map(s=>'<u style="left:'+s[0]+'%"></u>').join('')+'</div><span class="gs" title="Spooky power">⚡<span class="gn"><i id="gsp"></i></span></span></div>'
+  +(ask?'<div class="ga"><b>'+esc(S.name)+' asks: "'+esc(ask.q)+'"</b><button class="go" data-a="yes">💡 Yes</button><button class="go" data-a="no">💡💡 No</button></div>':'')
+  +'<div class="gt">'+Object.keys(TRICKS).map(k=>{const w=cant(k);return '<button data-a="trick" data-v="'+k+'" class="'+(w?'off':'')+(k==='wave'&&ready?' now':'')+'"'+(w?' title="'+esc(w)+'"':'')+'>'+TRICKS[k].i+' <span>'+TRICKS[k].l+'</span></button>'}).join('')+'</div>'}
+ $('gsp').style.width=h.sp+'%'}
+
 /* ---------- drawing ---------- */
 function rr(x,y,w,h,r,fill,stroke,lw=2){g.beginPath();g.roundRect(x,y,w,h,r);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}}
 function circ(x,y,r,fill){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill()}
@@ -485,11 +652,12 @@ const lookMe=()=>({shirt:S.shirt,hair:age()>=55?'#c9c9c9':S.hair,skin:S.skin,g:S
 function lookOf(n){if(n.kind==='kid'){const k=S.kids.find(k=>k.name===n.ref);if(!k)return null;const a=kidAge(k);return{shirt:k.shirt,hair:k.hair,skin:S.skin,g:k.g,scale:Math.min(.95,.5+a*.03)}}const f=friendOf(n.ref);return{shirt:f.shirt,hair:n.kind==='spouse'&&age()>=55?'#c9c9c9':f.hair,skin:f.skin,g:f.g,scale:1}}
 function person(cx,fy,L,o={}){const s=L.scale||1;g.save();g.translate(cx,fy);g.scale(s,s);
  if(o.shake)g.translate(Math.sin(performance.now()/35)*1.6,0);
+ if(o.dance){g.translate(0,-Math.abs(Math.sin(performance.now()/120))*7);g.rotate(Math.sin(performance.now()/170)*.22)}
  if(o.lie){g.rotate(Math.PI/2);g.translate(-14,0)}
  g.fillStyle='rgba(0,0,0,.18)';g.beginPath();g.ellipse(0,0,12,4,0,0,7);g.fill();
  const b=o.walk?Math.sin(performance.now()/90)*3:0;
  g.fillStyle='#2f3b52';g.fillRect(-7,-12-Math.max(0,b),5,12);g.fillRect(2,-12-Math.max(0,-b),5,12);
- rr(-10,-31,20,21,6,L.shirt);g.fillStyle=L.skin;g.fillRect(-13,-28+(o.walk?b:0),4,12);g.fillRect(9,-28-(o.walk?b:0),4,12);
+ rr(-10,-31,20,21,6,L.shirt);g.fillStyle=L.skin;g.fillRect(-13,-28+(o.walk?b:0),4,12);if(o.wave){g.save();g.translate(10,-27);g.rotate(-2.55+Math.sin(performance.now()/110)*.4);g.fillRect(-2,0,4,14);circ(0,15,2.8,L.skin);g.restore()}else g.fillRect(9,-28-(o.walk?b:0),4,12);
  if(o.ext){g.fillStyle='#d63a2f';g.fillRect(9,-30,7,16);g.fillStyle='#222';g.fillRect(12,-34,3,5)}
  circ(0,-41,10,L.skin);
  g.fillStyle=L.hair;g.beginPath();g.arc(0,-42,10.6,Math.PI*1.02,Math.PI*1.98);g.fill();if(L.g==='f'){g.fillRect(-11,-44,4,17);g.fillRect(7,-44,4,17)}
@@ -500,7 +668,7 @@ function person(cx,fy,L,o={}){const s=L.scale||1;g.save();g.translate(cx,fy);g.s
  g.restore()}
 function bubble(x,y,tx,angry){g.font='800 13px Nunito, sans-serif';const w=g.measureText(tx).width+16;x=Math.max(w/2+2,Math.min(W*T-w/2-2,x));rr(x-w/2,y-26,w,22,9,angry?'#ffe3df':'#fff',angry?'#e5484d':'#2b2b2b',2);g.fillStyle=angry?'#b3261e':'#222';g.textAlign='center';g.fillText(tx,x,y-10.5);g.textAlign='left'}
 function floorPal(){if(S.loc==='home')return['#d9b382','#cfa874'];const f=friendOf(S.loc.slice(2));return[f.floor,f.alt]}
-function drawHouse(now){const [f1,f2]=floorPal();
+function drawHouse(now,still){const [f1,f2]=floorPal();
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const bath=x>=11&&y<=3;g.fillStyle=bath?((x+y)%2?'#dfe9ee':'#eef4f7'):((y%2?x+1:x)%3?f1:f2);g.fillRect(x*T,y*T,T,T);if(!bath){g.fillStyle='rgba(0,0,0,.05)';g.fillRect(x*T,y*T+T-2,T,2)}}
  g.fillStyle='#7f5a3c';g.fillRect(DOOR.x*T+6,DOOR.y*T+14,T-12,T-18);g.fillStyle='#a3774f';g.fillRect(DOOR.x*T+10,DOOR.y*T+18,T-20,T-26);
  g.strokeStyle='#3c2b24';g.lineWidth=8;g.strokeRect(4,4,W*T-8,H*T-8);g.fillStyle='#d9b382';g.fillRect(DOOR.x*T+4,H*T-9,T-8,9);
@@ -509,15 +677,17 @@ function drawHouse(now){const [f1,f2]=floorPal();
  for(const p of S.loc==='home'?S.puddles:[]){g.fillStyle='rgba(120,190,230,.75)';g.beginPath();g.ellipse(p.x*T+24,p.y*T+28,17,10,.2,0,7);g.fill()}
  const list=[];for(const it of sceneItems())if(!F[it.t].floor)list.push({y:it.y+F[it.t].h-1,f:()=>drawItem(it,it.id===useId)});
  const sleeping=a&&a.on&&a.v==='sleep';
- if(!sleeping&&!(fire&&fire.mode==='fight'))list.push({y:me.y+.1,f:()=>{if(sel){g.strokeStyle='#ffd33d';g.lineWidth=3;g.beginPath();g.ellipse((me.x+.5)*T,(me.y+.5)*T+14,16,6,0,0,7);g.stroke()}
-  person((me.x+.5)*T,(me.y+.5)*T+14,lookMe(),{walk:me.path.length>0,angry:S.mood<35,shake:S.mood<30&&!me.path.length,lie:a&&a.k==='passout',sleep:a&&a.k==='passout'})}});
- for(const n of npcs){if(!n.vis)continue;const L=lookOf(n);if(L)list.push({y:n.y+.05,f:()=>person((n.x+.5)*T,(n.y+.5)*T+14,L,{walk:n.path.length>0})})}
+ if(!sleeping&&!still&&!(fire&&fire.mode==='fight'))list.push({y:me.y+.1,f:()=>{if(sel){g.strokeStyle='#ffd33d';g.lineWidth=3;g.beginPath();g.ellipse((me.x+.5)*T,(me.y+.5)*T+14,16,6,0,0,7);g.stroke()}
+  person((me.x+.5)*T,(me.y+.5)*T+14,lookMe(),{walk:me.path.length>0,angry:S.mood<35,shake:S.mood<30&&!me.path.length,wave:me.wave>now,dance:me.dance>now,lie:a&&a.k==='passout',sleep:a&&a.k==='passout'})}});
+ for(const n of npcs){if(!n.vis)continue;const L=lookOf(n);if(L)list.push({y:n.y+.05,f:()=>person((n.x+.5)*T,(n.y+.5)*T+14,L,{walk:n.path.length>0,wave:n.wave>now})})}
+ if(!still)for(const o of guests)list.push({y:o.view.y+.04,f:()=>drawGuest(o)});
  list.sort((p,q)=>p.y-q.y).forEach(o=>o.f());
  if(sleeping&&a.lay){const lx=(a.lay.x+.5)*T,ly=a.lay.y*T+22;const L=lookMe();circ(lx,ly,10,L.skin);g.fillStyle=L.hair;g.beginPath();g.arc(lx,ly-1,10.6,Math.PI*1.02,Math.PI*1.98);g.fill();g.strokeStyle='#222';g.lineWidth=1.6;g.beginPath();g.moveTo(lx-6,ly+1);g.lineTo(lx-2,ly+1);g.moveTo(lx+2,ly+1);g.lineTo(lx+6,ly+1);g.stroke();
   g.font='700 16px Fredoka, sans-serif';g.fillStyle='#fff';const z=(now/600)%1;g.globalAlpha=1-z;g.fillText('Z z z',lx+10,ly-14-z*12);g.globalAlpha=1}
  // night
  const h=hour();let al=0;if(h>=20||h<5)al=.42;else if(h>=18)al=(h-18)/2*.42;else if(h<7)al=(7-h)/2*.42;
  if(al>0){g.fillStyle=`rgba(18,24,70,${al})`;g.fillRect(0,0,W*T,H*T);g.save();g.globalCompositeOperation='lighter';for(const it of sceneItems())if(it.t==='lamp'||(it.t==='tv'&&it.id===useId)){const cx=(it.x+F[it.t].w/2)*T,cy=(it.y+.5)*T,gr=g.createRadialGradient(cx,cy,4,cx,cy,120);gr.addColorStop(0,`rgba(255,200,120,${al*.8})`);gr.addColorStop(1,'rgba(255,200,120,0)');g.fillStyle=gr;g.fillRect(cx-120,cy-120,240,240)}g.restore()}
+ if(!still&&!fire)drawGhost(now);
  // bubbles
  const t=performance.now();const bs=[[me,sleeping?{x:a.lay.x,y:a.lay.y-.4}:me]];for(const n of npcs)if(n.vis)bs.push([n,n]);
  for(const [o,p] of bs)if(o.bub&&o.bub.until>t)bubble((p.x+.5)*T,(p.y+.5)*T+14-(o===me||lookOf(o)?.scale>=.9?52:38),o.bub.tx,o===me&&GRR.includes(o.bub.tx)||o.bub.tx==='Rude!');
@@ -551,21 +721,39 @@ function drawFire(now){drawHouse(now);const f=fire;
  if(f.mode==='fight'){for(const p of f.parts){const x=(p.x+(p.tx-p.x)*p.t)*T,y=(p.y+(p.ty-p.y)*p.t)*T;circ(x,y,4+p.t*6,'rgba(255,255,255,.85)')}
   person(f.px*T,f.py*T+14,lookMe(),{ext:1,walk:!!f.aim&&!f.spraying});if(f.aim){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=2;g.beginPath();g.arc(f.aim.x*T,f.aim.y*T,16,0,7);g.stroke()}}
  g.fillStyle=`rgba(255,80,0,${.08+Math.sin(now/200)*.04})`;g.fillRect(0,0,W*T,H*T)}
-function draw(now){g.clearRect(0,0,W*T,H*T);if(fire)return drawFire(now);if(cine)return drawCine(now);if(S.loc==='work'||S.loc==='travel')return drawAway(now);drawHouse(now)}
+/* ---------- friends (window.tg comes from the hub, see src/net/framed.ts) ---------- */
+// Everyone lives their own life. Friends who are in the same place as you (at home, or at the same friend's house) walk around in the room with you.
+let guests=[],ageWas=-1;
+const here=()=>S&&!S.dead&&S.loc!=='work'&&S.loc!=='travel'&&!cine&&!fire&&!wavec;
+function withFriends(){const t=window.tg&&window.tg.t;if(!t)return;
+ guests=here()?t.others().filter(o=>o.view&&o.view.at===S.loc):[];
+ if(!S)return;t.score(age());
+ if(age()===ageWas+1&&!S.dead)t.send('bday',{a:age()});ageWas=age();
+ const L=lookMe();t.share({x:+S.me.x.toFixed(2),y:+S.me.y.toFixed(2),at:here()?S.loc:'',mv:S.me.path.length>0,shirt:L.shirt,hair:L.hair,skin:L.skin,g:L.g})}
+function drawGuest(o){const v=o.view,x=(v.x+.5)*T,y=(v.y+.5)*T+14;person(x,y,{shirt:v.shirt,hair:v.hair,skin:v.skin,g:v.g,scale:1},{walk:v.mv});window.tg.nameTag(g,o,x,y-58,13)}
+function guestMenu(o){const t=window.tg.t;return[
+ ['High five!',()=>{t.send('five',{to:o.id});S.needs.fun=clamp(S.needs.fun+8);S.needs.social=clamp(S.needs.social+10);say(S.me,'High five!')}],
+ ['Give $20',()=>{if(S.money<20){toast('Not enough money',0);return}S.money-=20;t.send('gift',{to:o.id});S.needs.social=clamp(S.needs.social+6);toast('You gave '+o.name+' $20',0)}]]}
+addEventListener('friends',()=>{const t=window.tg.t,mine=d=>S&&!S.dead&&d&&d.to===t.me;
+ t.listen('five',(f,d)=>{if(!mine(d))return;S.needs.fun=clamp(S.needs.fun+8);S.needs.social=clamp(S.needs.social+10);say(S.me,'High five!');t.say(f.name+' gave you a high five!')});
+ t.listen('gift',(f,d)=>{if(!mine(d))return;S.money+=20;t.say(f.name+' gave you $20!')});
+ t.listen('bday',(f,d)=>{if(!S||S.dead)return;S.needs.fun=clamp(S.needs.fun+5);t.say('It is '+f.name+"'s "+(d&&Number(d.a)||'')+'th birthday! Cake makes you happy.')})});
+function draw(now){g.clearRect(0,0,W*T,H*T);if(fire)return drawFire(now);if(wavec)return drawWave(now);if(cine)return drawCine(now);if(S.loc==='work'||S.loc==='travel')return drawAway(now);drawHouse(now)}
 
 /* ---------- input ---------- */
 function coords(e){const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W*T,py=(e.clientY-r.top)/r.height*H*T;return{px,py,tx:Math.floor(px/T),ty:Math.floor(py/T),cx:e.clientX-r.left,cy:e.clientY-r.top}}
 function canPlace(tp,x,y,ignoreId){const d=F[tp];if(x<0||y<0||x+d.w>W||y+d.h>H)return false;for(let j=0;j<d.h;j++)for(let i=0;i<d.w;i++){const X=x+i,Y=y+j;if(X===DOOR.x&&Y===DOOR.y)return false;for(const it of S.items){if(it.id===ignoreId)continue;const e=F[it.t];if(!!e.floor!==!!d.floor)continue;if(X>=it.x&&X<it.x+e.w&&Y>=it.y&&Y<it.y+e.h)return false}}return true}
 function hitP(a,px,py){const L=a===S.me?{scale:1}:lookOf(a)||{scale:1};const cx=(a.x+.5)*T,fy=(a.y+.5)*T+14,s=L.scale;return Math.abs(px-cx)<15*s&&py>fy-54*s&&py<fy+6}
 cv.addEventListener('pointerdown',e=>{if(!S||S.dead)return;if(fire&&fire.mode==='fight'){const c=coords(e);fire.aim={x:c.px/T,y:c.py/T};cv.setPointerCapture(e.pointerId);e.preventDefault()}});
-cv.addEventListener('pointermove',e=>{if(!S)return;const c=coords(e);if(fire&&fire.aim){fire.aim={x:c.px/T,y:c.py/T};return}if(place)hover={x:c.tx-(F[place.t].w>1&&c.px%T<T/2?1:0)*0,y:c.ty}});
+cv.addEventListener('pointermove',e=>{if(!S)return;const c=coords(e);if(fire&&fire.aim){fire.aim={x:c.px/T,y:c.py/T};return}gp.tx=c.px/T;gp.ty=c.py/T;if(place)hover={x:c.tx-(F[place.t].w>1&&c.px%T<T/2?1:0)*0,y:c.ty}});
 addEventListener('pointerup',()=>{if(fire)fire.aim=null});
-cv.addEventListener('click',e=>{if(!S||S.dead||fire||cine||modalOpen)return;if(S.loc==='work'||S.loc==='travel')return;const c=coords(e);closeMenu();
+cv.addEventListener('click',e=>{if(!S||S.dead||fire||cine||modalOpen||wavec)return;if(S.loc==='work'||S.loc==='travel')return;const c=coords(e);closeMenu();gp.tx=c.px/T;gp.ty=c.py/T;
  if(place){hover={x:c.tx,y:c.ty};if(canPlace(place.t,c.tx,c.ty,place.id)){if(place.id){const it=S.items.find(i=>i.id===place.id);it.x=c.tx;it.y=c.ty}else{S.money-=F[place.t].p;S.items.push({id:S.nid++,t:place.t,x:c.tx,y:c.ty});toast('Bought a '+F[place.t].n,0)}place=null;hover=null;if(S.me.act&&S.me.act.k==='use'&&!findItem(S.me.act.id))S.me.act=null}else toast("Can't put it there",0);return}
  const me=S.me,a=me.act;
  if(!(a&&a.on&&a.v==='sleep')&&hitP(me,c.px,c.py)){sel=!sel;const items=[];if(a){items.push([a.k==='passout'?'(Passed out)':'Stop '+(a.k==='soc'?SOC[a.v].l.toLowerCase():a.k==='use'?V[a.v].l.toLowerCase():'that'),a.k==='passout'?null:()=>stopAct()])}
   if(sel)items.push(['Now tap where he should go',null]);showMenu(c,he(),items);return}
  for(const n of npcs)if(n.vis&&hitP(n,c.px,c.py)){showMenu(c,npcName(n),socMenu(n));return}
+ for(const o of guests)if(Math.abs(c.px-(o.view.x+.5)*T)<16&&c.py>(o.view.y+.5)*T-40&&c.py<(o.view.y+.5)*T+20){showMenu(c,o.name,guestMenu(o));return}
  const it=itemAt(c.tx,c.ty);
  if(it&&!F[it.t].floor){if(it.t==='bed'||it.t==='comfybed'||it.t==='dblbed'){if(a&&a.on&&a.v==='sleep'){showMenu(c,he()+' is sleeping',[['Wake him up',()=>wake('Huh? Okay...')]]);return}}showMenu(c,F[it.t].n,itemMenu(it));return}
  const pd=S.loc==='home'&&S.puddles.find(p=>p.x===c.tx&&p.y===c.ty);if(pd){showMenu(c,'Puddle',[['Mop it up',()=>mop(pd)]]);return}
@@ -594,7 +782,7 @@ function showMenu(c,title,items){const m=$('menu');menuAt=items;m.innerHTML='<di
  const st=$('stage').getBoundingClientRect();let x=c.cx+8,y=c.cy+8;m.style.left='0px';m.style.top='0px';const mw=m.offsetWidth,mh=m.offsetHeight;if(x+mw>st.width-6)x=Math.max(6,c.cx-mw-8);if(y+mh>st.height-6)y=Math.max(6,st.height-mh-6);m.style.left=x+'px';m.style.top=y+'px'}
 function closeMenu(){$('menu').hidden=true;menuAt=null}
 $('menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||!menuAt)return;const it=menuAt[+b.dataset.m];closeMenu();if(it&&it[1])it[1]()});
-addEventListener('keydown',e=>{if(!S||e.target.tagName==='INPUT')return;if(e.shiftKey&&e.code==='KeyM'&&!S.dead){e.preventDefault();S.money+=5000;toast('+$5,000!',0);return}if(e.key==='Escape'){place=null;closeMenu();sel=false}if(e.key===' '){e.preventDefault();setSpeed(S.speed?0:2)}const n=+e.key;if(n>=1&&n<=5)setSpeed(n-1)});
+addEventListener('keydown',e=>{if(!S||e.target.tagName==='INPUT')return;if(e.shiftKey&&e.code==='KeyM'&&!S.dead){e.preventDefault();S.money+=5000;toast('+$5,000!',0);return}if(e.key==='Escape'){place=null;closeMenu();sel=false}if(e.key===' '){e.preventDefault();setSpeed(S.speed?0:2)}const n=+e.key;if(n>=1&&n<=5)setSpeed(n-1);const tk={l:'lights',c:'cup',d:'door',t:'tv',p:'piano',f:'snack',b:'tuck',w:'wave'}[e.key.toLowerCase()];if(tk&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&!S.dead)trick(tk)});
 function setSpeed(i){S.speed=SPEEDS[i][0];S.ffPrev=null;renderSpeeds()}
 
 /* ---------- UI ---------- */
@@ -611,6 +799,7 @@ function ui(){if(!S)return;const a=age();$('who').textContent=S.name+', age '+a;
  // hint
  let h='';if(place)h='Placing '+F[place.t].n+'. Tap a green spot. <button data-a="cancelplace">Cancel</button>';else if(S.loc==='work'||S.loc==='travel')h='You can\'t watch here. <button data-a="ff" class="go">Fast-forward until he\'s back</button>';else if(isFast())h='<b>Fast mode:</b> he eats and uses the toilet on his own. You can\'t feed him by hand.';else if(sel)h='Tap anywhere on the floor to send him there.';else h='Tap '+esc(S.name)+' to pick him, then tap where to go. Tap furniture or people for actions.';
  if($('hint').dataset.h!==h){$('hint').innerHTML=h;$('hint').dataset.h=h}
+ ghostUI();
  const sig=tabName+'|'+tabSig();if(sig!==lastSig){lastSig=sig;renderTab()}}
 function tabSig(){const j=S.job;switch(tabName){case 'jobs':return JSON.stringify([j,S.exp,S.retired,shiftWindow()!=null,S.loc,age()>=65,Math.floor(S.money/50)]);case 'friends':return JSON.stringify([S.friends.map(f=>[Math.floor(f.f),f.st]),S.loc,Math.floor(hour()*2)]);case 'shop':return S.loc+Math.floor(S.money/10)+S.items.length;case 'routine':return JSON.stringify(S.routine)+(S.money>=5000);case 'family':return JSON.stringify([S.spouse,S.kids.map(k=>[k.name,kidAge(k)]),S.grown.length,!!S.preg,S.gen,confirmNew]);case 'log':return S.log.length+(S.log[0]?S.log[0].tx:'')+!!S.cp}return ''}
 const TABS=[['jobs','Jobs'],['friends','Friends'],['shop','Shop'],['routine','Routine'],['family','Family'],['log','Diary']];
@@ -647,6 +836,7 @@ let confirmNew=false;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!S)return;const v=b.dataset.v;
  switch(b.dataset.a){
  case 'speed':setSpeed(+v);break;
+ case 'trick':trick(v);break;case 'yes':answer(1);break;case 'no':answer(0);break;
  case 'tab':tabName=v;renderTabs();lastSig='';break;
  case 'apply':{const jb=J.find(x=>x.id===v);S.job={id:v,level:0,perf:50,days:0,lvlDays:0,last:null,end:0};S.retired=false;toast(S.name+' got a job as a '+jb.t[0]+'!');if(!S.top)S.top={tx:jb.t[0],lvl:0};break}
  case 'quit':if(S.loc==='work'){toast('Wait until he is home',0);break}toast(S.name+' quit his job');S.job=null;break;
@@ -670,22 +860,25 @@ let dlg=[];$('mbox').addEventListener('click',e=>{const b=e.target.closest('[dat
 function closeModal(){modalOpen=false;$('modal').hidden=true}
 let shirtPick=SHIRTS[0];
 function showStart(){modalOpen=true;$('modal').hidden=false;
- $('mbox').innerHTML='<h2>Lifetime</h2><p>You\'re a friendly ghost watching over one guy\'s whole life, starting at age 20. Pick his job, feed him, send him to bed, make friends, fall in love and raise a family.</p><label for="nm">His name</label><br><input id="nm" value="Sam" maxlength="14" style="width:100%"><br><br><label>Shirt color</label><div class="sw">'+SHIRTS.map(c=>'<button data-sh="'+c+'" style="background:'+c+'" class="'+(c===shirtPick?'on':'')+'" aria-label="shirt color"></button>').join('')+'</div><div class="btns"><button class="go" id="startb">Start his life</button>'+(S&&!S.dead?'<button id="cancelb">Back to game</button>':'')+'</div>';
+ $('mbox').innerHTML='<h2>Lifetime</h2><p>You\'re a friendly ghost watching over one guy\'s whole life, starting at age 20. Pick his job, feed him, send him to bed, make friends, fall in love and raise a family.</p><p>He doesn\'t know you\'re there... yet. Flicker the lights or slide a cup, and one day he might wave back.</p><label for="nm">His name</label><br><input id="nm" value="Sam" maxlength="14" style="width:100%"><br><br><label>Shirt color</label><div class="sw">'+SHIRTS.map(c=>'<button data-sh="'+c+'" style="background:'+c+'" class="'+(c===shirtPick?'on':'')+'" aria-label="shirt color"></button>').join('')+'</div><div class="btns"><button class="go" id="startb">Start his life</button>'+(S&&!S.dead?'<button id="cancelb">Back to game</button>':'')+'</div>';
  $('mbox').querySelectorAll('[data-sh]').forEach(b=>b.onclick=()=>{shirtPick=b.dataset.sh;$('mbox').querySelectorAll('[data-sh]').forEach(x=>x.classList.toggle('on',x===b))});
  $('startb').onclick=()=>{const n=$('nm').value.trim()||'Sam';S=fresh(n,shirtPick);checkpoint();fire=null;cine=null;$('over').innerHTML='';enterScene();closeModal();renderSpeeds();lastSig='';toast('Welcome! Tap '+n+', then tap where he should go. Get him a job in the Jobs tab.',6000)};
  const cb=$('cancelb');if(cb)cb.onclick=closeModal}
 function showDeath(){const d=S.dead,kids=[...S.kids,...S.grown],best=S.friends.filter(f=>f.st==='best').map(f=>friendOf(f.id).n),sp=S.spouse&&friendOf(S.spouse).n;
- const html='<h2>'+esc(S.name)+'\'s life</h2><p>'+esc(S.name)+' passed away at age '+d.age+' from '+esc(d.cause)+'.</p><div class="card"><div>Top job: <b>'+esc(S.top?S.top.tx:'None')+'</b></div><div>Money: <b>'+cash(S.money)+'</b></div><div>Best friends: <b>'+(best.length?esc(best.join(', ')):'None')+'</b></div><div>Married to: <b>'+esc(sp||'Nobody')+'</b></div><div>Kids: <b>'+(kids.length?esc(kids.map(k=>k.name).join(', ')):'None')+'</b></div></div>'+(kids.length?'<p>Keep the family going as one of the kids. They get the house and the money.</p>':'');
+ const html='<h2>'+esc(S.name)+'\'s life</h2><p>'+esc(S.name)+' passed away at age '+d.age+' from '+esc(d.cause)+'.</p>'+(G().waved?'<p>👻 He floats up right next to you and grins. "There you are, '+esc(G().name)+'!"</p>':stage()>=3?'<p>👻 "I knew it!" he says, and floats up next to you.</p>':'')+'<div class="card"><div>Top job: <b>'+esc(S.top?S.top.tx:'None')+'</b></div><div>Money: <b>'+cash(S.money)+'</b></div><div>Best friends: <b>'+(best.length?esc(best.join(', ')):'None')+'</b></div><div>Married to: <b>'+esc(sp||'Nobody')+'</b></div><div>Kids: <b>'+(kids.length?esc(kids.map(k=>k.name).join(', ')):'None')+'</b></div></div>'+(kids.length?'<p>Keep the family going as one of the kids. They get the house and the money.</p>':'');
  const btns=kids.map(k=>['Play as '+k.name,()=>legacy(k)]);if(S.cp&&d.cause==='a house fire')btns.push(['Go back to this morning',()=>{rewind();closeModal()}]);btns.push(['Start a new life',()=>showStart()]);
  dialog(html,btns)}
-function legacy(k){const old=S,n=fresh(k.name,k.shirt);n.t=old.t;n.born=old.t-20*YEAR;n.g=k.g;n.hair=k.hair;n.items=old.items;n.money=old.money;n.gen=old.gen+1;n.nid=old.nid;n.log=old.log.slice(0,20);n.routine=old.routine;n.speed=1;S=n;checkpoint();enterScene();closeModal();lastSig='';renderSpeeds();toast('Generation '+S.gen+': '+k.name+' is 20 and takes over the family home!',6000)}
+function legacy(k){const old=S,n=fresh(k.name,k.shirt);n.t=old.t;n.born=old.t-20*YEAR;n.g=k.g;n.hair=k.hair;n.items=old.items;n.money=old.money;n.gen=old.gen+1;n.nid=old.nid;n.log=old.log.slice(0,20);n.routine=old.routine;n.speed=1;
+ const og=old.gh||gfresh();n.gh=gfresh(og.waved?32:og.n>=52?14:0);n.gh.name=og.name;n.gh.past=[...(og.past||[]),og.n>=52?tintOf(old.shirt):null].filter(Boolean);S=n;gsig='';checkpoint();enterScene();closeModal();lastSig='';renderSpeeds();toast('Generation '+S.gen+': '+k.name+' is 20 and takes over the family home!',6000);if(og.waved)setTimeout(()=>say(S.me,'Dad always talked about a ghost...',4000),1500)}
+function tintOf(c){const v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return 'rgb('+v.map(x=>Math.round(x+(255-x)*.62))+')'}
 
 /* ---------- loop, save ---------- */
 let lastF=performance.now(),saveT=0;
 function loop(now){const dt=Math.min(.1,(now-lastF)/1000);lastF=now;
  if(S&&!S.dead&&!modalOpen){try{
-  if(fire)fireTick(dt);else if(cine)cineTick(now);else{let m=dt*RATE*S.speed;while(m>0&&!cine&&!fire&&!S.dead){const s=Math.min(1,m);sim(s);m-=s}}
+  if(fire)fireTick(dt);else if(wavec){}else if(cine)cineTick(now);else{if(S.speed)ghostTick(dt*RATE*S.speed,dt);let m=dt*RATE*S.speed;while(m>0&&!cine&&!fire&&!S.dead){const s=Math.min(1,m);sim(s);m-=s}}
  }catch(err){console.error(err)}}
+ withFriends();
  if(S){draw(now);ui()}
  if(S&&now-saveT>5000){saveT=now;save()}
  requestAnimationFrame(loop)}

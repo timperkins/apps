@@ -10,7 +10,7 @@ import { cleanCode, joinRoom, openRoom, type Link } from '../coop/net';
 import { MAX_PLAYERS, type ToFriend, type ToHost } from './sim';
 
 export { cleanCode };
-export const PREFIX = 'trom-royale-';
+export const PREFIX = 'trom-royale2-';
 const GAME = 'build-royale';
 
 export interface HostLink {

@@ -6,16 +6,18 @@ import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { BLUE, RED, clampTo, makeField, move, type Field, type Team } from './map';
 import {
   BAT_COOLDOWN, CAP_CHOICES, CHARACTERS, Host, ITEMS, JAIL_TIME, MAX_PLAYERS, MIN_CHOICES, RADIUS, STAT_NAMES,
-  TEAM_COLORS, TEAM_NAMES, ZIP, speedOf, unpackFlag, unpackItem, unpackP,
+  CARDS, TEAM_COLORS, TEAM_NAMES, ZIP, speedOf, unpackFlag, unpackItem, unpackP,
   type Flag, type Fx, type Item, type P, type Phase, type Settings, type ToFriend, type ToHost,
 } from './sim';
 import { character, draw, tileSize, type Look, type Particle, type View } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
+import { TIPTOE_SPEED, asleep } from './living';
 import { SnapBuffer, lerp } from '../../net/smooth';
 
 const GAME_ID = 'ctf';
@@ -42,7 +44,7 @@ const game: GameModule = {
         <div class="ctf-toasts"></div>
         <div class="ctf-banner" hidden></div>
         <div class="ctf-lobby"></div>
-        <div class="ctf-touch"><div class="ctf-stick" hidden><i></i></div><button class="ctf-bat" data-a="bat">🏏</button><button class="ctf-power" data-a="power">✨</button></div>
+        <div class="ctf-touch"><div class="ctf-stick" hidden><i></i></div><button class="ctf-tip" data-a="tiptoe" hidden>🤫</button><button class="ctf-bat" data-a="bat">🏏</button><button class="ctf-power" data-a="power">✨</button></div>
         <div class="ctf-pop ctf-invite" hidden></div>
         <div class="ctf-pop ctf-pause" hidden><div class="ctf-card"><h2>Paused</h2><p>The game keeps going for everyone else.</p><button class="ctf-go" data-a="resume">Keep playing</button><button class="ctf-ghost" data-a="leave">Leave game</button></div></div>
       </div>
@@ -54,7 +56,7 @@ const game: GameModule = {
     const screen = $('.ctf-screen'), play = $('.ctf-play');
     const scoreEl = $('.ctf-score'), meEl = $('.ctf-me'), toastsEl = $('.ctf-toasts'), bannerEl = $('.ctf-banner');
     const lobbyEl = $('.ctf-lobby'), inviteEl = $('.ctf-invite'), pauseEl = $('.ctf-pause');
-    const batBtn = $('.ctf-bat'), powerBtn = $('.ctf-power'), stick = $('.ctf-stick');
+    const batBtn = $('.ctf-bat'), powerBtn = $('.ctf-power'), tipBtn = $('.ctf-tip'), stick = $('.ctf-stick');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -118,7 +120,7 @@ const game: GameModule = {
       screen.innerHTML = `<div class="ctf-card ctf-menu">
         <button class="ctf-back" data-a="exit">← Games</button>
         <h1><span>C</span>T<span>F</span></h1>
-        <p class="ctf-sub">Capture the flag! Grab the other team's flag and bring it home. Bonk enemies on your side with your bat to send them to jail.</p>
+        <p class="ctf-sub">Capture the flag! Grab the other team's flag and bring it home. Careful: the flag is alive! Run and it screams, tiptoe and it stays asleep. Bonk enemies on your side with your bat to send them to jail.</p>
         <label class="ctf-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
         <button class="ctf-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
         <button class="ctf-ghost" data-a="bots">Play with bots</button>
@@ -128,8 +130,9 @@ const game: GameModule = {
         <p class="ctf-msg${bad ? ' bad' : ''}" ${msg ? '' : 'hidden'}>${esc(msg)}</p>
         <details class="ctf-how"><summary>How to play &amp; stats</summary>
           <p>Two teams, <b style="color:${TEAM_COLORS[0]}">Red</b> and <b style="color:${TEAM_COLORS[1]}">Blue</b>. Run to the other side, grab their flag, and bring it back to your flag to score.</p>
+          <p><b>The flags are alive.</b> A sleeping flag tells nobody it's being stolen. Run with it and it wakes up and <b>screams</b>, and the other team sees right where you are. <b>Tiptoe</b> (${touchMode ? 'tap 🤫 or push the stick just a little' : 'hold Shift or C while you carry it'}) to keep it asleep.</p>
           <p>Your bat only works on enemies who are <b>on your side</b>. Bonk them until their hearts run out and they go to <b>jail</b>. Run into your jail on their side to break your teammates out, or wait ${JAIL_TIME} seconds.</p>
-          <p>Hide in <b>bushes</b>: the other team can't see you unless they're right next to you. Items drop from the sky: ${ITEMS.map((i) => `${i.icon} ${i.name}`).join(', ')}.</p>
+          <p>Hide in <b>bushes</b>: the other team can't see you unless they're right next to you. Items drop from the sky: ${ITEMS.slice(0, 4).map((i) => `${i.icon} ${i.name}`).join(', ')}.</p>
           ${statsChart()}
           <ul>${CHARACTERS.map((c) => `<li><b>${c.name}:</b> ${esc(c.special)}</li>`).join('')}</ul>
           <p>${touchMode ? 'Drag on the left to walk. Tap 🏏 to swing, ✨ for your special.' : 'Arrow keys (or WASD) to move. Space or click to swing the bat. E or Shift for your special.'}</p>
@@ -207,7 +210,10 @@ const game: GameModule = {
       myId = p.id;
       code = hostLink?.code ?? '';
       if (code) partyHosted(GAME_ID, code);
-      host.onRoundEnd = () => partyRoundOver(GAME_ID);
+      host.me = p.id;
+      host.onRoundEnd = () => { partyRoundOver(GAME_ID); resetPerks(); };
+      host.onCapture = (team) => { if (team === myTeam()) offerCards('Flag captured!', CARDS); };
+      resetPerks();
       if (hostLink) {
         const hl = hostLink;
         hl.onJoin((key, s) => {
@@ -331,8 +337,15 @@ const game: GameModule = {
           break;
         case 'grab':
           burst(f.x!, f.y!, TEAM_COLORS[f.team ?? 0], 16);
-          tone(f.team === myTeam() ? 260 : 600, 0.25, 'triangle');
-          if (f.team === myTeam()) banner('They have our flag! 🚩', 2);
+          // it's asleep, so the team that owns it hears nothing
+          if (f.team !== myTeam()) tone(600, 0.25, 'triangle');
+          if (f.id === myId) banner(`Shh! ${touchMode ? 'Tap 🤫 to tiptoe' : 'Hold Shift to tiptoe'}`, 2.5);
+          break;
+        case 'scream':
+          burst(f.x!, f.y!, '#ff5252', 22);
+          scream(f.id === myId || f.team === myTeam() ? 1 : 0.5);
+          if (f.team === myTeam()) banner('Our flag is screaming! Get them! 🚩', 2.2);
+          else if (f.id === myId) { banner('You woke it up! 😱', 1.6); if (navigator.vibrate) navigator.vibrate([80, 40, 80]); }
           break;
         case 'score':
           burst(f.x!, f.y!, '#ffd23f', 30);
@@ -373,6 +386,21 @@ const game: GameModule = {
       } catch { /* no sound */ }
     }
 
+    /** A tiny flag yelling its head off: a wobbly, squeaky "aaaAAAaah!" */
+    function scream(loud: number) {
+      try {
+        audio ??= new AudioContext();
+        const t = audio.currentTime, o = audio.createOscillator(), w = audio.createOscillator(), wg = audio.createGain(), band = audio.createBiquadFilter(), g = audio.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(500, t); o.frequency.linearRampToValueAtTime(980, t + 0.18); o.frequency.linearRampToValueAtTime(760, t + 1);
+        w.frequency.value = 11; wg.gain.value = 60; w.connect(wg).connect(o.frequency);
+        band.type = 'bandpass'; band.frequency.value = 1300; band.Q.value = 1.6;
+        g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.16 * loud, t + 0.08); g.gain.setValueAtTime(0.16 * loud, t + 0.75); g.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
+        o.connect(band).connect(g).connect(audio.destination);
+        o.start(); w.start(); o.stop(t + 1.1); w.stop(t + 1.1);
+      } catch { /* no sound */ }
+    }
+
     // ---------- HUD ----------
     function toast(text: string) {
       if (!text) return;
@@ -407,8 +435,12 @@ const game: GameModule = {
       if (p) {
         const lk = look(p.id), c = CHARACTERS[lk.ch];
         const ready = Math.max(0, p.cd - t), on = t < p.ab;
-        const hearts = '❤️'.repeat(Math.max(0, p.hp)) + '🤍'.repeat(Math.max(0, c.hearts - p.hp));
-        const extras = [p.shield ? '🛡️' : '', t < p.fast ? `⚡${Math.ceil(p.fast - t)}` : '', t < slow[lk.team] ? `🐌${Math.ceil(slow[lk.team] - t)}` : '', flags[1 - lk.team]?.carrier === p.id ? '🚩 You have the flag! Bring it home!' : ''].filter(Boolean).join(' ');
+        const held = flags[1 - lk.team], mine = held?.carrier === p.id ? held : null;
+        if (!mine) tipOn = false;
+        tipBtn.hidden = !inPlay || !mine;
+        tipBtn.classList.toggle('on', tipOn);
+        const hearts = '❤️'.repeat(Math.max(0, p.hp)) + '🤍'.repeat(Math.max(0, c.hearts + perk('heart') - p.hp));
+        const extras = [p.shield ? '🛡️' : '', t < p.fast ? `⚡${Math.ceil(p.fast - t)}` : '', t < slow[lk.team] ? `🐌${Math.ceil(slow[lk.team] - t)}` : '', mine ? `🚩 Bring it home! ${mine.loud ? '😱 AAAH! Tiptoe!' : mine.wake > 0.5 ? '😳 waking up…' : '😴 asleep'} <span class="ctf-wake${mine.loud ? ' loud' : ''}"><i style="width:${Math.round(mine.wake * 100)}%"></i></span>` : ''].filter(Boolean).join(' ');
         const sp = !inPlay ? '' : p.jail ? `🔒 In jail ${Math.ceil(p.jail - t)}s` : on && lk.ch !== ZIP ? 'Special on!' : ready > 0 ? `Special in ${Math.ceil(ready)}s` : `Special ready! (${touchMode ? '✨' : 'E'})`;
         meEl.innerHTML = `<b style="color:${TEAM_COLORS[lk.team]}">${esc(c.name)} · ${TEAM_NAMES[lk.team]}</b><span>${inPlay ? hearts : ''} ${extras}</span>${sp ? `<span class="ctf-pw${ready <= 0 && !p.jail ? ' ready' : ''}">${sp}</span>` : ''}`;
         batBtn.hidden = !inPlay || !!p.jail;
@@ -513,7 +545,9 @@ const game: GameModule = {
       if (e.type === 'keydown') {
         if (k === 'escape') { if (!inviteEl.hidden) inviteEl.hidden = true; else pauseEl.hidden = !pauseEl.hidden; return; }
         if (k === ' ' || k === 'j') { swing(); e.preventDefault(); }
-        if ((k === 'e' || k === 'shift' || k === 'k' || k === 'q') && !e.repeat) power();
+        // with the flag, Shift tiptoes instead (E is still your special)
+        const sneak = k === 'shift' && flags.some((f) => f.carrier === myId);
+        if ((k === 'e' || k === 'shift' || k === 'k' || k === 'q') && !sneak && !e.repeat) power();
         keys.add(k);
         if (k.startsWith('arrow')) e.preventDefault();
       } else keys.delete(k);
@@ -523,6 +557,9 @@ const game: GameModule = {
     const onBlur = () => keys.clear();
     window.addEventListener('blur', onBlur);
 
+    /** The 🤫 button: tiptoe on or off. */
+    let tipOn = false;
+    const tiptoeing = () => tipOn || keys.has('shift') || keys.has('c');
     let lastSwing = 0;
     function swing(at?: number) {
       const p = myP();
@@ -564,6 +601,8 @@ const game: GameModule = {
     canvas.addEventListener('pointercancel', endJoy);
     batBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); swing(); });
     powerBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); power(); });
+
+    tipBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); tipOn = !tipOn; });
 
     // ---------- play ----------
     function enterPlay() {
@@ -621,7 +660,7 @@ const game: GameModule = {
       if (!playing) {
         menuField ??= makeField(4242);
         cam.x = 28 + Math.sin(t * 0.07) * 18; cam.y = 16 + Math.cos(t * 0.05) * 8;
-        const fl = [0, 1].map((i) => ({ x: menuField!.base[i].x, y: menuField!.base[i].y, carrier: -1, home: true, dropped: 0 }));
+        const fl = [0, 1].map((i) => ({ x: menuField!.base[i].x, y: menuField!.base[i].y, carrier: -1, home: true, dropped: 0, ...asleep() }));
         draw(ctx, W, H, { field: menuField, me: null, players: [], look, flags: fl, items: [], phase: 'lobby', time: t, slow: [0, 0], particles: [], cam });
         return;
       }
@@ -655,7 +694,9 @@ const game: GameModule = {
         if (len > 1) { mx /= len; my /= len; }
         const lk = look(myId);
         const ht = hostTime();
-        const sp = pauseEl.hidden ? speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying: flags.some((f) => f.carrier === myId) }, slow, ht) : 0;
+        const carrying = flags.some((f) => f.carrier === myId);
+        const run = speedOf({ ch: lk.ch, team: lk.team, fast: p.fast, carrying, behind: score[lk.team] < score[1 - lk.team] }, slow, ht) * (modOn('zoom') ? 1.4 : 1) * (1 + 0.07 * perk('run'));
+        const sp = !pauseEl.hidden ? 0 : carrying && tiptoeing() ? Math.min(run, TIPTOE_SPEED) : run;
         if (len > 0.15 && sp > 0) {
           const n = move(m, me.x, me.y, mx * sp * dt, my * sp * dt, RADIUS);
           me.x = n.x; me.y = n.y; me.f = Math.atan2(my, mx);

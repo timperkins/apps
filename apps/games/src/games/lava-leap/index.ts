@@ -1,11 +1,27 @@
-// Lava Leap: a stick man stands on a rock that sinks into the lava.
-// Finish the quick challenge before time runs out and he jumps to the next rock.
-// Too slow and he falls in the lava.
+// Lava Leap: your character stands on a rock that sinks into the lava.
+// Finish the quick challenge before time runs out and you jump to the next rock.
+// Too slow and you fall in the lava.
 import './style.css';
 import type { GameModule } from '../types';
+import { nameTag, together } from '../../net/together';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { gameFinished, gameStarted } from '../../lab';
+import { onCharacterChange } from '../../hub/character';
+import { drawJumper, myJumper } from '../boing-up/jumper';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+
+// Advanced mode: pick one of these every 5 rocks
+const CARDS: Card[] = [
+  { id: 'time', icon: '⏰', name: 'More time', note: 'Every rock sinks slower.', max: 4 },
+  { id: 'calm', icon: '🧘', name: 'Stay calm', note: 'Mistakes cost half as much time.', max: 2 },
+  { id: 'double', icon: '👟', name: 'Double hop', note: 'A chance to jump two rocks at once.', max: 3 },
+  { id: 'save', icon: '🧊', name: 'Ice block', note: 'Freezes the lava one time when time runs out.', max: 3 },
+  { id: 'boss', icon: '🛡️', name: 'Boss buster', note: 'Boss rocks give you a lot more time.', max: 2 },
+];
+
+/** Every this many rocks, playing with friends, you send them all a heat wave. */
+const HEAT_EVERY = 5;
 
 // The scene is drawn in world units: the canvas is always 400 units tall.
 const H = 400;
@@ -16,8 +32,8 @@ const GAP = 150; // distance between rocks
 const BEST_KEY = 'lava-leap-best';
 
 type Phase = 'title' | 'play' | 'jump' | 'fall' | 'over';
-type Kind = 'arrows' | 'math' | 'mash' | 'stop' | 'gems' | 'odd';
-const KINDS: Kind[] = ['arrows', 'math', 'mash', 'stop', 'gems', 'odd'];
+type Kind = 'arrows' | 'math' | 'mash' | 'stop' | 'gems' | 'odd' | 'order' | 'count' | 'copy';
+const KINDS: Kind[] = ['arrows', 'math', 'mash', 'stop', 'gems', 'odd', 'order', 'count', 'copy'];
 
 interface Rock {
   x: number;
@@ -119,7 +135,7 @@ const game: GameModule = {
     let score = 0;
     let best = loadBest();
     let rocks: Rock[] = [];
-    let cur = 0; // index of the rock the stick man is on
+    let cur = 0; // index of the rock you are on
     let camX = 0;
     let man = { x: 0, y: SAFE_TOP, vy: 0, visible: true };
     let jumpT = 0;
@@ -129,6 +145,9 @@ const game: GameModule = {
     let timeLeft = 0;
     let timeMax = 1;
     let lastTickSec = 0;
+    let bossPart = 0, saves = 0;
+    let me = myJumper();
+    const offChar = onCharacterChange(() => { me = myJumper(); });
     let say = '';
     let sayT = 0;
     const bits: Bit[] = [];
@@ -136,6 +155,17 @@ const game: GameModule = {
     let clock = 0;
     let shake = 0;
     let stopped = false;
+
+    // friends leap across the same lava, each on their own sinking rock
+    interface Seen { x: number; y: number; t: number; m: string }
+    const friends = together<Seen>(root, { game: 'lava-leap', unit: ' 🪨' });
+    friends.listen('heat', (from) => {
+      if (phase !== 'play') return;
+      if (!modOn('god')) timeLeft = Math.max(0.6, timeLeft - 1);
+      setSay(`🔥 Heat wave from ${from.name}!`, 1.6);
+      shake = 0.7;
+      play('tick');
+    });
 
     const showMute = () => (muteBtn.textContent = isMuted() ? '🔇' : '🔊');
     showMute();
@@ -158,10 +188,23 @@ const game: GameModule = {
     // ---------- challenges ----------
     function done() {
       if (phase !== 'play') return;
+      if (bossRock() && bossPart < 1) {
+        // a boss rock takes two challenges in a row
+        bossPart++;
+        play('blip', 5);
+        setSay('One more!', 0.9);
+        return newChallenge();
+      }
       play('win');
       phase = 'jump';
       jumpT = 0;
-      score++;
+      const hop = modOn('double') || Math.random() < perk('double') * 0.2 ? 2 : 1;
+      const before = score;
+      score += hop * (bossRock() ? 2 : 1);
+      bossPart = 0;
+      gameEvent('score', score - before);
+      if (Math.floor(score / 5) > Math.floor(before / 5)) offerCards(`${score} rocks!`, CARDS);
+      if (friends.count > 1 && Math.floor(score / HEAT_EVERY) > Math.floor(before / HEAT_EVERY)) friends.send('heat');
       if (score > best) {
         best = score;
         saveBest(best);
@@ -175,11 +218,12 @@ const game: GameModule = {
     function miss(penalty = 1) {
       if (phase !== 'play') return;
       play('bad');
-      timeLeft = Math.max(0.05, timeLeft - penalty);
+      if (!modOn('god') && !modOn('calm')) timeLeft = Math.max(0.05, timeLeft - penalty * Math.pow(0.5, perk('calm')) * (advanced() ? 1.2 : 1));
       panel.classList.remove('shake');
       void panel.offsetWidth;
       panel.classList.add('shake');
     }
+    const bossRock = () => advanced() && score % 10 === 9;
     // How much harder things get: 1 at the start, smaller is faster.
     const speed = () => Math.max(0.55, 1 - score * 0.03);
 
@@ -432,6 +476,95 @@ const game: GameModule = {
       };
     }
 
+    function makeOrder(): Challenge {
+      const n = Math.min(8, 4 + Math.floor(score / 5));
+      const nums = shuffle(Array.from({ length: score < 8 ? 9 : 30 }, (_, i) => i + 1)).slice(0, n);
+      const want = [...nums].sort((a, b) => a - b);
+      const body = el('div', 'll-odd');
+      body.style.setProperty('--cols', '4');
+      const btns = nums.map((v) => {
+        const btn = tapButton('ll-cell ll-num', String(v), () => tapNum(v));
+        body.appendChild(btn);
+        return btn;
+      });
+      const tapNum = (v: number) => {
+        if (v !== want[0]) { if (want.includes(v)) miss(0.7); return; }
+        want.shift();
+        btns[nums.indexOf(v)].classList.add('ok');
+        play('blip', n - want.length);
+        if (!want.length) done();
+      };
+      return {
+        title: 'Tap the numbers from smallest to biggest!',
+        time: (2.5 + n * 0.95) * Math.max(0.65, speed()),
+        body,
+        key: (k) => { const v = Number(k); if (!(v >= 1 && nums.includes(v)) || nums.some((x) => x > 9)) return false; tapNum(v); return true; },
+      };
+    }
+
+    function makeCount(): Challenge {
+      const [target, ...others] = shuffle(['🐸', '🐙', '🦖', '🍕', '🎈', '🐝']);
+      const n = randInt(3, Math.min(9, 5 + Math.floor(score / 5)));
+      const extra = score < 4 ? 3 : Math.min(9, 4 + Math.floor(score / 4));
+      const body = el('div', 'll-math');
+      const crowd = el('div', 'll-crowd', shuffle([...Array(n).fill(target), ...Array.from({ length: extra }, () => pick(others.slice(0, 2)))]).join(' '));
+      const picks = shuffle([n, n + 1, n - 1, n + 2]);
+      const row = el('div', 'll-odd');
+      row.style.setProperty('--cols', '4');
+      const answer = (v: number, btn: HTMLButtonElement) => {
+        if (v === n) return done();
+        if (btn.disabled) return;
+        btn.disabled = true;
+        miss(1.2);
+      };
+      const btns = new Map<number, HTMLButtonElement>();
+      for (const v of picks) { const btn = tapButton('ll-cell ll-num', String(v), () => answer(v, btn)); btns.set(v, btn); row.appendChild(btn); }
+      body.append(crowd, row);
+      return {
+        title: `How many ${target} are there?`,
+        time: (4 + (n + extra) * 0.28) * Math.max(0.7, speed()),
+        body,
+        key: (k) => { const btn = btns.get(Number(k)); if (!btn || k.trim() === '') return false; answer(Number(k), btn); return true; },
+      };
+    }
+
+    function makeCopy(): Challenge {
+      const n = Math.min(6, 3 + Math.floor(score / 6));
+      const colors = ['#ff5a7a', '#5ad1ff', '#7dff6a', '#ffd84a'];
+      const seq = Array.from({ length: n }, () => randInt(0, 3));
+      const flash = Math.max(0.32, 0.5 - score * 0.01);
+      let shown = 0, at = 0;
+      const body = el('div', 'll-odd');
+      body.style.setProperty('--cols', '4');
+      const press = (i: number) => {
+        if (shown < n || at >= n) return;
+        if (seq[at] !== i) { miss(1); return; }
+        at++;
+        play('blip', at);
+        light(i);
+        if (at >= n) done();
+      };
+      const btns = colors.map((c, i) => {
+        const btn = tapButton('ll-cell ll-copy', String(i + 1), () => press(i));
+        btn.style.setProperty('--c', c);
+        body.appendChild(btn);
+        return btn;
+      });
+      const light = (i: number) => { btns[i].classList.remove('lit'); void btns[i].offsetWidth; btns[i].classList.add('lit'); };
+      let t = -0.5;
+      return {
+        title: `Watch the ${n} lights, then tap them in the same order!`,
+        time: 0.5 + n * flash + (1.8 + n * 0.75) * Math.max(0.7, speed()),
+        body,
+        tick: (dt) => {
+          if (shown >= n) return;
+          t += dt;
+          if (t >= 0) { light(seq[shown]); play('tap', seq[shown] / 3); shown++; t = -flash; }
+        },
+        key: (k) => { const i = Number(k) - 1; if (!(i >= 0 && i < 4)) return false; press(i); return true; },
+      };
+    }
+
     function newChallenge() {
       const kind = pick(KINDS.filter((k) => k !== lastKind));
       lastKind = kind;
@@ -441,12 +574,15 @@ const game: GameModule = {
         : kind === 'mash' ? makeMash()
         : kind === 'stop' ? makeStop()
         : kind === 'gems' ? makeGems()
+        : kind === 'order' ? makeOrder()
+        : kind === 'count' ? makeCount()
+        : kind === 'copy' ? makeCopy()
         : makeOdd();
       // the very first rock gives a little extra time to get going
-      timeMax = ch.time + (score === 0 ? 2 : 0);
+      timeMax = (ch.time + (score === 0 ? 2 : 0)) * (advanced() ? 0.88 : 1) * (1 + perk('time') * 0.12) * (modOn('sleepy') ? 2 : 1) * (bossRock() ? 0.9 + perk('boss') * 0.35 : 1);
       timeLeft = timeMax;
       lastTickSec = Math.ceil(timeLeft);
-      titleEl.textContent = ch.title;
+      titleEl.textContent = (bossRock() ? `👹 BOSS ROCK ${bossPart + 1}/2: ` : '') + ch.title;
       bodyEl.innerHTML = '';
       bodyEl.appendChild(ch.body);
       panel.hidden = false;
@@ -465,6 +601,7 @@ const game: GameModule = {
     function start() {
       unlockAudio();
       play('start');
+      resetPerks(); bossPart = 0; saves = 0;
       score = 0;
       rocks = [
         { x: 0, top: SAFE_TOP, seed: Math.random() },
@@ -481,10 +618,20 @@ const game: GameModule = {
       updateHud();
       setSay('Help!', 1.2);
       newChallenge();
+      friends.score(0);
+      friends.playing(true);
       gameStarted();
     }
 
     function timeUp() {
+      if (modOn('god') || saves < perk('save')) {
+        if (!modOn('god')) saves++;
+        timeMax = Math.max(timeMax, 6);
+        timeLeft = timeMax;
+        setSay('Brrr! Saved!', 1.2);
+        play('win');
+        return;
+      }
       phase = 'fall';
       fallT = 0;
       ch = null;
@@ -499,13 +646,14 @@ const game: GameModule = {
 
     function gameOver() {
       phase = 'over';
+      friends.playing(false);
       recordStat('lava-leap', 'Games played');
       recordBest('lava-leap', 'Most rocks', score);
       gameFinished(undefined, score);
       panel.hidden = true;
       const msg = pick([
-        'The stick man fell in the lava!',
-        'Splash! Into the lava he goes!',
+        'You fell in the lava!',
+        'Splash! Into the lava you go!',
         'Oh no, hot hot hot!',
       ]);
       overlay.hidden = false;
@@ -513,7 +661,7 @@ const game: GameModule = {
         <div class="ll-card">
           <h1>Oh no!</h1>
           <p class="ll-big-msg">${msg}</p>
-          <p>He made it across <b>${score}</b> rock${score === 1 ? '' : 's'}.${score > 0 && score >= best ? ' <b class="ll-new">New best!</b>' : ''}</p>
+          <p>You made it across <b>${score}</b> rock${score === 1 ? '' : 's'}.${score > 0 && score >= best ? ' <b class="ll-new">New best!</b>' : ''}</p>
           <p class="ll-dim">Best: ${best}</p>
           <div class="ll-row">
             <button class="ll-btn ll-go" data-b="play">Play again</button>
@@ -530,7 +678,7 @@ const game: GameModule = {
       overlay.innerHTML = `
         <div class="ll-card">
           <h1 class="ll-logo">Lava Leap</h1>
-          <p class="ll-big-msg">The stick man is stuck on a rock that is sinking into the lava!</p>
+          <p class="ll-big-msg">You are stuck on a rock that is sinking into the lava!</p>
           <p>Do each quick challenge before the time runs out and he jumps to the next rock. Too slow, and he falls in.</p>
           <p class="ll-dim">Arrows, math, tapping, stop the arrow, pop the gems, find the odd one. It gets faster as you go!</p>
           ${best ? `<p>Your best: <b>${best}</b> rocks</p>` : ''}
@@ -594,7 +742,7 @@ const game: GameModule = {
         if (timeLeft <= 0) timeUp();
       }
 
-      // the stick man's rock sinks with the timer
+      // your rock sinks with the timer
       if (rock && (phase === 'play' || phase === 'jump')) {
         if (phase === 'play') {
           const f = Math.max(0, timeLeft / timeMax);
@@ -734,73 +882,42 @@ const game: GameModule = {
       const jx = nervous ? Math.sin(t * 40) * 1.2 : 0;
       ctx.save();
       ctx.translate(x + jx, y);
-      ctx.strokeStyle = '#fff';
-      ctx.fillStyle = '#fff';
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.shadowColor = 'rgba(0,0,0,.6)';
-      ctx.shadowBlur = 4;
-      const hip = -18;
-      const neck = -38;
-      ctx.beginPath();
-      if (phase === 'jump') {
-        // legs tucked, arms up
-        ctx.moveTo(0, hip); ctx.lineTo(-8, hip + 8); ctx.lineTo(-4, hip + 16);
-        ctx.moveTo(0, hip); ctx.lineTo(8, hip + 8); ctx.lineTo(4, hip + 16);
-        ctx.moveTo(0, hip); ctx.lineTo(0, neck);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(-12, neck - 10);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(12, neck - 10);
-      } else if (phase === 'fall') {
-        const k = Math.sin(t * 30) * 6;
-        ctx.moveTo(0, hip); ctx.lineTo(-8 + k, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(8 - k, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(0, neck);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(-14, neck - 8 + k);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(14, neck - 8 - k);
-      } else if (nervous) {
-        const k = Math.sin(t * 22) * 5;
-        ctx.moveTo(0, hip); ctx.lineTo(-7, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(7, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(0, neck);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(-13, neck - 6 + k);
-        ctx.moveTo(0, neck + 4); ctx.lineTo(13, neck - 6 - k);
-      } else {
-        const b = Math.sin(t * 3) * 1.5;
-        ctx.moveTo(0, hip); ctx.lineTo(-7, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(7, 0);
-        ctx.moveTo(0, hip); ctx.lineTo(0, neck + b);
-        ctx.moveTo(0, neck + 5 + b); ctx.lineTo(-10, hip + 2);
-        ctx.moveTo(0, neck + 5 + b); ctx.lineTo(11, neck - 4 + Math.sin(t * 6) * 3); // waving for help
-      }
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, neck - 8, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      // face
-      ctx.fillStyle = '#222';
-      const scared = phase === 'fall' || nervous;
-      ctx.beginPath();
-      ctx.arc(-2.6, neck - 9, scared ? 1.6 : 1.1, 0, Math.PI * 2);
-      ctx.arc(2.6, neck - 9, scared ? 1.6 : 1.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      if (scared) ctx.ellipse(0, neck - 4.5, 1.8, 2.2, 0, 0, Math.PI * 2);
-      else ctx.arc(0, neck - 6, 2.6, 0.2, Math.PI - 0.2);
-      ctx.strokeStyle = '#222';
-      ctx.lineWidth = 1.2;
-      if (scared) ctx.fill();
-      else ctx.stroke();
+      // your own My Character, or the blocky guy with wavy hair
+      const pose = phase === 'jump' ? { arms: 1 }
+        : phase === 'fall' ? { arms: 0.7 + Math.sin(t * 30) * 0.3, ko: true }
+        : nervous ? { arms: 0.7 + Math.sin(t * 22) * 0.3, squash: 0.15 }
+        : { arms: 0.15 + Math.max(0, Math.sin(t * 1.5)) * 0.5, squash: 0.06 + Math.sin(t * 3) * 0.06 };
+      drawJumper(ctx, me, 52, { ...pose, facing: 1, t });
       // sweat drops when it's getting hot
       if (nervous) {
         ctx.fillStyle = '#9fdcff';
         const d = (t * 2) % 1;
         ctx.beginPath();
-        ctx.ellipse(9, neck - 12 + d * 10, 1.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(15, -50 + d * 10, 1.5, 2.2, 0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    function drawFriends(left: number, right: number) {
+      if (phase === 'title') return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.y > LAVA_Y + 8) continue;
+        // a bit to one side, so people on the same rock don't hide each other
+        const x = v.x - 26 + (o.id % 3) * 9;
+        if (x < left + 30) nameTag(ctx, { name: `◀ ${o.name}`, color: o.color }, left + 62, 150 + (o.id % 8) * 13, 11);
+        else if (x > right - 30) nameTag(ctx, { name: `${o.name} ▶`, color: o.color }, right - 78, 150 + (o.id % 8) * 13, 11);
+        else {
+          if (!rocks.some((r) => Math.abs(r.x - v.x) < 40)) drawRock({ x: Math.round(v.x / GAP) * GAP, top: v.t, seed: 0.5 });
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          ctx.translate(x, v.y);
+          drawJumper(ctx, o.char, 46, { arms: v.m === 'jump' ? 1 : v.m === 'fall' ? 0.8 : 0.15, ko: v.m === 'fall', facing: 1, t: clock + o.id });
+          ctx.restore();
+          nameTag(ctx, o, x, v.y - 54 - (o.id % 3) * 11, 11);
+        }
+      }
     }
 
     function drawSay() {
@@ -901,6 +1018,7 @@ const game: GameModule = {
       }
       ctx.globalAlpha = 1;
 
+      drawFriends(left, right);
       for (const r of rocks) if (r.top < H) drawRock(r);
       drawMan();
       drawLava(left, right);
@@ -931,6 +1049,10 @@ const game: GameModule = {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      if (phase !== 'title' && phase !== 'over') {
+        friends.score(score);
+        friends.share({ x: Math.round(man.x), y: Math.round(man.visible ? man.y : H), t: Math.round(rocks[cur]?.top ?? SAFE_TOP), m: phase });
+      }
       draw();
       raf = requestAnimationFrame(frame);
     };
@@ -942,7 +1064,9 @@ const game: GameModule = {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      friends.close();
       removeEventListener('keydown', onKey);
+      offChar();
       removeEventListener('resize', resize);
       root.innerHTML = '';
     };

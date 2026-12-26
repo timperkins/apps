@@ -113,3 +113,12 @@
 @keyframes smw-big { from { transform: scale(.3); opacity: 0; } }
 .smw.touch .smw-hud .smw-chip { font-size: 12px; padding: 4px 8px; }
 .smw.touch .smw-score div { font-size: 11px; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 480px) {
+  .smw-pad { gap: 8px; }
+  .smw-pad.l { left: 8px; }
+  .smw-pad.r { right: 8px; width: 156px; flex-wrap: wrap-reverse; justify-content: flex-end; }
+  .smw-pad button { width: 70px; height: 70px; }
+  .smw-pad button[data-b="16"] { width: 78px; height: 78px; }
+}

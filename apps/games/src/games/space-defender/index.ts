@@ -1,4 +1,5 @@
 import type { GameModule } from '../types';
+import { ownMusic } from '../../hub/ownmusic';
 
 // Space Defender runs as its own page (space-defender.html) in a frame, so its page-wide styles,
 // key handlers and game loop stay out of the hub and are all gone when the frame is removed.
@@ -11,7 +12,11 @@ const game: GameModule = {
     frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#05060f';
     root.appendChild(frame);
     const onMsg = (e: MessageEvent) => {
-      if (e.source === frame.contentWindow && (e.data as { type?: string } | null)?.type === 'games:exit') onExit();
+      if (e.source !== frame.contentWindow) return;
+      const msg = e.data as { type?: string; on?: boolean } | null;
+      if (msg?.type === 'games:exit') onExit();
+      // its own music is off until it's picked in the game's settings, so the War music plays until then
+      if (msg?.type === 'games:own-music') ownMusic(!!msg.on);
     };
     addEventListener('message', onMsg);
     frame.addEventListener('load', () => frame.contentWindow?.focus());

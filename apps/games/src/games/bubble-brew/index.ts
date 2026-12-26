@@ -5,8 +5,22 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { nameTag, together } from '../../net/together';
+
+/** Advanced mode's power cards. They last until you leave the game. */
+const CARDS: Card[] = [
+  { id: 'pay', icon: '🪙', name: 'Big tips', note: 'Everybody pays 15% more.' },
+  { id: 'calm', icon: '🎵', name: 'Nice music', note: 'Customers wait 20% longer.' },
+  { id: 'spoon', icon: '🥄', name: 'Fast stirring', note: 'Potions brew 20% faster.', max: 4 },
+  { id: 'twin', icon: '🧪', name: 'Lucky batch', note: 'More of your brews make twice as many potions.', max: 4 },
+  { id: 'thrift', icon: '🍄', name: 'Careful cook', note: 'More often you get an ingredient back.', max: 4 },
+  { id: 'vip', icon: '👑', name: 'Famous shop', note: 'More golden customers come by.', max: 3 },
+];
 
 const GAME_ID = 'bubble-brew';
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const SAVE_KEY = 'bubble-brew-v1';
 const INK = '#2a1424';
 
@@ -69,6 +83,8 @@ const POTIONS: Potion[] = [
 ];
 const keyOf = (mix: IId[]) => [...mix].sort().join('+');
 const RECIPE = new Map(POTIONS.map((p) => [keyOf(p.mix), p]));
+/** What the owl asks to name one ingredient of a recipe. It never tells the last one. */
+const clueCost = (p: Potion, told: number) => (10 + 15 * potTier(p)) * (told + 1);
 const potTier = (p: Potion) => Math.max(...p.mix.map((i) => ING[i].tier));
 const potValue = (p: Potion) => Math.round(p.mix.reduce((a, i) => a + ING[i].price, 0) * 2.6 + 6 * potTier(p) + (p.id === 'everything' ? 400 : 0));
 
@@ -86,14 +102,14 @@ const UPS: { id: UId; name: string; e: string; desc: (l: number) => string; cost
 ];
 const STAR_XP = [0, 0, 25, 80, 180, 360, 650, 1100]; // xp needed for 1..7 stars
 
-interface Critter { kind: number; color: string; potion: string; patience: number; max: number; x: number; leaving: number; happy: boolean }
+interface Critter { kind: number; color: string; potion: string; patience: number; max: number; x: number; leaving: number; happy: boolean; vip?: boolean }
 interface Plot { ing: IId | null; at: number; ms: number }
 interface Save {
   coins: number; xp: number; pantry: Partial<Record<IId, number>>; stock: Record<string, number>; found: string[]; up: Partial<Record<UId, number>>;
-  plots: Plot[]; served: number; brewed: number; muted: boolean; won: boolean; tried: string[];
+  plots: Plot[]; served: number; brewed: number; muted: boolean; won: boolean; tried: string[]; /** Ingredients the owl has told you, by recipe. */ clues: Record<string, number>;
 }
 function loadSave(): Save {
-  const f: Save = { coins: 30, xp: 0, pantry: { shroom: 3, mint: 3, dew: 3, honey: 2 }, stock: {}, found: [], up: {}, plots: [{ ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }], served: 0, brewed: 0, muted: false, won: false, tried: [] };
+  const f: Save = { clues: {}, coins: 30, xp: 0, pantry: { shroom: 3, mint: 3, dew: 3, honey: 2 }, stock: {}, found: [], up: {}, plots: [{ ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }, { ing: null, at: 0, ms: 0 }], served: 0, brewed: 0, muted: false, won: false, tried: [] };
   try { return { ...f, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return f; }
 }
 
@@ -224,6 +240,27 @@ const game: GameModule = {
     let catT = 0;
     let splash: { t: number; color: string } | null = null;
     let lastStars = stars();
+    // Advanced mode: rush hours and a power card for every 6 customers
+    let rush = 0, rushIn = 60, servedNow = 0;
+    resetPerks();
+
+    // ---------- friends
+    // Every player keeps their own shop. A friend's sale sends you a tip, and a friend's discovery sends you a hint.
+    let earned = 0;
+    const friends = together<{ x: number }>(root, { game: GAME_ID, unit: ' 🪙' });
+    friends.playing(true);
+    friends.listen<{ pay: number }>('sold', (from, d) => {
+      const tip = Math.max(1, Math.round(Math.min((Number(d?.pay) || 0) * 0.2, 10 + save.xp / 2)));
+      save.coins += tip;
+      toast(`${esc(from.name)} sold a potion! You got a tip: <b>🪙 ${tip}</b>`);
+      persist(); render();
+    });
+    friends.listen<{ id: string }>('found', (from, d) => {
+      const p = POTIONS.find((x) => x.id === d?.id);
+      if (!p) return;
+      const hint = save.found.includes(p.id) ? '' : ` Psst: it has ${ING[p.mix[0]].e} ${ING[p.mix[0]].name} in it.`;
+      toast(`📖 ${esc(from.name)} found <b>${p.name}</b>!${hint}`);
+    });
 
     // ---------- customers
     function brewablePotions() {
@@ -241,8 +278,10 @@ const game: GameModule = {
       else if (unknown.length && (r < 0.75 || !known.length)) p = unknown[(Math.random() * unknown.length) | 0];
       else p = (known.length ? known : pool)[(Math.random() * (known.length || pool.length)) | 0];
       const k = (Math.random() * CRITTERS.length) | 0;
-      const max = 55 + 14 * ul('cozy') + potTier(p) * 10;
-      queue.push({ kind: k, color: CRITTERS[k].color, potion: p.id, patience: max, max, x: 1.3, leaving: 0, happy: false });
+      const vip = advanced() && Math.random() < 0.14 + 0.08 * perk('vip');
+      const max = (55 + 14 * ul('cozy') + potTier(p) * 10) * (1 + 0.2 * perk('calm')) * (vip ? 0.65 : 1);
+      if (vip) toast('👑 A golden customer! They pay five times as much, but they’re in a hurry.');
+      queue.push({ kind: k, color: CRITTERS[k].color, potion: p.id, patience: max, max, x: 1.3, leaving: 0, happy: false, vip });
       sfx.bell();
     }
     function serve(c: Critter, byCat = false) {
@@ -250,12 +289,15 @@ const game: GameModule = {
       if ((save.stock[p.id] ?? 0) <= 0) return false;
       save.stock[p.id]--;
       const tip = c.patience / c.max;
-      const pay = Math.round(potValue(p) * (1 + 0.12 * ul('shelf')) * (1 + tip * (0.3 + 0.08 * ul('cozy'))));
+      const pay = Math.round(potValue(p) * (1 + 0.12 * ul('shelf')) * (1 + tip * (0.3 + 0.08 * ul('cozy'))) * (1 + 0.15 * perk('pay')) * (c.vip ? 5 : 1) * (rush > 0 ? 2 : 1) * (modOn('rich') ? 5 : 1));
+      earned += pay; friends.score(earned); friends.send('sold', { pay });
       save.coins += pay; save.xp += 3 + potTier(p) * 3; save.served++;
       c.happy = true; c.leaving = 1;
       sfx.coin();
       toast(`${byCat ? '🐈 ' : ''}${CRITTERS[c.kind].name} paid <b>🪙 ${pay}</b> for ${p.name}!`);
       recordStat(GAME_ID, 'Customers served');
+      gameEvent('coin');
+      if (++servedNow % 6 === 0) offerCards(`${servedNow} happy customers!`, CARDS);
       persist(); checkStars(); render();
       return true;
     }
@@ -272,18 +314,21 @@ const game: GameModule = {
     // ---------- brewing
     function addToPot(id: IId) {
       if (brewing) return;
-      if ((save.pantry[id] ?? 0) <= 0) { toast(`No ${ING[id].name} left. Buy some at the 🧺 Market or grow it in the 🌱 Garden.`); return; }
+      if ((save.pantry[id] ?? 0) <= 0 && !modOn('endless')) { toast(`No ${ING[id].name} left. Buy some at the 🧺 Market or grow it in the 🌱 Garden.`); return; }
       if (pot.length >= slots()) { toast('The cauldron is full! Press Stir.'); return; }
-      save.pantry[id]!--; pot.push(id); sfx.plop(); render();
+      if (!modOn('endless')) save.pantry[id]!--;
+      pot.push(id); sfx.plop(); render();
     }
     function takeFromPot(i: number) {
       if (brewing || !pot[i]) return;
       const id = pot.splice(i, 1)[0];
-      save.pantry[id] = (save.pantry[id] ?? 0) + 1; render();
+      if (!modOn('endless')) save.pantry[id] = (save.pantry[id] ?? 0) + 1;
+      render();
     }
+    const clues = (p: Potion) => save.clues[p.id] ?? 0;
     function stir() {
       if (brewing || pot.length < 2) { if (pot.length < 2) toast('Put in at least 2 ingredients.'); return; }
-      const max = Math.max(1, 4 - 0.7 * ul('stir'));
+      const max = modOn('quick') ? 0.2 : Math.max(1, 4 - 0.7 * ul('stir')) * Math.pow(0.8, perk('spoon'));
       brewing = { t: 0, max, mix: [...pot] }; pot = []; render();
     }
     function finishBrew() {
@@ -301,11 +346,13 @@ const game: GameModule = {
         toast(`🤢 Gloopy sludge! ${close && close.mix.length <= slots() ? 'It smelled <b>almost right</b>... maybe it needs one more thing?' : near ? 'Hmm, <b>one</b> of those was right for something!' : 'That doesn\'t make anything.'}`);
         persist(); render(); return;
       }
-      const n = 1 + ul('batch');
+      const n = (1 + ul('batch') + (modOn('batch') ? 3 : 0)) * (Math.random() < 0.18 * perk('twin') ? 2 : 1);
+      if (Math.random() < 0.18 * perk('thrift')) { const back = mix[(Math.random() * mix.length) | 0]; save.pantry[back] = (save.pantry[back] ?? 0) + 1; }
       save.stock[p.id] = (save.stock[p.id] ?? 0) + n; save.brewed += n; save.xp += 1;
       recordStat(GAME_ID, 'Potions brewed', n);
       splash = { t: 1, color: p.color === 'rainbow' ? '#ff8ad8' : p.color };
       if (!save.found.includes(p.id)) {
+        friends.send('found', { id: p.id });
         save.found.push(p.id); save.xp += 8 + potTier(p) * 6;
         recordBest(GAME_ID, 'Recipes found', save.found.length);
         sfx.found();
@@ -319,7 +366,7 @@ const game: GameModule = {
     }
 
     // ---------- garden
-    function growMs(id: IId) { return ING[id].grow * 1000 * Math.pow(0.8, ul('fert')); }
+    function growMs(id: IId) { return ING[id].grow * 1000 * Math.pow(0.8, ul('fert')) * (modOn('green') ? 0.1 : 1); }
     function plotTap(i: number) {
       const pl = save.plots[i];
       if (!pl) return;
@@ -346,9 +393,15 @@ const game: GameModule = {
     const cardQueue: string[] = [];
     function showCard(html: string) { if (ov.classList.contains('show')) { cardQueue.push(html); return; } card.innerHTML = html; ov.classList.add('show'); }
     function closeCard() { ov.classList.remove('show'); const next = cardQueue.shift(); if (next) showCard(next); render(); }
+    /** The magic nose mod: is this what the customer's potion still needs? */
+    const sniffed = (id: IId) => {
+      const c = queue[0];
+      if (!modOn('nose') || !c || c.leaving) return false;
+      return POTIONS.find((x) => x.id === c.potion)!.mix.includes(id) && !pot.includes(id);
+    };
     const ingBtn = (i: Ing, extra = '') => {
       const open = tierOpen(i.tier), n = save.pantry[i.id] ?? 0;
-      return `<button class="bb-ing ${!open ? 'locked' : n ? '' : 'zero'}" ${extra} data-ing="${i.id}" title="${i.name}"><span class="e">${open ? i.e : '🔒'}</span><small>${open ? i.name : `${TIER_STARS[i.tier]}⭐`}</small>${open ? `<span class="n">${n}</span>` : ''}</button>`;
+      return `<button class="bb-ing ${!open ? 'locked' : n ? '' : 'zero'} ${open && sniffed(i.id) ? 'sniff' : ''}" ${extra} data-ing="${i.id}" title="${i.name}"><span class="e">${open ? i.e : '🔒'}</span><small>${open ? i.name : `${TIER_STARS[i.tier]}⭐`}</small>${open ? `<span class="n">${n}</span>` : ''}</button>`;
     };
     function render() {
       (wrap.querySelector('[data-h="coins"]') as HTMLElement).textContent = save.coins.toLocaleString();
@@ -383,7 +436,8 @@ const game: GameModule = {
       } else if (tab === 'book') {
         h = `<h3 class="bb-h">Recipe Book: ${save.found.length} of ${POTIONS.length} found</h3><div class="bb-shelf">${POTIONS.map((p) => {
           const f = save.found.includes(p.id), open = p.mix.every((i) => tierOpen(ING[i].tier));
-          return `<div class="bb-pot ${f ? '' : 'unknown'}"><canvas width="60" height="80" data-bottle="${f ? p.id : '?'}"></canvas><span><b>${f ? p.name : '???'}</b>${f ? p.mix.map((i) => ING[i].e).join(' + ') : `<i>${open ? p.hint : 'Needs ingredients you don\'t have yet.'}</i>`}<br><small>${p.mix.length} ingredients${f ? ` · sells 🪙 ${potValue(p)}` : ''}</small></span></div>`;
+          return `<div class="bb-pot ${f ? '' : 'unknown'}"><canvas width="60" height="80" data-bottle="${f ? p.id : '?'}"></canvas><span><b>${f ? p.name : '???'}</b>${f ? p.mix.map((i) => ING[i].e).join(' + ') : `<i>${open ? p.hint : 'Needs ingredients you don\'t have yet.'}</i>`}${!f && open && clues(p) ? `<br><b>${p.mix.slice(0, clues(p)).map((i) => ING[i].e).join(' + ')} + ?</b>` : ''}<br><small>${p.mix.length} ingredients${f ? ` · sells 🪙 ${potValue(p)}` : ''}</small>
+            ${!f && open && clues(p) < p.mix.length - 1 ? `<button class="bb-btn sm" data-clue="${p.id}">🦉 Ask the owl: 🪙 ${clueCost(p, clues(p))}</button>` : ''}</span></div>`;
         }).join('')}</div>`;
       } else {
         h = `<div class="bb-ups">${UPS.map((u) => {
@@ -438,6 +492,7 @@ const game: GameModule = {
       // customer at the counter
       queue.forEach((c, i) => {
         const x = W * (0.82 + c.x * 0.3) + i * 70, y = H * 0.55;
+        if (c.vip && !c.leaving) { ctx.font = '30px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = 'rgba(255,214,70,.35)'; ctx.beginPath(); ctx.arc(x, y, 58 + Math.sin(t * 4) * 4, 0, 7); ctx.fill(); ctx.fillText('👑', x, y - 62); }
         if (i === 0 || c.x > 0) drawCritter(ctx, c.kind, c.color, x, y, Math.min(1, H / 260), t, c.happy, c.patience < c.max * 0.25 && !c.happy);
       });
       ctx.fillStyle = '#c88a4a'; ctx.fillRect(W * 0.62, H * 0.66, W * 0.38, H * 0.34); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(W * 0.62, H * 0.66, W * 0.38 + 4, H * 0.34 + 4);
@@ -494,6 +549,10 @@ const game: GameModule = {
         for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, d = (1 - splash.t) * kr * 1.4; ctx.fillStyle = splash.color; ctx.beginPath(); ctx.arc(kx + Math.cos(a) * d, ky - kr * 0.4 + Math.sin(a) * d * 0.6 - (1 - splash.t) * 20, 6, 0, 7); ctx.fill(); }
         ctx.globalAlpha = 1;
       }
+      if (rush > 0) {
+        ctx.fillStyle = `rgba(255,190,60,${0.1 + 0.05 * Math.sin(t * 6)})`; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#ffd84a'; ctx.fillRect(0, H - 6, W * (rush / 30), 6);
+      }
       // speech bubble with the order
       const c = queue[0];
       if (c && c.x <= 0.05 && !c.leaving) {
@@ -529,13 +588,17 @@ const game: GameModule = {
       if (splash) { splash.t -= dt * 1.5; if (splash.t <= 0) splash = null; }
       if (brewing) { brewing.t += dt; if (brewing.t >= brewing.max) finishBrew(); }
       if (!ov.classList.contains('show')) {
-        nextCustomer -= dt;
-        if (nextCustomer <= 0 && queue.length < 3) { newCustomer(); nextCustomer = Math.max(5, 16 - 2.2 * ul('sign')) * (0.7 + Math.random() * 0.6); }
+        if (advanced()) {
+          if (rush > 0) { rush -= dt; if (rush <= 0) { rushIn = 80 + Math.random() * 40; toast('Rush hour is over. Phew!'); } }
+          else if ((rushIn -= dt) <= 0) { rush = 30; toast('🔔 RUSH HOUR! Everybody pays double for 30 seconds!'); sfx.bell(); }
+        } else rush = 0;
+        nextCustomer -= dt * (rush > 0 ? 3 : 1);
+        if (nextCustomer <= 0 && queue.length < (rush > 0 ? 5 : 3)) { newCustomer(); nextCustomer = Math.max(5, 16 - 2.2 * ul('sign')) * (0.7 + Math.random() * 0.6); }
         const before = queue[0];
         for (let i = 0; i < queue.length; i++) {
           const c = queue[i];
           if (c.leaving) { c.leaving -= dt; c.x += dt * 1.2; continue; }
-          if (i === 0) { c.x = Math.max(0, c.x - dt * 1.5); if (c.x <= 0.05) c.patience -= dt; }
+          if (i === 0) { c.x = Math.max(0, c.x - dt * 1.5); if (c.x <= 0.05 && !modOn('patient')) c.patience -= dt; }
           else c.x = Math.max(0.15, c.x - dt);
           if (c.patience <= 0) { c.leaving = 1; toast(`😢 ${CRITTERS[c.kind].name} got tired of waiting.`); }
         }
@@ -550,6 +613,13 @@ const game: GameModule = {
       uiT -= dt;
       if (uiT <= 0) { uiT = 1; if (tab === 'garden' && picking < 0) render(); else if (tab === 'brew') { const want = queue[0] && queue[0].x <= 0.05 && !queue[0].leaving; const has = !!body.querySelector('[data-a="serve"]'); if (want !== has) render(); } }
       draw(now / 1000);
+      friends.share({ x: 0 });
+      // friends watch from the corner of the shop
+      friends.others().slice(0, 7).forEach((o, i) => {
+        const x = 24 + i * 40, y = H - 8;
+        drawBlocky(ctx, x, y + Math.sin(now / 300 + i) * 1.5, 40, lookOf(o.char));
+        nameTag(ctx, o, x, y - 46, 10);
+      });
       card.querySelectorAll<HTMLCanvasElement>('[data-bottle]').forEach((c) => { const p = POTIONS.find((x) => x.id === c.dataset.bottle); const pc = c.getContext('2d')!; pc.clearRect(0, 0, c.width, c.height); drawBottle(pc, c.width / 2, c.height * 0.58, c.width / 30, p?.color ?? '#888', now / 1000, true); });
     };
 
@@ -565,6 +635,16 @@ const game: GameModule = {
       if (pl) { plotTap(Number(pl.dataset.plot)); return; }
       const pt = el.closest<HTMLElement>('[data-plant]');
       if (pt) { plant(pt.dataset.plant as IId); return; }
+      const cl = el.closest<HTMLElement>('[data-clue]');
+      if (cl) {
+        const p = POTIONS.find((x) => x.id === cl.dataset.clue)!, c = clueCost(p, clues(p));
+        if (save.coins < c) { toast(`The owl wants 🪙 ${c}.`); return; }
+        save.coins -= c;
+        save.clues[p.id] = clues(p) + 1;
+        const i = ING[p.mix[clues(p) - 1]];
+        sfx.bell(); toast(`🦉 Hoo! It needs ${i.e} <b>${i.name}</b>.`);
+        persist(); render(); return;
+      }
       const by = el.closest<HTMLElement>('[data-buy]');
       if (by) {
         const i = ING[by.dataset.buy as IId], n = Number(by.dataset.n), c = i.price * n;
@@ -622,6 +702,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       clearInterval(saveTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

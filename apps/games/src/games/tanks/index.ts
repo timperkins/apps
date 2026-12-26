@@ -8,8 +8,11 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordBest, recordStat } from '../../hub/account';
+import { aimAt } from '../../hub/mods/aim';
+import { onMods } from '../../hub/mods/state';
 import { partyHosted, partyName, partyTicket } from '../../party/link';
 import {
+  GADGETS, gadgetOf, sideKey, type GadgetKey,
   BASE_STATS, DEFAULT_BOTS, FFA, FREE_SUPERS, LOBBY, MAX_BOTS, MAX_PLAYERS, MODES, PERM_MAX, SHAPES, SHOP, STATS, SUPERS, SUPER_EVERY, SUPER_MAX_AGAIN,
   TANK_R, TEAMS, TEAM_COLORS, TEAM_NAMES, WRONG_NAME_SECS, WRONG_NAME_TEXT, nameCode, permCost, statsFor, superOf, type Mode, type PerkKey, type StatKey, type SuperKey, type Zone,
 } from './data';
@@ -32,6 +35,8 @@ interface Save {
   perm: Partial<Record<StatKey, number>>; sup: SuperKey[];
   /** What the host picked last time. */
   mode: Mode; bots: number;
+  /** The special move you picked. */
+  gad: GadgetKey;
 }
 function loadSave(): Save {
   try {
@@ -40,8 +45,9 @@ function loadSave(): Save {
       diamonds: Math.max(0, Number(s.diamonds) || 0), owned: Array.isArray(s.owned) ? s.owned : [], off: Array.isArray(s.off) ? s.off : [],
       perm: s.perm && typeof s.perm === 'object' ? s.perm : {}, sup: Array.isArray(s.sup) ? s.sup : [],
       mode: s.mode === 'messed' ? 'messed' : 'good', bots: Number.isFinite(s.bots) ? Math.max(0, Math.min(MAX_BOTS, Number(s.bots))) : DEFAULT_BOTS,
+      gad: gadgetOf(s.gad).k,
     };
-  } catch { return { diamonds: 0, owned: [], off: [], perm: {}, sup: [], mode: 'good', bots: DEFAULT_BOTS }; }
+  } catch { return { diamonds: 0, owned: [], off: [], perm: {}, sup: [], mode: 'good', bots: DEFAULT_BOTS, gad: 'repair' }; }
 }
 /** The normal upgrades you can buy for keeps: every one but the last (Bullet range). */
 const PERM_STATS = BASE_STATS.slice(0, -1);
@@ -60,6 +66,7 @@ const game: GameModule = {
         <div class="tk-supers" hidden></div>
         <div class="tk-ups"></div>
         <div class="tk-xp" hidden><div class="tk-xpbar"><i></i></div><span></span></div>
+        <button class="tk-gadget" data-a="gadget" hidden><span></span><b></b><i></i></button>
         <div class="tk-stick" hidden><i></i></div>
         <div class="tk-stick aim" hidden><i></i></div>
         <div class="tk-dead" hidden></div>
@@ -74,7 +81,7 @@ const game: GameModule = {
     const ctx = canvas.getContext('2d')!;
     const screen = $('.tk-screen'), play = $('.tk-play');
     const infoEl = $('.tk-info'), diaEl = $('.tk-dia'), boardEl = $('.tk-board'), toastsEl = $('.tk-toasts'), bannerEl = $('.tk-banner');
-    const supersEl = $('.tk-supers'), upsEl = $('.tk-ups'), xpEl = $('.tk-xp'), deadEl = $('.tk-dead');
+    const supersEl = $('.tk-supers'), upsEl = $('.tk-ups'), xpEl = $('.tk-xp'), deadEl = $('.tk-dead'), gadEl = $('.tk-gadget');
     const shopEl = $('.tk-shop'), inviteEl = $('.tk-invite'), pauseEl = $('.tk-pause');
     const moveStick = el.querySelector<HTMLDivElement>('.tk-stick:not(.aim)')!, aimStick = $('.tk-stick.aim');
     const touchMode = matchMedia('(pointer: coarse)').matches;
@@ -84,7 +91,13 @@ const game: GameModule = {
     const writeSave = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     const activePerks = () => save.owned.filter((k) => !save.off.includes(k));
     let look = loadLook();
-    const loadout = () => ({ look: packLook(look), perks: activePerks(), perm: save.perm, sup: save.sup });
+    const loadout = () => ({ look: packLook(look), perks: activePerks(), perm: save.perm, sup: save.sup, gad: save.gad });
+    const gadgetPicker = () => `<div class="tk-gads" role="radiogroup" aria-label="Gadget"><p>Your gadget${touchMode ? '' : ' (press <b>E</b>)'}</p>${GADGETS.map((g) => `<button role="radio" data-gad="${g.k}" aria-checked="${save.gad === g.k}" title="${g.text}"><span>${g.icon}</span>${g.name}</button>`).join('')}<small>${gadgetOf(save.gad).text}</small></div>`;
+    /** Picking a gadget, in the menu or the Esc menu. */
+    function pickGadget(k: string, box: HTMLElement) {
+      save = loadSave(); save.gad = gadgetOf(k).k; writeSave();
+      box.outerHTML = gadgetPicker();
+    }
 
     // ---------- session ----------
     let host: Host | null = null;
@@ -105,6 +118,7 @@ const game: GameModule = {
     const beams: Beam[] = [];
     let meInfo: MeInfo | null = null;
     let counts: number[] = [];
+    let towers: number[][] = [], turrets: number[][] = [];
     const shown = new Map<number, { x: number; y: number; a: number; ta: number; tx: number; ty: number; tA: number; tTa: number; tp: number }>();
     const me = { x: LOBBY_SPAWN.x, y: LOBBY_SPAWN.y, a: 0, ta: 0, tp: -1 };
     const particles: Particle[] = [];
@@ -148,6 +162,7 @@ const game: GameModule = {
         <label class="tk-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
         <div class="tk-modes" role="radiogroup" aria-label="Mode">${MODES.map((m) => `<button role="radio" data-mode="${m.k}" aria-checked="${save.mode === m.k}"><b>${m.name}</b><small>${m.text}</small></button>`).join('')}</div>
         <label class="tk-bots">🤖 Bots: <b>${save.bots}</b><input type="range" min="0" max="${MAX_BOTS}" step="1" value="${save.bots}" aria-label="How many bots"></label>
+        ${gadgetPicker()}
         <button class="tk-go" data-a="host">Host a game<small>Friends join with a QR code or a code</small></button>
         <button class="tk-ghost" data-a="solo">Play with bots</button>
         <button class="tk-ghost tk-custom-btn" data-a="custom"><canvas width="96" height="96" aria-hidden="true"></canvas>🎨 Customize your tank</button>
@@ -179,6 +194,8 @@ const game: GameModule = {
       screen.onclick = async (e) => {
         const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a;
         const md = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]')?.dataset.mode as Mode | undefined;
+        const gb = (e.target as HTMLElement).closest<HTMLElement>('[data-gad]');
+        if (gb) { pickGadget(gb.dataset.gad!, gb.parentElement!); return; }
         if (md) {
           save = loadSave(); save.mode = md; writeSave();
           screen.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === md)));
@@ -343,7 +360,7 @@ const game: GameModule = {
 
     function applySnap(s: Extract<ToFriend, { t: 's' }>) {
       const prevZone = zone;
-      zone = s.z; seed = s.seed; counts = s.cnt;
+      zone = s.z; seed = s.seed; counts = s.cnt; towers = s.W ?? []; turrets = s.U ?? [];
       if (zone !== prevZone) onZone(prevZone);
       const prevInfo = meInfo;
       meInfo = s.me;
@@ -380,6 +397,12 @@ const game: GameModule = {
         toast(touchMode ? 'Left thumb drives. Right thumb aims and shoots.' : 'Arrow keys or WASD drive. Aim with the mouse. Space bar (or click) shoots.');
         toast('Shoot shapes for XP: the more sides, the more XP. Destroy tanks for diamonds!');
         if (meInfo?.mode === 'good') toast('Good mode: you get to pick just 1 super upgrade, so choose well!');
+        // a bit later, so the first tips aren't pushed off the screen
+        setTimeout(() => {
+          if (!playing || !isArena(zone)) return;
+          toast('🗼 Take a power tower: stay in its circle for 5 seconds. Stars on your map show where they are.');
+          toast(`${gadgetOf(save.gad).icon} Your gadget is ${gadgetOf(save.gad).name}: ${touchMode ? 'tap the round button' : 'press E'}. Pick another one in the ☰ menu.`);
+        }, 4500);
       }
     }
 
@@ -441,6 +464,19 @@ const game: GameModule = {
           tone(1200, 0.2, 'triangle');
           break;
         }
+        case 'cap': {
+          const n = (f.n ?? 0) * (activePerks().includes('drill') ? 2 : 1);
+          burst(f.x!, f.y!, '#ffe14d', 26, 260);
+          if (n) { save = loadSave(); save.diamonds += n; writeSave(); recordStat(GAME_ID, 'Towers taken'); recordStat(GAME_ID, 'Diamonds earned', n); }
+          banner(n ? `Tower taken! +${n} 💎` : `${f.text} took a tower for your team!`, 2);
+          tone(700, 0.15, 'triangle'); setTimeout(() => tone(1050, 0.25, 'triangle'), 130);
+          break;
+        }
+        case 'wave':
+          if (!near) break;
+          particles.push({ x: f.x!, y: f.y!, vx: 0, vy: 0, life: 0.5, max: 0.5, color: '#ffffff', size: 1, ring: f.n });
+          tone(70, 0.4, 'sawtooth');
+          break;
         case 'push': {
           const p = move(curMap(), me.x, me.y, f.dx ?? 0, f.dy ?? 0, TANK_R);
           me.x = p.x; me.y = p.y;
@@ -502,7 +538,7 @@ const game: GameModule = {
       const arena = isArena(zone), i = meInfo;
       infoEl.innerHTML = !arena
         ? `<b>🚀 Space</b>${code ? ` · Code <b class="tk-codetag">${code}</b>` : ''}<small>Drive into a portal</small>`
-        : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="tk-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed</small>`;
+        : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="tk-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed · 🗼 ${towers.filter((w) => i && w[0] === sideKey(i.team, myId)).length}/${towers.length}</small>`;
       xpEl.hidden = !arena || !i;
       if (arena && i) {
         xpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, (i.xp / i.need) * 100)}%`;
@@ -511,10 +547,37 @@ const game: GameModule = {
         const tail = i.mode === 'good' && picked ? `${superOf(Object.keys(i.sup)[0])?.icon ?? ''} ${superOf(Object.keys(i.sup)[0])?.name ?? ''}` : `super upgrade in ${toSuper} level${toSuper === 1 ? '' : 's'}`;
         xpEl.querySelector('span')!.textContent = `Level ${i.lv} · ${i.xp}/${i.need} XP · ${tail}`;
       }
+      gadgetButton();
       upgradesPanel();
       superPanel();
       leaderboard();
       deadPanel();
+    }
+
+    let gadKey = '';
+    function gadgetButton() {
+      const i = meInfo, show = !!i && isArena(zone) && i.alive && !!i.gad;
+      gadEl.hidden = !show;
+      if (!i || !show) return;
+      const g = gadgetOf(i.gad), left = Math.ceil(i.gcd);
+      gadEl.style.setProperty('--left', `${Math.min(1, i.gcd / g.secs) * 100}%`);
+      const key = `${g.k}|${left}`;
+      if (key === gadKey) return;
+      if (gadKey.startsWith(`${g.k}|`) && !left) tone(880, 0.12, 'triangle');
+      gadKey = key;
+      gadEl.classList.toggle('ready', !left);
+      gadEl.title = `${g.name}: ${g.text}`;
+      gadEl.setAttribute('aria-label', g.name);
+      gadEl.querySelector('span')!.textContent = g.icon;
+      gadEl.querySelector('b')!.textContent = left ? String(left) : touchMode ? '' : 'E';
+    }
+    function useGadget() {
+      const i = meInfo;
+      if (!i?.alive || !isArena(zone) || !shopEl.hidden || !pauseEl.hidden) return;
+      if (i.gcd > 0) return;
+      if (i.gad === 'repair' && !tanks.some((x) => x.id === myId && x.hp < x.maxHp)) { toast('🔧 You have full health already.'); return; }
+      send({ t: 'gadget' });
+      tone(600, 0.15, 'triangle');
     }
 
     function upgradesPanel() {
@@ -644,12 +707,17 @@ const game: GameModule = {
       pauseEl.hidden = false;
       pauseEl.innerHTML = `<div class="tk-card"><h2>Menu</h2><p>The game keeps going for everyone else.</p>
         <button class="tk-go" data-a="resume">Keep playing</button>
+        ${gadgetPicker()}
         ${isArena(zone) ? '<button class="tk-ghost" data-a="space">Back to space</button>' : ''}
         <button class="tk-ghost" data-a="leave">Leave game</button></div>`;
     }
 
+    // pointerdown, not click: on phones a second finger never makes a click
+    gadEl.addEventListener('pointerdown', (e) => { e.preventDefault(); useGadget(); });
     play.addEventListener('click', (e) => {
       const tgt = e.target as HTMLElement;
+      const gb = tgt.closest<HTMLElement>('[data-gad]');
+      if (gb) { pickGadget(gb.dataset.gad!, gb.parentElement!); sendLoadout(); return; }
       const up = tgt.closest<HTMLElement>('[data-up]')?.dataset.up;
       if (up) { send({ t: 'up', k: up as StatKey }); tone(760, 0.08, 'triangle'); return; }
       const sk = tgt.closest<HTMLElement>('[data-super]')?.dataset.super;
@@ -738,6 +806,7 @@ const game: GameModule = {
         if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
         const n = Number(k);
         if (!e.repeat && n >= 1 && n <= BASE_STATS.length && meInfo && meInfo.pts > 0) send({ t: 'up', k: BASE_STATS[n - 1].k });
+        if (!e.repeat && (k === 'e' || k === 'shift')) useGadget();
         keys.add(k);
       } else keys.delete(k);
     };
@@ -802,7 +871,7 @@ const game: GameModule = {
       if (friend && byMe) friend.close();
       friend = null; host = null;
       names.clear(); looks.clear(); shown.clear(); keyToId.clear(); sendTo.clear(); maps.clear();
-      tanks = []; bullets = []; meInfo = null; counts = [];
+      tanks = []; bullets = []; towers = []; turrets = []; meInfo = null; counts = [];
       code = ''; myId = -1; zone = LOBBY;
     }
 
@@ -930,7 +999,7 @@ const game: GameModule = {
       });
       if (i && !i.alive && isArena(zone)) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
       const view = {
-        map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, tracker: activePerks().includes('tracker'),
+        map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, towers, turrets, tracker: activePerks().includes('tracker'),
         bullets: age ? bullets.map((b) => ({ ...b, x: b.x + b.vx * age, y: b.y + b.vy * age })) : bullets,
       };
       draw(ctx, W, H, view);
@@ -942,8 +1011,21 @@ const game: GameModule = {
     }
     raf = requestAnimationFrame(frame);
     showMenu();
+    // aim assist: enemy tanks on the screen
+    const stopAim = aimAt(() => {
+      const W = canvas.clientWidth, H = canvas.clientHeight, S = scaleFor(W, H), r = canvas.getBoundingClientRect();
+      const mine = tanks.find((x) => x.id === myId);
+      if (!isArena(zone)) return [];
+      return tanks.filter((x) => x.id !== myId && !(x.bits & F_DEAD) && (!mine || mine.team < 0 || x.team !== mine.team)).map((x) => {
+        const d = shown.get(x.id) ?? x;
+        return { x: r.left + W / 2 + (d.x - cam.x) * S, y: r.top + H / 2 + (d.y - cam.y) * S };
+      });
+    });
+    const stopMods = onMods(() => host?.retune());
 
     return () => {
+      stopAim();
+      stopMods();
       cancelAnimationFrame(raf);
       leave(true);
       window.removeEventListener('keydown', onKey);

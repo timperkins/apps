@@ -7,6 +7,8 @@ import { recordBest, recordStat } from '../../hub/account';
 import {
   AREAS, MAX_SAME, movesFor, RARITY_NAME, rng, SHOP, SPECIES, STARTERS, TYPES, VILLAGER_BEATEN, VILLAGER_HELLO, WILD, wildTable, xpToNext,
 } from './data';
+import { nameTag, together } from '../../net/together';
+import { drawBlocky, lookOf, stride } from '../../hub/blocky';
 import { drawCreature, drawPerson, portrait, type PersonLook } from './art';
 import { closeAudio, isMuted, setMuted, sfx } from './audio';
 import { maxHp, runBattle, type Bag, type Pet } from './battle';
@@ -222,10 +224,14 @@ const game: GameModule = {
         if (!canSpawn(area, x, y) || Math.hypot(x - player.x, y - player.y) < 6 || occupied(x, y)) continue;
         const legend = SPECIES[sp].rarity === 'legend';
         const [lo, hi] = legend ? [45, 50] : area.def.lv;
-        const lv = lo + Math.floor(Math.random() * (hi - lo + 1));
+        const lv = caveLv(lo + Math.floor(Math.random() * (hi - lo + 1)));
         wilds.push({ sp, lv, x, y, fx: x, fy: y, tx: x, ty: y, prog: 1, timer: 0.5 + Math.random() * 2, face: Math.random() < 0.5 ? 1 : -1 });
         return;
       }
+    }
+    /** A cave is the only way to the next city, so nothing in it is far stronger than your best pet. */
+    function caveLv(lv: number) {
+      return area.def.kind === 'cave' ? Math.min(lv, Math.max(3, ...teamPets().map((p) => p.l)) + 1) : lv;
     }
     const npcAt = (x: number, y: number) => area.npcs.find((n) => n.x === x && n.y === y);
     const occupied = (x: number, y: number) => !!npcAt(x, y) || wilds.some((w) => (w.x === x && w.y === y) || (w.tx === x && w.ty === y));
@@ -307,7 +313,7 @@ const game: GameModule = {
         }
         const [lo, hi] = n.lv;
         const lv = n.role === 'captain' ? Math.round(lo + ((hi - lo) * i) / Math.max(1, size - 1)) : lo + Math.floor(r() * (hi - lo + 1));
-        const p: Pet = { u: 0, s: sp.id, l: Math.max(2, lv), x: 0, h: 0 };
+        const p: Pet = { u: 0, s: sp.id, l: Math.max(2, n.role === 'battler' ? caveLv(lv) : lv), x: 0, h: 0 };
         p.h = maxHp(p);
         out.push(p);
       }
@@ -334,6 +340,7 @@ const game: GameModule = {
           const pet: Pet = { u: S.nextU++, s: p.s, l: p.l, x: 0, h: Math.max(1, p.h) };
           S.pets.push(pet);
           if (!S.caught.includes(p.s)) S.caught.push(p.s);
+          friends.send('caught', { s: p.s });
           if (S.team.length < 5) S.team.push(pet.u);
           recordStat(GAME_ID, 'Pets caught');
           recordBest(GAME_ID, 'Different pets', S.caught.length);
@@ -760,6 +767,16 @@ const game: GameModule = {
           },
         });
       }
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.a !== area.idx) continue;
+        list.push({ y: v.y, f: () => {
+          const x = (v.x + 0.5) * ts - cx, y = (v.y + 0.95) * ts - cy;
+          drawBlocky(ctx, x, y, ts * 1.03, lookOf(o.char), { look: v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0, back: v.dir === 3, walk: stride(t * 11, !!v.mov, v.dir === 1 ? -1 : v.dir === 2 ? 1 : 0) });
+          nameTag(ctx, o, x, y - ts * 1.15, Math.max(11, ts * 0.27));
+          if (v.fight) { ctx.font = `${ts * 0.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('⚔️', x, y - ts * 1.45); }
+        } });
+      }
       list.push({
         y: player.fy,
         f: () => drawPerson(ctx, PLAYER_LOOK, (player.fx + 0.5) * ts - cx, (player.fy + 0.95) * ts - cy, ts * 0.95, player.dir, player.prog < 1 ? player.step : 0),
@@ -776,11 +793,34 @@ const game: GameModule = {
       }
     }
 
+    // friends walk the same roads and catch their own pets
+    interface Seen { x: number; y: number; a: number; dir: number; mov: boolean; fight: boolean }
+    const friends = together<Seen>(el, {
+      game: 'catch-it', unit: ' pets', onChange: () => { if (mode !== 'title') friends.playing(true); },
+      mix: (a, b, f) => (a.a === b.a ? { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f } : b),
+    });
+    friends.listen<{ s?: number }>('caught', (from, d) => {
+      const sp = SPECIES[Number(d?.s)];
+      if (mode === 'title' || !sp) return;
+      S.bag.balls++;
+      if (mode !== 'battle') updateHud();
+      friends.say(`${from.name} caught ${sp.name}! You get a Catch Ball.`);
+    });
+    let friendsOn = false;
+    function withFriends() {
+      const on = mode !== 'title';
+      if (on !== friendsOn) { friendsOn = on; friends.playing(on); }
+      if (!on) return;
+      friends.score(S.caught.length);
+      friends.share({ x: +player.fx.toFixed(2), y: +player.fy.toFixed(2), a: area.idx, dir: player.dir, mov: player.prog < 1, fight: mode === 'battle' });
+    }
+
     function frame(now: number) {
       if (dead) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt;
+      withFriends();
       if (mode === 'walk' || mode === 'talk' || mode === 'fade') {
         if (mode === 'walk') updatePlayer(dt);
         updateWilds(dt);
@@ -1095,6 +1135,7 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     return () => {
+      friends.close();
       dead = true;
       if (mode !== 'title') save();
       stopBattle?.();

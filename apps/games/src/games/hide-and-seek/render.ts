@@ -1,8 +1,11 @@
 // H&S drawing: top-down village, characters, the bat, and the dark where you can't see.
+import { BURP, NOISES } from './noises';
 import {
   BARREL, BUSH, CRATE, FENCE, FLOWERS, GRASS, HAY, LOG, PAD, PLAZA, PUMPKIN, ROAD, STONE, TREE, WALL, WATER,
   canSee, sightPolygon, type GameMap,
 } from './map';
+import { animal, isAnimal } from './props';
+import { modOn } from '../../hub/mods/state';
 import { CHARACTERS, ECHO, HIDER, MOSS, SEEKER, SPOOK, VIEW, WATCH, type Decoy, type P, type Phase } from './sim';
 
 export interface Look { name: string; color: string; ch: number; }
@@ -18,6 +21,12 @@ export interface View {
   time: number;
   particles: Particle[];
   cam: { x: number; y: number };
+  gems: number[][];
+  /** Everybody shows until this host time (Advanced mode's radar). */ radar: number;
+  /** Prop Hunt: the animals, who's jumping from a stomp until when, and who's walking. */
+  animals?: { k: number; x: number; y: number; f: number; walking: boolean }[];
+  wiggle?: Map<number, number>; moving?: Set<number>;
+  stomps?: { x: number; y: number; at: number }[];
 }
 
 const TAU = Math.PI * 2;
@@ -34,6 +43,8 @@ export function canSeePlayer(v: View, o: P) {
   if (o.role === WATCH) return me.role === WATCH;
   if (!fog) return true;
   if (o.role === me.role) return true;
+  if (v.time < v.radar && v.phase === 'seek') return true;
+  if (me.role === SEEKER && modOn('xray') && v.phase === 'seek') return true;
   if (me.role === SEEKER && o.ch === SPOOK && v.time < o.ab) return false;
   if (me.role === SEEKER && v.phase === 'hide') return false;
   return canSee(v.map, me.x, me.y, o.x, o.y, VIEW);
@@ -67,6 +78,12 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     else if (t === TREE) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(X + S * 0.55, Y + S * 0.62, S * 0.5, S * 0.32, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#6b4424'; ctx.fillRect(X + S * 0.42, Y + S * 0.45, S * 0.16, S * 0.35); }
   }
 
+  // Prop Hunt's animals
+  for (const a of v.animals ?? []) {
+    if (!v.me || (v.phase !== 'end' && !canSee(m, v.me.x, v.me.y, a.x, a.y, VIEW))) continue;
+    animal(ctx, a.k, px(a.x), py(a.y), a.f, S, v.time + a.x, a.walking);
+  }
+
   // players and fakes
   const people: { p: P; fake?: boolean }[] = v.players.filter((p) => canSeePlayer(v, p)).map((p) => ({ p }));
   for (const d of v.decoys) {
@@ -80,7 +97,9 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     const L = v.look(p.id);
     const X = px(p.x), Y = py(p.y);
     if (p.blk) {
-      block(ctx, p.blk, X - S / 2, Y - S / 2, S);
+      // a stomp makes fakes jump
+      const w = v.time < (v.wiggle?.get(p.id) ?? 0) ? 1 : 0;
+      drawProp(ctx, p.blk, X + w * Math.sin(v.time * 40) * S * 0.08, Y - w * Math.abs(Math.sin(v.time * 12)) * S * 0.3, p.f, S, v.time, !!v.moving?.has(p.id));
       if (v.me && (v.me.role === HIDER || p.id === v.me.id)) { ctx.strokeStyle = 'rgba(140,255,120,.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(X - S / 2 + 1, Y - S / 2 + 1, S - 2, S - 2); ctx.setLineDash([]); }
       continue;
     }
@@ -125,6 +144,26 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   }
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m.tiles[y * m.w + x] === TREE) treeTop(ctx, px(x), py(y), S, x, y);
 
+  // Advanced mode: gems shine through the dark, and the radar sweeps over everything
+  for (const [gx, gy] of v.gems) {
+    const X = px(gx), Y = py(gy) + Math.sin(v.time * 3 + gx) * S * 0.08;
+    if (X < -S || X > W + S || Y < -S || Y > H + S) continue;
+    ctx.fillStyle = 'rgba(120,230,255,.28)'; ctx.beginPath(); ctx.arc(X, Y, S * (0.42 + 0.05 * Math.sin(v.time * 5)), 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5fe0ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(X, Y - S * 0.27); ctx.lineTo(X + S * 0.22, Y - S * 0.05); ctx.lineTo(X, Y + S * 0.27); ctx.lineTo(X - S * 0.22, Y - S * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  for (const s of v.stomps ?? []) {
+    const k = (v.time - s.at) / 0.7;
+    if (k < 0 || k > 1) continue;
+    ctx.strokeStyle = `rgba(255,190,90,${1 - k})`; ctx.lineWidth = S * 0.22 * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(px(s.x), py(s.y), S * 5.5 * k, 0, TAU); ctx.stroke();
+  }
+  if (v.time < v.radar) {
+    const k = 1 - ((v.radar - v.time) % 1);
+    ctx.strokeStyle = `rgba(110,255,150,${0.7 * (1 - k)})`; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, k * Math.hypot(W, H) / 2, 0, TAU); ctx.stroke();
+  }
+
   // names and hearts on top
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -156,6 +195,53 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     else { ctx.fillStyle = q.color; ctx.beginPath(); ctx.arc(px(q.x), py(q.y), S * q.size * (0.5 + a * 0.5), 0, TAU); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
+}
+
+/** What a hider turned into. */
+function drawProp(ctx: CanvasRenderingContext2D, k: number, X: number, Y: number, f: number, S: number, t: number, walking: boolean) {
+  if (isAnimal(k)) animal(ctx, k, X, Y, f, S, t, walking);
+  else if (k === TREE) {
+    ctx.fillStyle = '#6b4424'; ctx.fillRect(X - S * 0.08, Y - S * 0.05, S * 0.16, S * 0.35);
+    treeTop(ctx, X - S / 2, Y - S / 2, S, 3, 7);
+  } else block(ctx, k, X - S / 2, Y - S / 2, S);
+}
+
+/** How long a noise's ring stays, in seconds. */
+export const RING_TIME = 4.5;
+/** The noises you heard, right through the dark: a ring where it came from, or an arrow at the edge of the screen. */
+export function drawNoises(ctx: CanvasRenderingContext2D, W: number, H: number, cam: { x: number; y: number }, rings: { x: number; y: number; n: number; at: number; mine: boolean }[], t: number) {
+  const S = tileSize(W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const q of rings) {
+    const N = NOISES[q.n], age = t - q.at, a = Math.min(1, (RING_TIME - age) / 1.2) * (q.mine ? 0.55 : 1);
+    const X = W / 2 + (q.x - cam.x) * S, Y = H / 2 + (q.y - cam.y) * S, r = Math.max(0.55, N.r) * S;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const M = 46;
+    if (X > M && X < W - M && Y > M && Y < H - M) {
+      ctx.strokeStyle = N.color; ctx.fillStyle = N.color;
+      ctx.globalAlpha = a * 0.16; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.setLineDash(N.r ? [10, 8] : []); ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      // waves going out, more for the louder ones
+      for (let i = 0; i < (q.n === BURP ? 4 : 2); i++) { const k = age * 0.9 - i * 0.22; if (k <= 0 || k >= 1) continue; ctx.globalAlpha = a * (1 - k); ctx.lineWidth = q.n === BURP ? 7 : 3; ctx.beginPath(); ctx.arc(X, Y, r + k * S * (q.n === BURP ? 6 : 2), 0, TAU); ctx.stroke(); }
+      ctx.globalAlpha = a;
+      const pop = Math.min(1, age * 5), size = (q.n === BURP ? 34 : 20) * (0.5 + 0.5 * pop), shake = q.n === BURP && age < 1.3 ? Math.sin(age * 70) * 3 : 0;
+      ctx.font = `900 ${size}px system-ui, sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,14,24,.85)';
+      const s = `${N.icon} ${N.say}`, ly = Math.max(70, Y - r - size * 0.7);
+      ctx.strokeText(s, X + shake, ly); ctx.fillText(s, X + shake, ly);
+    } else {
+      const ang = Math.atan2(Y - H / 2, X - W / 2), kx = (W / 2 - M) / Math.abs(Math.cos(ang) || 1e-6), ky = (H / 2 - M) / Math.abs(Math.sin(ang) || 1e-6), d = Math.min(kx, ky);
+      ctx.translate(W / 2 + Math.cos(ang) * d, H / 2 + Math.sin(ang) * d);
+      const beat = 1 + Math.sin(age * 9) * 0.08;
+      ctx.scale(beat, beat);
+      ctx.save(); ctx.rotate(ang); ctx.fillStyle = N.color; ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(18, -15); ctx.lineTo(18, 15); ctx.fill(); ctx.restore();
+      ctx.fillStyle = 'rgba(14,20,34,.92)'; ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.fill();
+      ctx.strokeStyle = N.color; ctx.lineWidth = 3; ctx.stroke();
+      ctx.font = '22px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(N.icon, 0, -3);
+      ctx.font = '800 10px system-ui, sans-serif'; ctx.fillText(`${Math.round(Math.hypot(q.x - cam.x, q.y - cam.y))} steps`, 0, 15);
+    }
+    ctx.restore();
+  }
 }
 
 function hash(x: number, y: number) {

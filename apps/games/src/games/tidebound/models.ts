@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
-import { bakeRig, buildPerson, mat, toon, type Rig } from '../zombie-invasion/models';
+import { bakeRig, blockGeo, buildPerson, chibify, mat, toon, type Rig } from '../zombie-invasion/models';
 import { SYMBOLS, RING_NAMES, TREASURES } from './data';
 import {
   BOXES, BOW, COLUMNS, DECK_Y, GANGWAY, GATES, GATE_R, LEVERS, NEST_Y, PEDESTAL, QUARTER_Y, RAFTS, STATIONS, STERN, TABLETS, TEMPLE, VENTS,
@@ -330,52 +330,18 @@ export const WREN_LOOK: Character = { skin: '#c68a5a', hair: 'ponytail', hairCol
 export const PIP_LOOK: Character = { skin: '#f2c9a0', hair: 'curly', hairColor: '#e0443c', shirt: 'suit', shirtColor: '#9a5ae0', pants: 'pants', pantsColor: '#2c3e66', shoes: '#1a1a1a', hat: 'top', hatColor: '#5a2a8a', necklace: 'bowtie', cape: 'long', capeColor: '#f0c43a', glasses: 'round', bg: '#4fc3f7' };
 export const CORALIE_LOOK: Character = { skin: '#9a6440', hair: 'long', hairColor: '#2a1a10', shirt: 'stripes', shirtColor: '#2fbfb0', pants: 'skirt', pantsColor: '#e0443c', shoes: '#8a5a2b', hat: 'none', hatColor: '#e0443c', necklace: 'pearls', cape: 'none', capeColor: '#e0443c', glasses: 'none', bg: '#4fc3f7' };
 
-/** A person from My Character, holding a cutlass. Bram gets a big white beard. */
-const BONE_NAMES = new Set(['hips', 'torso', 'head', 'jaw', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR']);
-/** Scales what a bone holds (not the bones under it), and moves the bones under it to match. */
-function squash(bone: THREE.Object3D, k: THREE.Vector3, keep?: (o: THREE.Object3D) => THREE.Vector3 | null) {
-  for (const c of bone.children) {
-    c.position.multiply(k);
-    if (BONE_NAMES.has(c.name) || c instanceof THREE.Sprite) continue;
-    c.scale.multiply(keep?.(c) ?? k);
-  }
-}
-/** How far the inner body is lowered: the legs are about half as long, so the feet stay on the ground. */
-export const SAILOR_DROP = (0.94 - (0.02 + 0.92 * 0.5)) * 0.9;
 /** Height of a round sailor's chest and the top of their head (for swimming, tags and the camera). */
-export const SAILOR_CHEST = 0.63, SAILOR_TOP = 1.3;
+export const SAILOR_CHEST = 0.63, SAILOR_TOP = 1.35;
 
-/**
- * Tim: "your character should look ... less tall, they should just look pretty even and round small like isometric".
- * Short legs and body, wide and deep, a big head, stubby arms, 10% smaller overall. The hips stay at the same
- * height inside the body (the body group is lowered instead), so every pose that sets hips.position.y still works.
- */
-function roundUp(rig: Rig) {
-  const body = rig.root.children[0];
-  body.scale.multiplyScalar(0.9);
-  body.position.y = -SAILOR_DROP;
-  // the same numbers as the other new games' CHIBI (zombie-invasion/models.ts), so everyone looks alike
-  const legK = new THREE.Vector3(1.4, 0.5, 1.4), trunk = new THREE.Vector3(1.35, 0.66, 1.6), armK = new THREE.Vector3(1.35, 0.62, 1.35);
-  squash(rig.hips, new THREE.Vector3(1.3, 0.5, 1.3)); // the skirt, if any
-  for (const s of [0, 1]) {
-    squash(rig.leg[s], legK);
-    squash(rig.knee[s], legK, (o) => (o instanceof THREE.Mesh ? new THREE.Vector3(1.3, 1, 1.2) : null)); // the shoe keeps its height
-    squash(rig.arm[s], armK);
-    squash(rig.elbow[s], armK);
-    squash(rig.hand[s], new THREE.Vector3(1.35, 1.35, 1.35));
-  }
-  squash(rig.torso, trunk);
-  rig.head.scale.multiplyScalar(1.6);
-}
-
+/** A person from My Character, holding a cutlass. Bram gets a big white beard. */
 export function buildSailor(c: Character, opts: { beard?: string; cutlass?: boolean } = {}): Rig & { cutlass?: THREE.Object3D } {
   const rig = buildPerson(c);
   if (opts.beard) {
     const bm = mat(opts.beard, 0.9);
-    rig.head.add(mesh(new THREE.SphereGeometry(0.1, 14, 10).scale(1, 1.2, 0.7), bm, 0, 0.03, 0.07));
-    rig.head.add(mesh(new THREE.SphereGeometry(0.05, 10, 8).scale(1.6, 0.6, 0.8), bm, 0, 0.085, 0.1));
+    rig.head.add(mesh(blockGeo(0.24, 0.13, 0.1, 0.03, 1.1), bm, 0, 0.005, 0.082));
+    rig.head.add(mesh(blockGeo(0.13, 0.025, 0.03, 0.01), bm, 0, 0.1, 0.112));
   }
-  roundUp(rig);
+  chibify(rig);
   const baked = bakeRig(rig) as Rig & { cutlass?: THREE.Object3D };
   if (opts.cutlass !== false) {
     const cut = new THREE.Group();
@@ -563,6 +529,109 @@ export function buildLeviathan(): { g: THREE.Group; jaw: THREE.Group; lamp: THRE
     g.add(mesh(tg, skin));
   }
   return { g, jaw, lamp, eye, lampMat };
+}
+
+// ---------- the three great sea monsters ----------
+/** Thunderfin: a shark as long as three ships, with lightning stripes. */
+export function buildThunderfin(): THREE.Group {
+  const g = new THREE.Group();
+  const skin = toon({ map: canvasTex('fin', 256, 256, (c) => {
+    c.fillStyle = '#34507a'; c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = '#ffe25a'; c.lineWidth = 6; c.lineJoin = 'miter';
+    for (let k = 0; k < 7; k++) { c.beginPath(); let y = 20; const x = 18 + k * 36; c.moveTo(x, y); for (let n = 0; n < 5; n++) { y += 26; c.lineTo(x + (n % 2 ? 0 : 16), y); } c.stroke(); }
+  }) }), belly = toon({ color: '#e6eef2' }), dark = toon({ color: '#243a5c' });
+  g.add(mesh(new THREE.SphereGeometry(5, 28, 20).scale(0.85, 0.72, 2.9), skin, 0, 0, 0));
+  g.add(mesh(new THREE.SphereGeometry(4.7, 24, 14).scale(0.8, 0.6, 2.7), belly, 0, -1, 0.6));
+  // the tall fin everyone sees first
+  const fin = new THREE.Shape(); fin.moveTo(-3.6, 0); fin.quadraticCurveTo(-1, 6, -3.4, 8.6); fin.quadraticCurveTo(1.6, 6.4, 3.4, 0); fin.closePath();
+  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.7, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.15, bevelSegments: 1 }).translate(0, 0, -0.35).rotateY(-Math.PI / 2);
+  g.add(mesh(fg, dark, 0, 2.9, 0));
+  const tail = new THREE.Group(); tail.name = 'tail'; tail.position.set(0, 0, -12);
+  tail.add(mesh(new THREE.ConeGeometry(2.6, 9, 14).rotateX(-Math.PI / 2), skin, 0, 0, -3));
+  tail.add(mesh(fg.clone().scale(0.8, 0.8, 0.8), dark, 0, 0, -7), mesh(fg.clone().scale(0.6, -0.6, 0.6), dark, 0, 0, -7));
+  g.add(tail);
+  for (const s of [-1, 1]) {
+    const f = mesh(new THREE.SphereGeometry(2.4, 12, 8).scale(1.8, 0.16, 0.8), dark, s * 5.4, -1, 2.5); f.rotation.y = s * 0.5; f.rotation.z = -s * 0.25; g.add(f);
+    g.add(mesh(new THREE.SphereGeometry(0.75, 12, 10), mat('#ffffff'), s * 2.9, 1.2, 10), mesh(new THREE.SphereGeometry(0.42, 10, 8), mat('#101820'), s * 3.3, 1.25, 10.5));
+    for (let k = 0; k < 3; k++) g.add(mesh(new THREE.BoxGeometry(0.12, 2, 0.35), dark, s * 3.95, -0.2, 5.6 - k * 0.9));
+  }
+  for (let k = 0; k < 9; k++) { const a = (k / 8 - 0.5) * 1.9; g.add(mesh(new THREE.ConeGeometry(0.42, 1.2, 4).rotateX(Math.PI), mat('#ffffff'), Math.sin(a) * 2.7, -0.9, 9.4 + Math.cos(a) * 3.6)); }
+  // little stars that spin over her head when she misses
+  const dizzy = new THREE.Group(); dizzy.name = 'dizzy'; dizzy.position.set(0, 6.4, 9);
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; dizzy.add(mesh(new THREE.OctahedronGeometry(0.7), glow('#ffe25a', 1.5), Math.cos(a) * 3, 0, Math.sin(a) * 3, false)); }
+  g.add(dizzy);
+  return g;
+}
+
+/** Old Barnacle: a turtle so old that an island grew on him. The crystals on his back half are the weak spot. */
+export function buildBarnacle(): THREE.Group {
+  const g = new THREE.Group();
+  const rock = toon({ map: stoneTex(), color: '#9aa08a' }), skin = toon({ color: '#6f8f5e' }), grass = toon({ color: '#5aa04a' }), plate = toon({ map: stoneTex(), color: '#6a6e78' }), wood = toon({ color: '#7a5636' });
+  g.add(mesh(new THREE.SphereGeometry(15, 28, 16).scale(1, 0.52, 1.15), rock, 0, 0, 0));
+  g.add(mesh(new THREE.SphereGeometry(11, 22, 12).scale(1, 0.4, 1), grass, 0, 4.6, 1.5));
+  for (const [x, z, h] of [[-4, 4, 5], [3, 6, 6.5], [5, 1, 5]]) {
+    const t = new THREE.Group(); t.position.set(x, 7.8, z); t.rotation.z = x * 0.03;
+    t.add(mesh(new THREE.CylinderGeometry(0.28, 0.45, h, 7), wood, 0, h / 2, 0));
+    for (let k = 0; k < 6; k++) { const l = mesh(new THREE.SphereGeometry(1.7, 8, 5).scale(1.2, 0.12, 0.34), grass, Math.cos(k * 1.05) * 1.6, h - 0.2, Math.sin(k * 1.05) * 1.6); l.rotation.y = -k * 1.05; l.rotation.z = -0.25; t.add(l); }
+    g.add(t);
+  }
+  const head = new THREE.Group(); head.name = 'head'; head.position.set(0, 2.4, 17);
+  head.add(mesh(new THREE.CylinderGeometry(3, 4, 9, 14).rotateX(Math.PI / 2), skin, 0, -1, -3), mesh(new THREE.SphereGeometry(5, 20, 14).scale(1, 0.85, 1.2), skin, 0, 1, 2.5), mesh(new THREE.SphereGeometry(5.3, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1, 0.95, 1.2), plate, 0, 1.1, 2.6));
+  head.add(mesh(new THREE.ConeGeometry(1.6, 3, 8).rotateX(Math.PI / 2 + 0.5), plate, 0, 0, 9));
+  for (const s of [-1, 1]) { head.add(mesh(new THREE.SphereGeometry(0.95, 12, 10), mat('#ffe9a0'), s * 3.7, 1.7, 5.3), mesh(new THREE.SphereGeometry(0.5, 10, 8), mat('#1a1a10'), s * 4.2, 1.7, 5.9)); const br = mesh(new THREE.BoxGeometry(2.4, 0.7, 1), plate, s * 3.6, 3, 5.7); br.rotation.z = s * 0.35; head.add(br); }
+  g.add(head);
+  for (const [s, z] of [[-1, 9], [1, 9], [-1, -10], [1, -10]]) { const f = mesh(new THREE.SphereGeometry(5, 12, 8).scale(1.7, 0.18, 0.8), skin, s * 15, -0.6, z); f.name = 'flip'; f.rotation.y = s * (z > 0 ? 0.4 : -0.3); g.add(f); }
+  // barnacles on the front, bright crystals on the back
+  for (let k = 0; k < 14; k++) { const a = rand() * 6.28, q = 6 + rand() * 7; g.add(mesh(new THREE.ConeGeometry(0.7, 1, 8), plate, Math.cos(a) * q, 6.6 - q * 0.28, Math.abs(Math.sin(a)) * q)); }
+  for (let k = 0; k < 9; k++) { const a = Math.PI + (k / 8) * Math.PI, q = k % 2 ? 9 : 12.5; const c = mesh(new THREE.OctahedronGeometry(1.7).scale(0.7, 1.9, 0.7), glow(k % 2 ? '#ff9a5a' : '#ffd36a', 1.35), Math.cos(a) * q, k % 2 ? 7 : 5, Math.sin(a) * q, false); c.rotation.z = -Math.cos(a) * 0.5; c.rotation.x = Math.sin(a) * 0.5; g.add(c); }
+  const l = new THREE.PointLight('#ffb060', 220, 50, 1.6); l.position.set(0, 9, -14); g.add(l);
+  return g;
+}
+
+/** The Maw: a whirlpool with teeth around the rim and one huge eye that opens and shuts. */
+export function buildMaw(): THREE.Group {
+  const g = new THREE.Group();
+  const swirl = canvasTex('maw', 512, 512, (c) => {
+    c.clearRect(0, 0, 512, 512); c.translate(256, 256);
+    for (let k = 0; k < 9; k++) for (let n = 0; n < 60; n++) { const u = n / 60, a = (k / 9) * Math.PI * 2 + u * 5, q = 250 * (1 - u * 0.86); c.fillStyle = `rgba(${200 + u * 40},245,255,${0.5 * Math.sin(u * Math.PI)})`; c.beginPath(); c.arc(Math.cos(a) * q, Math.sin(a) * q, 9 - u * 6, 0, 7); c.fill(); }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  });
+  for (const [i, q] of [80, 46, 24].entries()) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(q, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: swirl, transparent: true, depthWrite: false, opacity: 0.85 }));
+    m.position.y = 0.9 + i * 0.14; m.name = `swirl${i}`; m.renderOrder = 3 + i; g.add(m);
+  }
+  const hide = toon({ color: '#5a2a5a' }), tooth = toon({ color: '#f4ead0' });
+  g.add(mesh(new THREE.TorusGeometry(11.5, 2.4, 12, 40).rotateX(Math.PI / 2), hide, 0, 0.6, 0));
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; const t = mesh(new THREE.ConeGeometry(1.1, 5, 7), tooth, Math.cos(a) * 11.5, 3.6, Math.sin(a) * 11.5); t.rotation.set(-Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45); g.add(t); }
+  const eye = new THREE.Group(); eye.name = 'eye'; eye.position.y = 4.5;
+  eye.add(mesh(new THREE.SphereGeometry(6.4, 26, 18), mat('#fff6e0'), 0, 0, 0), mesh(new THREE.SphereGeometry(3.6, 20, 14).scale(1, 1, 0.5), glow('#ff7ad8', 1.4), 0, 0.6, 5, false), mesh(new THREE.SphereGeometry(1.7, 16, 12).scale(0.6, 1.3, 0.5), mat('#1a0a1a'), 0, 0.6, 6.5));
+  const lid = new THREE.Group(); lid.name = 'lid';
+  lid.add(mesh(new THREE.SphereGeometry(6.9, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), hide));
+  const lid2 = new THREE.Group(); lid2.name = 'lid2'; lid2.add(mesh(new THREE.SphereGeometry(6.85, 26, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hide));
+  eye.add(lid, lid2); g.add(eye);
+  return g;
+}
+
+// ---------- floating things ----------
+export function buildFloat(kind: number): THREE.Group {
+  const g = new THREE.Group();
+  if (kind === 0) {
+    const wood = toon({ map: planks('crate', '#b98a52', '#7a5630', 5) }), band = toon({ color: '#5a3a20' });
+    g.add(mesh(new THREE.BoxGeometry(2.4, 2.4, 2.4), wood));
+    for (const y of [-0.95, 0.95]) g.add(mesh(new THREE.BoxGeometry(2.55, 0.35, 2.55), band, 0, y, 0));
+  } else if (kind === 1) {
+    const b = toon({ color: '#6ac8a0', emissive: '#1a5a40' });
+    g.add(mesh(new THREE.CylinderGeometry(0.8, 0.8, 2.4, 14), b), mesh(new THREE.CylinderGeometry(0.3, 0.75, 0.9, 12), b, 0, 1.6, 0), mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 10), mat('#b98a52'), 0, 2.2, 0));
+    g.children.forEach((c) => { c.rotation.z = 0; }); g.rotation.z = 1.1;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot('#ffe08a'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 })); s.scale.setScalar(7); g.add(s);
+  } else {
+    // a stream of wind: arrows sliding over the waves
+    const m = new THREE.MeshBasicMaterial({ color: '#a0fff0', toneMapped: false, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const v = new THREE.Shape(); v.moveTo(0, 3); v.lineTo(6, -2); v.lineTo(6, -4.4); v.lineTo(0, 0.4); v.lineTo(-6, -4.4); v.lineTo(-6, -2); v.closePath();
+    const geo = new THREE.ShapeGeometry(v).rotateX(Math.PI / 2).scale(1.3, 1, 1.3);
+    for (let k = 0; k < 5; k++) { const a = new THREE.Mesh(geo, m.clone()); a.position.set(0, 1.3, (k - 2) * 7); a.name = `w${k}`; a.renderOrder = 4; g.add(a); }
+  }
+  return g;
 }
 
 // ---------- props ----------

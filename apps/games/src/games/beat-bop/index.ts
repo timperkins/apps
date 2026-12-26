@@ -4,12 +4,30 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { drawBlocky, lookOf } from '../../hub/blocky';
+import { nameTag, together } from '../../net/together';
+import { ownMusic } from '../../hub/ownmusic';
 
 const GAME_ID = 'beat-bop';
+/** Playing with friends, every this many hits in a row fills their groove a little. */
+const HYPE_EVERY = 25;
+const touchOnly = matchMedia('(pointer: coarse)').matches; // no letters on the lanes where there is no keyboard
 const SAVE_KEY = 'beat-bop-best-v1';
 const LANE_COLORS = ['#ff5fa2', '#ffcf3a', '#3ce0a0', '#4fb4ff'];
 const KEYS: Record<string, number> = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 };
 const WINDOWS = { perfect: 0.05, great: 0.095, good: 0.14 };
+
+// Advanced mode: pick one of these after every song you clear
+const CARDS: Card[] = [
+  { id: 'points', icon: '💯', name: 'Big notes', note: 'Every note is worth 20% more.' },
+  { id: 'fever', icon: '🔥', name: 'Longer fever', note: 'Fever lasts 4 seconds longer.', max: 4 },
+  { id: 'early', icon: '⚡', name: 'Quick fever', note: 'Fever needs 4 fewer notes in a row.', max: 4 },
+  { id: 'save', icon: '🛟', name: 'Combo saver', note: 'Two misses a song don’t break your combo.', max: 3 },
+  { id: 'gold', icon: '🌟', name: 'More gold', note: 'More golden notes.', max: 3 },
+  { id: 'wide', icon: '🎯', name: 'Good ears', note: 'Hitting on time is a little easier.', max: 3 },
+];
+const FEVER_AT = 24, FEVER_TIME = 8;
 
 type Diff = 'easy' | 'normal' | 'hard';
 interface Song { id: string; title: string; vibe: string; bpm: number; root: number; seed: number; minor: boolean; prog: number[]; color: string; bars: number }
@@ -19,6 +37,9 @@ const SONGS: Song[] = [
   { id: 'taco', title: 'Turbo Taco', vibe: 'Fast and spicy', bpm: 136, root: 62, seed: 7, minor: false, prog: [0, 3, 4, 3], color: '#ffb02e', bars: 32 },
   { id: 'robot', title: 'Robot Rumba', vibe: 'Beep boop dance', bpm: 124, root: 55, seed: 99, minor: true, prog: [0, 3, 5, 4], color: '#3ce0a0', bars: 28 },
   { id: 'comet', title: 'Comet Chase', vibe: 'Zoom past the stars', bpm: 150, root: 64, seed: 2024, minor: true, prog: [0, 6, 5, 4], color: '#b26bff', bars: 36 },
+  { id: 'jelly', title: 'Jellyfish Jam', vibe: 'Slow and wobbly', bpm: 92, root: 58, seed: 314, minor: false, prog: [0, 4, 5, 3], color: '#5fe0ff', bars: 22 },
+  { id: 'monster', title: 'Monster Mambo', vibe: 'Spooky but silly', bpm: 128, root: 52, seed: 666013, minor: true, prog: [0, 0, 5, 4], color: '#9be84a', bars: 30 },
+  { id: 'dragon', title: 'Dragon Disco', vibe: 'The fastest one', bpm: 162, root: 59, seed: 8080, minor: true, prog: [0, 5, 6, 4], color: '#ff5a4a', bars: 40 },
 ];
 
 // ---------- music + chart ----------
@@ -31,7 +52,7 @@ const MINOR = [0, 2, 3, 5, 7, 8, 10];
 const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 interface Ev { t: number; kind: 'kick' | 'snare' | 'hat' | 'bass' | 'lead' | 'pad'; f: number; d: number }
-interface Note { t: number; lane: number; hit: boolean; missed: boolean; judged?: string }
+interface Note { t: number; lane: number; hit: boolean; missed: boolean; judged?: string; /** Worth five (Advanced mode). */ gold?: boolean }
 
 function buildSong(song: Song, diff: Diff) {
   const r = rng(song.seed);
@@ -109,9 +130,11 @@ function buildSong(song: Song, diff: Diff) {
       let lane = Math.max(0, Math.min(3, Math.floor((deg % 8) / 2)));
       if (notes.length && notes[notes.length - 1].lane === lane && r() < 0.5) lane = (lane + 1 + (laneSeq++ % 3)) % 4;
       notes.push({ t, lane, hit: false, missed: false });
+      if (advanced() && diff !== 'hard' && n.step === 0 && mb % 4 === 0) notes.push({ t, lane: (lane + 2) % 4, hit: false, missed: false });
       if (diff === 'hard' && n.step === 0 && mb % 2 === 0) notes.push({ t, lane: (lane + 2) % 4, hit: false, missed: false });
     }
   }
+  if (advanced()) for (const n of notes) n.gold = Math.random() < 0.08 + perk('gold') * 0.05;
   const length = (song.bars + introBars) * 16 * step + 1.5;
   return { evs: evs.sort((a, b) => a.t - b.t), notes, length, step };
 }
@@ -183,6 +206,8 @@ const game: GameModule = {
     let state: 'menu' | 'play' | 'paused' | 'done' = 'menu';
     let start = 0, evIdx = 0, score = 0, combo = 0, maxCombo = 0, groove = 0.6;
     let counts = { perfect: 0, great: 0, good: 0, miss: 0 };
+    let fever = 0, streak = 0, saves = 0;
+    const wide = () => (1 + perk('wide') * 0.15) * (modOn('wide') ? 1.7 : 1);
     let speed = 1.6; // seconds a note takes to fall the whole way
     const pressed = [false, false, false, false];
     const laneFlash = [0, 0, 0, 0];
@@ -200,7 +225,9 @@ const game: GameModule = {
       if (ac.state === 'suspended') void ac.resume();
     }
     const latency = () => (ac ? (ac.outputLatency || ac.baseLatency || 0) : 0);
-    const songTime = () => (ac ? ac.currentTime - start - latency() : 0);
+    /** Bluetooth headphones play late. This many seconds is taken off, set on the menu. */
+    let late = Math.max(-0.1, Math.min(0.4, Number(localStorage.getItem('beat-bop-late')) || 0));
+    const songTime = () => (ac ? ac.currentTime - start - latency() - late : 0);
 
     function blip(f: number, d = 0.06, v = 0.06) {
       if (!ac || !master) return;
@@ -209,6 +236,19 @@ const game: GameModule = {
       g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d);
       o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + d + 0.02);
     }
+
+    // a band of up to 8: everyone plays their own notes, and friends dance along at the bottom
+    const friends = together<{ c: number }>(root, { game: GAME_ID });
+    friends.listen('hype', (from) => {
+      if (state !== 'play') return;
+      groove = Math.min(1, groove + 0.1);
+      judgeText = { text: `HYPE from ${from.name}!`, color: from.color, life: 0.8 };
+      updateHud();
+    });
+    friends.listen<{ s: string; d: string }>('song', (from, d) => {
+      const s = SONGS.find((x) => x.id === d?.s);
+      if (s && state !== 'play') friends.say(`${from.name} is playing ${s.title}. Join in! 🎵`);
+    });
 
     // layout
     let W = 0, H = 0, dpr = 1;
@@ -226,12 +266,15 @@ const game: GameModule = {
       ensureAudio();
       song = s;
       chart = buildSong(s, diff);
-      speed = diff === 'easy' ? 2.0 : diff === 'normal' ? 1.6 : 1.25;
+      speed = (diff === 'easy' ? 2.0 : diff === 'normal' ? 1.6 : 1.25) * (modOn('sleepy') ? 1.6 : 1);
+      fever = 0; streak = 0; saves = perk('save') * 2;
       score = 0; combo = 0; maxCombo = 0; groove = 0.6; evIdx = 0;
       counts = { perfect: 0, great: 0, good: 0, miss: 0 };
       bursts.length = 0; sparks.length = 0; judgeText = null;
       start = ac!.currentTime + 2.2;
       state = 'play';
+      friends.playing(true); friends.score(0);
+      friends.send('song', { s: s.id, d: diff });
       overlay.classList.remove('show'); overlay.innerHTML = '';
       hud.hidden = false; pauseBtn.hidden = false;
       clearInterval(schedTimer);
@@ -258,18 +301,24 @@ const game: GameModule = {
         if (n.hit || n.missed || n.lane !== lane) continue;
         const d = Math.abs(n.t - now);
         if (d < bestD) { bestD = d; bestN = n; }
-        if (n.t - now > WINDOWS.good) break;
+        if (n.t - now > WINDOWS.good * wide()) break;
       }
+      bestD /= wide();
       if (!bestN || bestD > WINDOWS.good) { blip(180, 0.05, 0.03); return; }
       bestN.hit = true;
       const kind = bestD <= WINDOWS.perfect ? 'perfect' : bestD <= WINDOWS.great ? 'great' : 'good';
       counts[kind]++;
       combo++; maxCombo = Math.max(maxCombo, combo);
+      if (combo % HYPE_EVERY === 0) friends.send('hype');
       const mult = 1 + Math.min(1, Math.floor(combo / 10) * 0.1);
-      score += Math.round({ perfect: 300, great: 200, good: 100 }[kind] * mult);
+      const pts = Math.round({ perfect: 300, great: 200, good: 100 }[kind] * mult * (bestN.gold ? 5 : 1) * (fever > 0 ? 2 : 1) * (1 + perk('points') * 0.2) * (modOn('rich') ? 5 : 1));
+      score += pts;
+      gameEvent('score', pts);
+      // Advanced mode: a long streak starts a fever, where everything counts double
+      if (advanced() && fever <= 0 && ++streak >= Math.max(8, FEVER_AT - perk('early') * 4)) { streak = 0; fever = FEVER_TIME + perk('fever') * 4; blip(1320, 0.3, 0.08); }
       groove = Math.min(1, groove + (kind === 'good' ? 0.01 : 0.025));
-      const color = kind === 'perfect' ? '#fff27a' : kind === 'great' ? '#7affc8' : '#9fd0ff';
-      judgeText = { text: kind === 'perfect' ? 'PERFECT!' : kind === 'great' ? 'GREAT' : 'GOOD', color, life: 0.5 };
+      const color = bestN.gold ? '#ffd23a' : kind === 'perfect' ? '#fff27a' : kind === 'great' ? '#7affc8' : '#9fd0ff';
+      judgeText = { text: bestN.gold ? 'GOLD!' : kind === 'perfect' ? 'PERFECT!' : kind === 'great' ? 'GREAT' : 'GOOD', color, life: 0.5 };
       bursts.push({ lane, life: 0.35, text: '', color: LANE_COLORS[lane] });
       for (let i = 0; i < (kind === 'perfect' ? 14 : 8); i++) {
         const a = -Math.PI * Math.random();
@@ -280,8 +329,9 @@ const game: GameModule = {
     }
 
     function miss(n: Note) {
-      n.missed = true; counts.miss++; combo = 0;
-      groove -= diff === 'easy' ? 0 : diff === 'normal' ? 0.07 : 0.09;
+      n.missed = true; counts.miss++; streak = 0;
+      if (saves > 0) saves--; else combo = 0;
+      groove -= diff === 'easy' || modOn('nofail') ? 0 : diff === 'normal' ? 0.07 : 0.09;
       judgeText = { text: 'MISS', color: '#ff6b7a', life: 0.5 };
       updateHud();
       if (groove <= 0) fail();
@@ -302,6 +352,7 @@ const game: GameModule = {
 
     function finish() {
       state = 'done';
+      friends.playing(false);
       clearInterval(schedTimer);
       const acc = accuracy();
       const grade = gradeOf(acc);
@@ -317,11 +368,14 @@ const game: GameModule = {
       recordBest(GAME_ID, 'Best combo', maxCombo);
       if (fc) recordStat(GAME_ID, 'Full combos');
       [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => blip(f, 0.25, 0.08), i * 90));
+      gameEvent('win');
       results(true, grade, acc, fc, isBest);
+      offerCards('Song clear!', CARDS);
     }
 
     function fail() {
       state = 'done';
+      friends.playing(false);
       clearInterval(schedTimer);
       master?.gain.setTargetAtTime(0, ac!.currentTime, 0.1);
       setTimeout(() => { if (master && ac) master.gain.setTargetAtTime(0.7, ac.currentTime, 0.05); }, 600);
@@ -346,13 +400,15 @@ const game: GameModule = {
 
     function menu() {
       state = 'menu';
+      friends.playing(false);
       clearInterval(schedTimer);
       if (ac?.state === 'suspended') void ac.resume();
       hud.hidden = true; pauseBtn.hidden = true;
       overlay.innerHTML = `<div class="bb-panel bb-menu">
         <h1>Beat Bop</h1>
-        <p class="bb-sub">Hit <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> (or the arrow keys, or tap the lanes) as notes land on the line.</p>
+        <p class="bb-sub"><span class="for-keys">Hit <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> (or the arrow keys)</span><span class="for-touch">Tap the lanes</span> as notes land on the line.</p>
         <div class="bb-diffs">${(['easy', 'normal', 'hard'] as Diff[]).map((d) => `<button data-diff="${d}" class="${d === diff ? 'on' : ''}">${d}</button>`).join('')}</div>
+        <p class="bb-late">Sound late? (Bluetooth) <button data-late="-1" aria-label="Less">−</button> <b>${Math.round(late * 1000)} ms</b> <button data-late="1" aria-label="More">+</button></p>
         <div class="bb-songs">${SONGS.map((s, i) => {
           const b = best[`${s.id}:${diff}`];
           return `<button class="bb-songbtn" data-song="${i}" style="--c:${s.color}">
@@ -381,12 +437,15 @@ const game: GameModule = {
     // ----- loop -----
     let raf = 0, last = performance.now(), time = 0;
     function frame(now: number) {
+      ownMusic(state === 'play' || state === 'paused');
       const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
       if (state === 'play' && chart) {
         const t = songTime();
+        fever = Math.max(0, fever - dt);
         for (const n of chart.notes) {
           if (n.t - t > 0.2) break;
-          if (!n.hit && !n.missed && t - n.t > WINDOWS.good) miss(n);
+          if (modOn('god') && !n.hit && !n.missed && n.t <= t) { judge(n.lane); pressed[n.lane] = false; continue; }
+          if (!n.hit && !n.missed && t - n.t > WINDOWS.good * wide()) miss(n);
         }
         if (state === 'play' && t > chart.length) finish();
       }
@@ -395,6 +454,7 @@ const game: GameModule = {
       for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].life <= 0) bursts.splice(i, 1);
       for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; s.life -= dt; }
       for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].life <= 0) sparks.splice(i, 1);
+      if (state === 'play') { friends.score(score); friends.share({ c: combo }); }
       if (judgeText) { judgeText.life -= dt; if (judgeText.life <= 0) judgeText = null; }
       draw();
       raf = requestAnimationFrame(frame);
@@ -426,6 +486,21 @@ const game: GameModule = {
         ctx.fillRect(i * 24 + 2, H - hh, 18, hh);
       }
       if (state === 'menu' || !chart) return;
+      if (fever > 0) {
+        // fever: spinning rainbow rays behind the lanes
+        ctx.save();
+        ctx.translate(W / 2, H * 0.45);
+        ctx.rotate(time * 0.6);
+        for (let i = 0; i < 12; i++) {
+          ctx.fillStyle = `hsla(${(i * 30 + time * 160) % 360},95%,60%,.22)`;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, W + H, (i / 12) * Math.PI * 2, ((i + 0.55) / 12) * Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        ctx.font = '900 30px ui-rounded, system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = `hsl(${(time * 200) % 360},95%,70%)`;
+        ctx.fillText('FEVER ×2', Math.max(90, laneX(0) - 110), H * 0.4);
+      }
       const lw = laneW(), hy = hitY();
       const x0 = laneX(0);
       // highway
@@ -461,7 +536,7 @@ const game: GameModule = {
         ctx.fillStyle = 'rgba(255,255,255,.55)';
         ctx.font = `800 ${Math.round(lw * 0.2)}px ui-rounded, system-ui, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('DFJK'[i], cx, hy + lw * 0.62);
+        if (!touchOnly) ctx.fillText('DFJK'[i], cx, hy + lw * 0.62);
       }
       // notes
       for (const n of chart.notes) {
@@ -474,10 +549,11 @@ const game: GameModule = {
         ctx.save();
         ctx.globalAlpha = n.missed ? 0.3 : 1;
         ctx.translate(cx, y);
-        ctx.shadowColor = LANE_COLORS[n.lane]; ctx.shadowBlur = 16;
+        ctx.shadowColor = n.gold ? '#ffb02e' : LANE_COLORS[n.lane]; ctx.shadowBlur = n.gold ? 28 : 16;
         ctx.beginPath(); ctx.roundRect(-lw * 0.38, -lw * 0.16, lw * 0.76, lw * 0.32, lw * 0.16);
-        ctx.fillStyle = LANE_COLORS[n.lane]; ctx.fill();
+        ctx.fillStyle = n.gold ? '#ffd23a' : LANE_COLORS[n.lane]; ctx.fill();
         ctx.shadowBlur = 0;
+        if (n.gold) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke(); }
         ctx.fillStyle = 'rgba(255,255,255,.75)';
         ctx.beginPath(); ctx.roundRect(-lw * 0.3, -lw * 0.11, lw * 0.6, lw * 0.08, lw * 0.04); ctx.fill();
         ctx.restore();
@@ -512,9 +588,23 @@ const game: GameModule = {
         }
       }
       drawDancer(pulse, beat);
+      drawBand(pulse, beat);
     }
 
     // Bop: a round little speaker buddy that dances beside the highway
+    /** Friends dance under the hit line, bigger hops for bigger combos. */
+    function drawBand(pulse: number, beat: number) {
+      const band = friends.others().filter((o) => o.view);
+      const gap = Math.min(80, (W - 60) / Math.max(1, band.length)), tall = Math.min(46, (H - hitY()) * 0.42);
+      band.forEach((o, i) => {
+        const hype = Math.min(1, o.view!.c / 30);
+        const x = W / 2 + (i - (band.length - 1) / 2) * gap + Math.sin(beat * Math.PI + i) * 4;
+        const y = H - 6 - pulse * (3 + hype * 12);
+        drawBlocky(ctx, x, y, tall, lookOf(o.char));
+        nameTag(ctx, { name: o.view!.c >= 10 ? `${o.name} ×${Math.round(o.view!.c)}` : o.name, color: o.color }, x, y - tall - 5, 11);
+      });
+    }
+
     function drawDancer(pulse: number, beat: number) {
       const lw = laneW();
       const side = W / 2 + lw * 2 + 70 < W - 50 ? W / 2 + lw * 2 + Math.min(140, (W / 2 - lw * 2) / 2) : -1;
@@ -584,6 +674,8 @@ const game: GameModule = {
       const songBtn = el.closest<HTMLElement>('[data-song]');
       if (songBtn) { startSong(SONGS[Number(songBtn.dataset.song)]); return; }
       const d = el.closest<HTMLElement>('[data-diff]')?.dataset.diff as Diff | undefined;
+      const lt = el.closest<HTMLElement>('[data-late]')?.dataset.late;
+      if (lt) { late = Math.max(-0.1, Math.min(0.4, Math.round((late + Number(lt) * 0.02) * 100) / 100)); localStorage.setItem('beat-bop-late', String(late)); menu(); return; }
       if (d) { diff = d; localStorage.setItem('beat-bop-diff', d); menu(); return; }
       const a = el.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'exit') onExit();
@@ -602,6 +694,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       clearInterval(schedTimer);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

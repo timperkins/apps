@@ -4,10 +4,14 @@
 // The space lobby is a small room with the Shop, Team and 1 Player portals, and a team room behind the Team portal.
 import { ARENA_TILES, FFA, SHAPES, SHAPE_WEIGHTS, LOBBY, TEAMS, TS, type Zone } from './data';
 
+import { extraAt, layerAt } from './layers';
+
 export interface Portal { k: 'shop' | 'team' | 'ffa' | 'blue' | 'red' | 'back'; x: number; y: number; r: number; label: string; color: string }
 
 export interface GameMap {
   zone: Zone; seed: number;
+  /** How many times the ground broke to get here (0 is the normal map; see layers.ts). */
+  depth: number;
   /** Size in tiles. */
   w: number; h: number;
   walls: Uint8Array;
@@ -35,7 +39,7 @@ export function rng(seed: number) {
 function blank(zone: Zone, seed: number, w: number, h: number): GameMap {
   const gw = Math.ceil((w * TS) / CELL), gh = Math.ceil((h * TS) / CELL);
   return {
-    zone, seed, w, h, walls: new Uint8Array(w * h), ground: new Uint8Array(w * h),
+    zone, seed, depth: 0, w, h, walls: new Uint8Array(w * h), ground: new Uint8Array(w * h),
     bn: 0, bx: new Float32Array(0), by: new Float32Array(0), bk: new Uint8Array(0), bhp: new Float32Array(0),
     grid: Array.from({ length: gw * gh }, () => []), gw, gh, portals: [],
   };
@@ -68,9 +72,10 @@ export function makeLobby(): GameMap {
 }
 
 // ---------- the arenas ----------
-export function makeArena(zone: Zone, seed: number): GameMap {
+export function makeArena(zone: Zone, seed: number, depth = 0): GameMap {
   const N = ARENA_TILES;
   const m = blank(zone, seed, N, N);
+  m.depth = depth;
   const r = rng(seed);
   border(m);
   const set = (x: number, y: number) => { if (x > 0 && y > 0 && x < N - 1 && y < N - 1) m.walls[y * N + x] = 1; };
@@ -95,7 +100,9 @@ export function makeArena(zone: Zone, seed: number): GameMap {
   // shapes: lots of triangles, fewer squares, … very few 20-sided ones
   const n = Math.round((N * N) * 0.03);
   const total = SHAPE_WEIGHTS.reduce((t, w) => t + w, 0);
-  const pick = () => { let q = r() * total; for (let k = 0; k < SHAPE_WEIGHTS.length; k++) { q -= SHAPE_WEIGHTS[k]; if (q <= 0) return k; } return 0; };
+  // deeper down there are more of the good shapes
+  const lucky = Math.min(0.4, depth * 0.06);
+  const pick = () => { if (depth && r() < lucky) return 2 + Math.floor(r() * 6); let q = r() * total; for (let k = 0; k < SHAPE_WEIGHTS.length; k++) { q -= SHAPE_WEIGHTS[k]; if (q <= 0) return k; } return 0; };
   const bx = new Float32Array(n), by = new Float32Array(n), bk = new Uint8Array(n);
   let c = 0;
   for (let i = 0; i < n * 3 && c < n; i++) {
@@ -135,6 +142,16 @@ export function noise2(seed: number, x: number, y: number) {
 }
 
 function makeGround(m: GameMap, seed: number) {
+  const layer = layerAt(m.depth);
+  if (layer) {
+    // under the ground: two grounds of this layer, and patches of a third from the layer whose rule it borrows
+    const extra = extraAt(m.depth), [a, b] = layer.ground;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      const n = noise2(seed, x / 24, y / 24) * 0.7 + noise2(seed + 7, x / 8, y / 8) * 0.3;
+      m.ground[y * m.w + x] = extra && noise2(seed + 31, x / 30, y / 30) > 0.68 ? extra.ground[0] : n > 0.52 ? b : a;
+    }
+    return;
+  }
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const heat = noise2(seed, x / 46, y / 46) * 0.7 + noise2(seed + 7, x / 13, y / 13) * 0.3;
     const wet = noise2(seed + 99, x / 52, y / 52) * 0.75 + noise2(seed + 5, x / 11, y / 11) * 0.25;
@@ -146,7 +163,7 @@ function makeGround(m: GameMap, seed: number) {
   }
 }
 
-export const makeMap = (zone: Zone, seed: number) => (zone === LOBBY ? makeLobby() : makeArena(zone, seed));
+export const makeMap = (zone: Zone, seed: number, depth = 0) => (zone === LOBBY ? makeLobby() : makeArena(zone, seed, depth));
 export const isArena = (z: Zone) => z === FFA || z === TEAMS;
 
 function cellOf(m: GameMap, x: number, y: number) {

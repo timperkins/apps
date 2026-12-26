@@ -5,6 +5,89 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'snowball-town',
+    title: 'Snowball Town',
+    tagline: 'Roll a tiny snowball through town and everything sticks to it: mailboxes, cars, whole houses! Roll over smaller snowballs to take their stuff. Then your snowball stands up as a giant snowman, and the snowmen fight.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fbcf5"/><stop offset="1" stop-color="#e3f4ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sb-sky)"/><path d="M0 52q30-8 60-3t60-4v35H0z" fill="#fff"/>
+      <g><path d="M6 50V32h22v18z" fill="#f29b7a"/><path d="M3 33l14-13 14 13z" fill="#fff"/><path d="M12 38h8v8h-8z" fill="#ffd86a"/><path d="M94 48V28h20v20z" fill="#8fb7ea"/><path d="M91 29l13-12 13 12z" fill="#fff"/><path d="M100 34h8v8h-8z" fill="#ffd86a"/></g>
+      <circle cx="60" cy="50" r="22" fill="#f4faff" stroke="#bcd3ee" stroke-width="1.500"/>
+      <g transform="rotate(-24 46 46)"><path d="M38 42h17v7H38z" fill="#f25f4c"/><path d="M41 37h10v6H41z" fill="#8fd0f2"/><circle cx="42" cy="50" r="2.500" fill="#2c2f3a"/><circle cx="51" cy="50" r="2.500" fill="#2c2f3a"/></g>
+      <path d="M70 62l-7-14 14 3z" fill="#3b8f5e"/><path d="M70 36h9v7h-9z" fill="#3f7de8"/><path d="M52 60l7 2-6 4z" fill="#ff8a2a"/>
+      <g><path d="M54 18h12v11H54z" fill="#3c7be0"/><path d="M53 6h14v12H53z" fill="#f2c9a0"/><path d="M52 3h16v6H52z" fill="#e0443c"/><circle cx="57" cy="12" r="1.500" fill="#23252e"/><circle cx="63" cy="12" r="1.500" fill="#23252e"/><path d="M46 17l8 3v4l-9-4zM74 17l-8 3v4l9-4z" fill="#3c7be0"/></g>
+      <text x="60" y="77.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#2b5fc0" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">SNOWBALL TOWN</text>
+    </svg>`,
+    load: () => import('./snowball-town/index'),
+  },
+  {
+    id: 'squeeze-street',
+    title: 'Squeeze Street',
+    tagline: 'Your lemonade stand only sells while you stand on it, until you hire someone to do it for you! Pick lemons, open more stands, build a whole lemonade factory and send a rocket to the moon.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sq-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc4f2"/><stop offset="1" stop-color="#e2f8ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sq-sky)"/><path d="M0 50q30-10 60-4t60-4v38H0z" fill="#8ed35f"/>
+      <g><path d="M78 50V28h34v22z" fill="#e8705a"/><path d="M83 28V12h7v16zM97 28V8h7v20z" fill="#c95540"/><path d="M82 11h9v3h-9zM96 7h9v3h-9zM76 27h38v3H76z" fill="#fff3dc"/><g fill="#bfe8ff"><path d="M82 34h7v7h-7zM92 34h7v7h-7zM102 34h7v7h-7z"/></g><g fill="#fff"><circle cx="87" cy="6" r="3.500"/><circle cx="92" cy="3" r="4"/><circle cx="102" cy="2" r="3.500"/></g></g>
+      <g transform="translate(40 66)"><path d="M-23-38h3v36h-3zM20-38h3v36h-3z" fill="#fff6dc"/>
+        <g transform="translate(-2 -9)"><path d="M-7-13h14v13H-7z" fill="#1a1a1a"/><rect x="-9" y="-31" width="18" height="17" rx="3" fill="#f6d7b8"/><path d="M-10-26v-4q0-6 6-6h8q6 0 6 6v4l-3-3-4 2-4-2-4 2z" fill="#5a3618"/><g fill="#241a26"><rect x="-5" y="-25" width="3" height="4.500" rx="1.200"/><rect x="3" y="-25" width="3" height="4.500" rx="1.200"/></g><path d="M-3-18q3.500 3 7 0" stroke="#8a4a30" stroke-width="1.400" fill="none" stroke-linecap="round"/></g>
+        <path d="M-25-13h50v4h-50z" fill="#e8b173"/><path d="M-23-9h46V6h-46z" fill="#fff6dc"/><path d="M-23-9h7.700V6H-23zM-7.700-9H0V6h-7.700zM7.700-9h7.600V6H7.700z" fill="#ffd23f"/>
+        <path d="M-27-46h54l3 8h-60z" fill="#fff"/><path d="M-27-46h9l-2 8h-10zM-9-46H0v8h-10zM9-46h9l2 8H10z" fill="#ffb21e"/><g fill="#ffb21e"><circle cx="-25" cy="-38" r="5"/><circle cx="-5" cy="-38" r="5"/><circle cx="15" cy="-38" r="5"/></g><g fill="#fff"><circle cx="-15" cy="-38" r="5"/><circle cx="5" cy="-38" r="5"/><circle cx="25" cy="-38" r="5"/></g>
+        <path d="M-20-24h8l-1 11h-6z" fill="#ffe98a" stroke="#fff" stroke-width="1.200"/><path d="M13-21h6l-1 8h-4z" fill="#ffe98a" stroke="#fff"/><path d="M17-21l2-5" stroke="#ff5a5a" stroke-width="1.200"/></g>
+      <g transform="translate(40 14) rotate(-14)"><ellipse rx="11" ry="8" fill="#ffd93b" stroke="#d99a10" stroke-width="1.200"/><circle cx="11" r="2.600" fill="#ffd93b" stroke="#d99a10" stroke-width="1.200"/><path d="M-10-2q-6-7 1-8 4 3-1 8z" fill="#4caf50"/><path d="M-4-4q3-2 6-1" stroke="#fff" stroke-width="1.800" fill="none" stroke-linecap="round"/></g>
+      <text x="60" y="77.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#ffe14a" stroke="#8a4312" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">SQUEEZE STREET</text>
+    </svg>`,
+    load: () => import('./squeeze-street/index'),
+  },
+  {
+    id: 'shifter',
+    title: 'Shifter',
+    tagline: 'Your magic wand can turn you into any animal! Swim as a fish, soar as an eagle, dig as a mole. Every animal has its own abilities, and you need them when sharks, lions and wolves come hunting. Find 12 gems and beat Mixo, the rival shifter.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="sf-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#d8f4ff"/></linearGradient><linearGradient id="sf-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fa4d8"/><stop offset="1" stop-color="#0f4484"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#sf-sky)"/><path d="M62 48q14-8 28-4t30-4v40H62z" fill="#5cc048"/><path d="M62 53q14-8 28-4t30-4v35H62z" fill="#a06c40"/>
+      <path d="M0 50q8-3 16 0t16 0 16 0 18 0l-4 30H0z" fill="url(#sf-sea)"/>
+      <g transform="translate(24 65)" stroke="#8a3a08" stroke-width="1.3"><path d="M-10 0l-8-6v12z" fill="#ff9a3a"/><ellipse rx="12" ry="7.500" fill="#ff7a2a"/><path d="M-3-7q2 7 0 14M3-7q2 7 0 14" stroke="#fff" stroke-width="3" fill="none"/><circle cx="7.500" cy="-1.500" r="2" fill="#fff"/><circle cx="8" cy="-1.500" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(92 21)" stroke="#33200f" stroke-width="1.4" stroke-linejoin="round"><path d="M-4 0Q-16-16-26-10-16-4-8 5zM4 0Q14-18 25-13 17-4 8 5z" fill="#7a5030"/><ellipse cy="2" rx="9" ry="6" fill="#6a4426"/><circle cx="8" cy="-2" r="5" fill="#fff"/><path d="M12-3q6 0 5 4l-5-1z" fill="#ffb820"/><circle cx="9.500" cy="-3" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(98 45)" stroke="#5a3408" stroke-width="1.3"><path d="M-10-4v8M8-4v8M-6-4v8M4-4v8" stroke-width="3.500"/><ellipse cy="-7" rx="12" ry="5.500" fill="#dca048"/><circle cx="11" cy="-12" r="7.500" fill="#8a4a18"/><circle cx="12" cy="-11.500" r="5" fill="#dca048"/><circle cx="13" cy="-12.500" r="1" fill="#1a1020" stroke="none"/></g>
+      <g transform="translate(58 42)"><circle r="17" fill="#c79bff" opacity=".45"/><path d="M-9 13L6-7" stroke="#3a2050" stroke-width="4.500" stroke-linecap="round"/><path d="M-9 13L6-7" stroke="#a070f0" stroke-width="2.200" stroke-linecap="round"/><path d="M8-18l2.600 5.600 6.100.700-4.500 4.200 1.200 6.100L8-4.500l-5.400 3.100 1.200-6.100-4.500-4.200 6.100-.700z" fill="#ffe14a" stroke="#a86a10" stroke-width="1.200"/><g fill="#fff"><circle cx="-12" cy="-8" r="1.500"/><circle cx="19" cy="6" r="1.500"/><circle cx="-3" cy="-17" r="1.200"/></g></g>
+      <text x="38" y="16" font-size="14" font-weight="900" text-anchor="middle" fill="#ffe14a" stroke="#46208e" stroke-width="3.200" paint-order="stroke" font-family="sans-serif">SHIFTER</text>
+    </svg>`,
+    load: () => import('./shifter/index'),
+  },
+  {
+    id: 'zero-to-king',
+    title: 'Zero to King',
+    tagline: 'You\'re the least popular villager in the kingdom, and everybody throws moldy food at you. Catch it, help people and put on shows until they love you. Then buy your own kingdom, upgrade it and beat the Moldy King.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="zk-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc8f2"/><stop offset="1" stop-color="#fdeab8"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#zk-sky)"/><path d="M0 48q30-14 60-4t60-6v42H0z" fill="#8cc45c"/>
+      <g stroke="#3a2a2a" stroke-width="1"><path d="M82 48V24h28v24z" fill="#d8cfc4"/><path d="M78 48V20h9v28zM105 48V20h9v28z" fill="#c4bab0"/><path d="M76 20l6.500-10L89 20zM103 20l6.500-10L116 20z" fill="#d2553f"/><path d="M92 48v-9a4 4 0 0 1 8 0v9z" fill="#6b4526"/></g>
+      <path d="M96 24V11l9 3-9 3" fill="#ffcf3a" stroke="#3a2a2a" stroke-width=".8"/>
+      <path d="M0 62q40-10 120-4v22H0z" fill="#d9b988"/>
+      <g transform="translate(50 66)"><rect x="-6" y="-9" width="5" height="9" fill="#6a5a42"/><rect x="1" y="-9" width="5" height="9" fill="#6a5a42"/><rect x="-8" y="-22" width="16" height="14" rx="1.500" fill="#8a7350"/><rect x="-3" y="-15" width="5" height="4" fill="#b09a68"/><rect x="-9" y="-39" width="18" height="17" rx="3" fill="#f2c9a0"/><path d="M-9-33v-5q0-3 3-3H6q3 0 3 3v5l-4-3H-5z" fill="#5a3618"/><rect x="-5" y="-33" width="2.500" height="4" rx="1" fill="#241a26"/><rect x="3" y="-33" width="2.500" height="4" rx="1" fill="#241a26"/><path d="M-3-25q3-2.500 6 0" stroke="#7a4a30" stroke-width="1.200" fill="none"/><path d="M-8-44v-7l4 3.500 4-5.500 4 5.500 4-3.500v7z" fill="#ffcf3a" stroke="#3a2a2a" stroke-width="1"/><ellipse cx="6" cy="-18" rx="4" ry="3" fill="#8aa84a"/></g>
+      <g><circle cx="22" cy="28" r="7" fill="#e0483a" stroke="#3a2a2a"/><circle cx="20" cy="26" r="2.400" fill="#8aa84a"/><circle cx="25" cy="30" r="1.800" fill="#8aa84a"/><path d="M20 21l2-3 2 3" fill="#4f9a3a"/><path d="M12 22l-6-3M13 29H6M15 34l-5 4" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/><path d="M66 24l13 4-11 6z" fill="#ffd23a" stroke="#3a2a2a"/><circle cx="71" cy="28" r="1.600" fill="#8aa84a"/></g>
+      <text x="60" y="77.500" font-size="10" font-weight="900" text-anchor="middle" fill="#ffcf3a" stroke="#3a2a2a" stroke-width="2.200" paint-order="stroke" font-family="sans-serif">ZERO TO KING</text>
+    </svg>`,
+    load: () => import('./zero-to-king/index'),
+  },
+  {
+    id: 'nest-raiders',
+    title: 'Nest Raiders',
+    tagline: 'Four birds, four nests, one pile of eggs! Grab eggs from the middle, sneak into rival nests to steal theirs, and dash into birds to knock their eggs loose. Golden eggs are worth 2. First nest to 8 points wins.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#78c257"/>
+      <g fill="#8fd06a"><ellipse cx="20" cy="14" rx="16" ry="6"/><ellipse cx="98" cy="22" rx="18" ry="7"/><ellipse cx="62" cy="12" rx="14" ry="4"/></g>
+      <path d="M28 52Q60 40 94 46" stroke="#d9b27a" stroke-width="9" fill="none" stroke-linecap="round" opacity=".7"/>
+      <g><ellipse cx="26" cy="58" rx="22" ry="10" fill="#7a4c21"/><ellipse cx="26" cy="55" rx="17" ry="6" fill="#5a3512"/><path d="M6 56l10 6M14 65l12-3M30 66l12-6M46 56l-8 7" stroke="#a87235" stroke-width="2"/></g>
+      <g stroke="#b9a88a"><ellipse cx="18" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="34" cy="51" rx="5" ry="6.5" fill="#fbf6ea"/><ellipse cx="26" cy="49" rx="5.5" ry="7" fill="#ffd23a" stroke="#b58300"/></g>
+      <g transform="translate(66 36)"><path d="M-30-5h10M-32 3h11M-28 11h9" stroke="#fff" stroke-width="2" stroke-linecap="round"/><ellipse cx="-13" cy="3" rx="8" ry="4.5" fill="#2458b8" transform="rotate(-24 -13 3)"/><circle r="14" fill="#2f6fe0" stroke="#1b4590" stroke-width="1.5"/><ellipse cx="2" cy="6" rx="8" ry="7" fill="#a9c8ff"/><path d="M-3-13q1-9 5-4 3-6 4 4z" fill="#2f6fe0"/><circle cx="2" cy="-4" r="4" fill="#fff"/><circle cx="10" cy="-4" r="4" fill="#fff"/><circle cx="3.5" cy="-4" r="2" fill="#1a1a1a"/><circle cx="11.5" cy="-4" r="2" fill="#1a1a1a"/><path d="M11 0l10 3-10 4z" fill="#ffa41b"/></g>
+      <g transform="translate(98 46)"><circle r="12" fill="#e0342f" stroke="#8e1b18" stroke-width="1.5"/><ellipse cy="5" rx="7" ry="6" fill="#ffb3a8"/><g stroke="#1a1a1a" stroke-width="1.6"><circle cx="-4" cy="-3" r="3.4" fill="#fff" stroke="none"/><circle cx="4" cy="-3" r="3.4" fill="#fff" stroke="none"/><path d="M-6-5l4 4M-2-5l-4 4M2-5l4 4M6-5l-4 4"/></g><path d="M-3 2h6l-3 4z" fill="#ffa41b"/></g>
+      <ellipse cx="92" cy="24" rx="5" ry="6.5" fill="#fbf6ea" stroke="#b9a88a" transform="rotate(25 92 24)"/>
+      <text x="60" y="77" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3c2408" stroke-width="2" paint-order="stroke" font-family="sans-serif" letter-spacing="1">NEST RAIDERS</text>
+    </svg>`,
+    load: () => import('./nest-raiders/index'),
+  },
+  {
     id: 'darkness-rising',
     title: 'Darkness Rising',
     tagline: 'A 3D open-world adventure. You wake with nothing. Find swords, spears and bats, climb cliffs, glide from mountains and freeze things in time. Free the four guardians, Zaptrose, Frostbeak, Heat Blast and Windor, then face the six-armed Darkness in the castle.',
@@ -64,9 +147,25 @@ export const GAMES: GameEntry[] = [
     load: () => import('./football/index'),
   },
   {
+    id: 'big-little-life',
+    title: 'Big Little Life',
+    tagline: 'You\'re a little star watching over someone\'s whole life, from first word to 90th birthday. Walk them anywhere: around the house, out the door and all over a 3D town. At every big moment, you pick what happens, and your choices change the town.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <rect width="120" height="80" fill="#a9e0f5"/><circle cx="100" cy="16" r="9" fill="#fff3b8"/>
+      <path d="M0 52q30-12 62-6t58-4v38H0z" fill="#8ed06a"/><path d="M50 80q2-16 14-22l8 0q-8 8-4 22z" fill="#e6cf9c"/>
+      <rect x="56" y="34" width="36" height="24" fill="#ffe27a"/><path d="M51 36l23-17 23 17z" fill="#e0605a"/><rect x="70" y="44" width="9" height="14" rx="1" fill="#7a4a2b"/><rect x="60" y="42" width="7" height="7" fill="#dff4fb" stroke="#fff" stroke-width="1.4"/><rect x="82" y="42" width="7" height="7" fill="#dff4fb" stroke="#fff" stroke-width="1.4"/>
+      <rect x="104" y="42" width="4" height="16" fill="#8a5a3a"/><circle cx="106" cy="38" r="10" fill="#ffb3cf"/><circle cx="112" cy="43" r="6" fill="#ffd0e2"/>
+      <g transform="translate(18 66)"><rect x="-4.5" y="-6" width="9" height="7" rx="2" fill="#3c7be0"/><rect x="-6" y="-15" width="12" height="10" rx="3" fill="#e0a878"/><path d="M-6.5-11q0-6 6.5-6t6.5 6l-2-2h-9z" fill="#5a3618"/><circle cx="-2" cy="-9.5" r="1" fill="#2b1d12"/><circle cx="2.4" cy="-9.5" r="1" fill="#2b1d12"/></g>
+      <g transform="translate(36 67)"><rect x="-6" y="-11" width="12" height="13" rx="3" fill="#f08a3a"/><rect x="-7.5" y="-25" width="15" height="13" rx="4" fill="#e0a878"/><path d="M-8-20q0-8 8-8t8 8l-2.5-2.5h-11z" fill="#5a3618"/><circle cx="-2.6" cy="-18" r="1.3" fill="#2b1d12"/><circle cx="3" cy="-18" r="1.3" fill="#2b1d12"/></g>
+      <path d="M34 8l3.6 7.6 8.3 1-6.1 5.7 1.6 8.2-7.4-4-7.4 4 1.6-8.2-6.1-5.7 8.3-1z" fill="#ffd23f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <text x="60" y="77" font-size="9.4" font-weight="900" text-anchor="middle" fill="#fff" stroke="#4a2f3c" stroke-width="1.4" paint-order="stroke" font-family="sans-serif">BIG LITTLE LIFE</text>
+    </svg>`,
+    load: () => import('./big-little-life/index'),
+  },
+  {
     id: 'lifetime',
     title: 'Lifetime',
-    tagline: 'Watch over one guy\'s whole life like a friendly ghost, from age 20 to old age. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
+    tagline: 'You\'re a ghost watching over one guy\'s whole life, and he starts to notice! Flicker the lights or slide a cup, and one day he waves back. Pick his job, send him to bed, buy furniture, make friends, get married and raise kids. Speed time up or slow it down, and watch out for kitchen fires.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#1f6f78"/>
       <rect x="10" y="10" width="100" height="62" rx="4" fill="#d9b382" stroke="#3c2b24" stroke-width="3"/>
@@ -324,19 +423,34 @@ export const GAMES: GameEntry[] = [
     load: () => import('./boing-up/index'),
   },
   {
+    id: 'diamond-mine',
+    title: 'Diamond Mine',
+    tagline: 'You know a secret spot in the mine where the diamonds never run out! Sell them without looking suspicious, block the curious miners and fight off the angry ones. Then buy your way out and build a tiny kingdom with walls, townspeople, mines, pipes, a refinery and troops.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><radialGradient id="dmi-g" cx=".68" cy=".5" r=".6"><stop offset="0" stop-color="#3aa8d8"/><stop offset=".5" stop-color="#2a3a5a"/><stop offset="1" stop-color="#1a1424"/></radialGradient></defs>
+      <rect width="120" height="80" fill="url(#dmi-g)"/>
+      <path d="M0 0h120v10l-9 7-12-5-13 8-16-7-14 6-15-5-12 9-14-4L0 26z" fill="#4a3c3a"/><path d="M0 80h120V67l-16-4-20 3-22-3-24 4-20-4-18 5z" fill="#5d4a40"/>
+      <g><path d="M70 66V44l9-13 9 13v22z" fill="#8ff4ff"/><path d="M79 31l9 13v22h-9z" fill="#3cb8e8"/><path d="M92 66V52l6-10 6 10v14z" fill="#a8f8ff"/><path d="M98 42l6 10v14h-6z" fill="#4ac0ec"/><path d="M59 66V55l5-8 5 8v11z" fill="#a8f8ff"/><path d="M64 47l5 8v11h-5z" fill="#4ac0ec"/><path d="M73 46l3-5v20h-3z" fill="#fff" opacity=".7"/></g>
+      <path d="M94 24l1.500 4.500 4.500 1.500-4.500 1.500-1.500 4.500-1.500-4.500-4.500-1.500 4.500-1.500zM62 30l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff"/>
+      <g transform="translate(35 67)"><rect x="-7" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="1" y="-13" width="6" height="13" fill="#2c3e66"/><rect x="-8" y="-28" width="16" height="16" rx="2" fill="#e0443c"/><rect x="-9" y="-45" width="18" height="17" rx="3" fill="#f2c9a0"/><rect x="-1" y="-39" width="3" height="4" fill="#241a26"/><rect x="5" y="-39" width="3" height="4" fill="#241a26"/><path d="M0-32q3 2 6 0" stroke="#a0724a" stroke-width="1.300" fill="none"/><path d="M-10-42q0-9 10-9t10 9z" fill="#e8b83a"/><rect x="-11" y="-43" width="22" height="2.500" rx="1" fill="#b88a1a"/><circle cx="6" cy="-46" r="2.600" fill="#fffbd0"/><g transform="translate(11 -20) rotate(38)"><rect x="-1.500" y="-20" width="3" height="25" rx="1" fill="#8a5a2b"/><path d="M-11-14Q0-25 11-14" stroke="#c8d0dc" stroke-width="4" fill="none" stroke-linecap="round"/></g></g>
+      <text x="60" y="76.500" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#17445e" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">DIAMOND MINE</text>
+    </svg>`,
+    load: () => import('./diamond-mine/index'),
+  },
+  {
     id: 'build-royale',
     title: 'Build Royale',
-    tagline: 'Ride the Sky Whale, jump off over a big island, and find guns, swords, bombs and rockets. Build walls, floors, ramps and cones, cut doors in them, slide, and climb ledges. Press 1 to 5 to switch what you\'re holding. Stay out of the storm and be the last one standing against friends and bots.',
+    tagline: 'Surf until a huge wave throws you over a big island, parachute down, and find guns, swords, bombs and rockets. Build walls, floors, ramps and cones, cut doors in them, slide, and climb ledges. Press 1 to 5 to switch what you\'re holding. Stay ahead of the tsunami and be the last one standing against friends and bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ri-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8fe0"/><stop offset="1" stop-color="#d5f0fb"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ri-sky)"/>
-      <path d="M98 0h22v62H104Q92 30 98 0z" fill="#a040ff" opacity=".45"/>
       <rect y="58" width="120" height="22" fill="#35a5dc"/>
       <path d="M8 64q10-10 24-10l14-16 8-3 9 5 13 14q22 0 34 10-50 12-102 0z" fill="#74b84e"/><path d="M8 64q50 12 102 0l-4 5q-46 9-94 0z" fill="#f2dea4"/><path d="M46 38l8-3 9 5 5 6-9-2-6 4-5-5-7 3z" fill="#f4f9fc"/>
       <g transform="translate(26 58)"><rect x="-6" y="-7" width="12" height="8" fill="#d97b5b"/><rect x="-7" y="-9" width="14" height="2.4" fill="#4c5560"/><rect x="-2" y="-4" width="4" height="5" fill="#33251c"/></g>
       <g fill="#3f9444"><circle cx="84" cy="54" r="5"/><circle cx="91" cy="56" r="4"/></g>
-      <g transform="translate(26 19)"><path d="M-17 0q2-11 17-11t18 10q5-1 7-6 2 6-1 9-3 6-9 6-6 4-16 3-15-1-16-11z" fill="#5b8fd6"/><path d="M-16 3q14 7 28 5-5 4-13 3-12-1-15-8z" fill="#eaf3fb"/><circle cx="-9" cy="-2" r="1.6" fill="#1d2230"/></g>
-      <g transform="translate(74 27)"><g stroke="#fff" stroke-width=".7"><path d="M0 9L-6-3M0 9V-6M0 9L6-3"/></g><circle cx="-6" cy="-6" r="4.4" fill="#ff6a5a"/><circle cx="6" cy="-6" r="4.4" fill="#58c878"/><circle cy="-9" r="4.8" fill="#ffd34d"/><circle cy="12" r="4.4" fill="#f2c9a0"/><path d="M-4.6 11.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/><rect x="-3.500" y="16" width="7" height="6" rx="2.500" fill="#e0443c"/><path d="M2 18h11v2.600H7l-1 3H4z" fill="#23262b"/></g>
+      <path d="M120 6q-26-6-32 10-3 9 4 14-3-11 6-13 8 0 7 12-2 22-21 33h36z" fill="#1f7fc0"/><path d="M120 6q-26-6-32 10-3 9 4 14-3-11 6-13 6-8 22-6z" fill="#fff"/><path d="M112 20q0 24-14 42h5q14-18 13-42z" fill="#8fe0f2" opacity=".7"/>
+      <g transform="translate(24 24) rotate(-14)"><ellipse cx="0" cy="13" rx="15" ry="2.600" fill="#ffd34d" stroke="#8a5a10" stroke-width=".8"/><path d="M-3 12l1-7h4l2 7" stroke="#2c4a9a" stroke-width="3" fill="none"/><rect x="-3.500" y="-2" width="7" height="8" rx="2.500" fill="#3f9dff"/><path d="M-3 0l-7-3M3 0l7-4" stroke="#f2c9a0" stroke-width="2.600" stroke-linecap="round"/><circle cy="-6" r="4.400" fill="#f2c9a0"/><path d="M-4.600-6.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/></g>
+      <g transform="translate(66 24)"><path d="M-13-5L-2 15M13-5L2 15M-4-5L-1 9M4-5L1 9" stroke="#fff" stroke-width=".7"/><path d="M-14-5a14 13 0 0 1 28 0z" fill="#ff6a5a"/><path d="M-5-5q0-9 5-13 5 4 5 13z" fill="#fff"/><circle cy="12" r="4.4" fill="#f2c9a0"/><path d="M-4.6 11.500a4.600 4.600 0 0 1 9.200 0z" fill="#5a3618"/><rect x="-3.500" y="16" width="7" height="6" rx="2.500" fill="#e0443c"/><path d="M2 18h11v2.600H7l-1 3H4z" fill="#23262b"/></g>
       <text x="60" y="76" font-size="10.500" font-weight="900" text-anchor="middle" fill="#fff" stroke="#1c4f8c" stroke-width="2.800" paint-order="stroke" font-family="sans-serif">BUILD ROYALE</text>
     </svg>`,
     load: () => import('./build-royale/index'),
@@ -361,7 +475,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'war',
     title: 'War',
-    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Your castle is blue, theirs are red. Play bots or friends online.',
+    tagline: 'You and 1 to 4 opponents! Buy gold extractors and lines of soldiers that never stop coming: dwarves, swarms of tiny dwarfs, warriors, archers, mages, knights, assassins, giants and dragons. Grow your castle, turn crossbow towers into cannons and rail guns, and ride into battle as the hero. Send raids to any castle you pick. Your castle is blue, theirs are red. Play bots or friends online.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="warsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b26b"/><stop offset="1" stop-color="#ffe2a8"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#warsky)"/>
@@ -381,7 +495,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'zombie-invasion',
     title: 'Zombie Invasion',
-    tagline: 'Hold the platform against waves of zombies that get tougher every couple of rounds! Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',
+    tagline: 'Once a wave you can cure a zombie: it turns back into a grandma with a bat, a chef, a builder or somebody else who stays to help! Hold the platform against zombies that keep getting tougher. Knock them out for money, buy auto turrets, bombs and barricades, and level up from a bat and crossbow to the Death Scythe and a bazooka. Play as your own character with friends.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="zi-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1422"/><stop offset=".7" stop-color="#3a4656"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#zi-sky)"/>
@@ -682,7 +796,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'ctf',
     title: 'CTF',
-    tagline: 'Capture the flag! Grab the other team\'s flag, bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
+    tagline: 'Capture the flag, and the flags are alive! Tiptoe or they scream for help. Bonk enemies on your side into jail with your bat, and hide in bushes. Play as Ghostly, Zip or Blocker. Up to 10 players with bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="60" height="80" fill="#7dbb52"/><rect x="60" width="60" height="80" fill="#5fb86a"/>
       <rect width="60" height="80" fill="#e53935" opacity=".1"/><rect x="60" width="60" height="80" fill="#1e88e5" opacity=".1"/>
@@ -729,7 +843,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tanks2',
     title: 'Tanks 2 Never-Ending Destruction',
-    tagline: 'Tanks, but more: an epic tank on a cool map of meadows, deserts, snow, lava and crystals. Sprint or dash, grind enemies with Grinder, and pick from 61 super upgrades, each with weird upgrades of its own. Up to 10 players with bots.',
+    tagline: 'Every shot cracks the ground until the whole map breaks and everybody falls to a crazier map below, forever! Drive an epic tank. Sprint or dash, grind enemies with Grinder, and pick from 61 super upgrades, each with weird upgrades of its own. Up to 10 players with bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#36302f"/>
       <path d="M0 0H62L48 30L70 52L56 80H0Z" fill="#4f9a3f"/><path d="M62 0H120V34L92 40L70 52L48 30Z" fill="#2a2152"/>
@@ -757,7 +871,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'hide-and-seek',
     title: 'H&S',
-    tagline: 'Hide and seek with friends: join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
+    tagline: 'Hide and seek where hiders have to make a noise now and then: a tiny squeak is safe, but a GIANT BURP is worth way more points! Join by QR code or code, pick Spook the Ghost or Moss Monster, and hide from the seekers and their bats.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#6fb24e"/>
       <path d="M0 50H120V60H0Z" fill="#c9b48a"/>
@@ -927,7 +1041,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'hoardfire',
     title: 'Hoardfire',
-    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, catch flying treasure chests and grow the biggest hoard.',
+    tagline: 'Tap a cave full of gold, hatch 9 kinds of dragons that hoard it for you, tap one to ride it, catch flying treasure chests and grow the biggest hoard.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a1830"/>
       <path d="M0 0H120V8L112 20L104 8L92 16L84 6L70 22L60 6L48 18L38 6L26 14L16 4L8 18L0 8Z" fill="#150c1c"/>
@@ -1133,7 +1247,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tiny-kingdoms',
     title: 'Tiny Kingdoms',
-    tagline: 'Grow a little kingdom, train an army and knock down the Black castle. Up to 4 players.',
+    tagline: 'Grow a little kingdom and knock down the Black castle. The Black King sends you rude letters, and your answer changes his attack! Up to 4 players.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#47aba9"/>
       <path d="M8 18q4-10 16-10h72q16 0 16 12v42q0 12-14 12H22Q8 74 8 60z" fill="#b8b958" stroke="#e8f4d8" stroke-width="2"/>
@@ -1344,7 +1458,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'tic-tac-toe',
     title: 'Tic Tac Toe',
-    tagline: 'Get three in a row. Play the bot on easy, medium or hard, or take turns with a friend.',
+    tagline: 'Get three in a row. Play the bot, a friend, or 4 players on the big board, online or on one device.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2a3378"/>
       <g stroke="#141a45" stroke-width="4" stroke-linecap="round"><path d="M48 10V70M72 10V70M30 30H90M30 50H90"/></g>
@@ -1358,7 +1472,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'lava-leap',
     title: 'Lava Leap',
-    tagline: 'The stick man is on a sinking rock. Beat each quick challenge in time or he falls in the lava!',
+    tagline: 'You are on a sinking rock. Beat each quick challenge in time or you fall in the lava!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#3a1014"/>
       <path d="M0 62L18 40L34 52L52 34L72 50L92 36L120 58V80H0Z" fill="#2a0c10"/>
@@ -1494,7 +1608,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'skystitch',
     title: 'Skystitch',
-    tagline: 'A calm night of stargazing. Join the stars to find the 12 pictures hiding in the sky. No timer, no rush.',
+    tagline: 'A calm night of stargazing. Join the stars to find the 20 pictures hiding in the sky. No timer, no rush.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="skg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070a24"/><stop offset="1" stop-color="#2d2560"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#skg)"/>
@@ -1707,7 +1821,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'slimepoculeps',
     title: 'Slimepoculeps',
-    tagline: 'Squish slimes for goo, buy more slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
+    tagline: 'Drag two slimes together and they squish into a brand-new one! 55 to find. Squish for goo, buy slimes, pens and machines, and launch the Slime Rocket for Star Jelly. Numbers go up!',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#8fd86a"/>
       <rect x="6" y="26" width="108" height="50" rx="6" fill="rgba(150,110,60,.3)" stroke="#7a4a22" stroke-width="3"/>
@@ -1813,7 +1927,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coin-flip',
     title: 'Coin Flip',
-    tagline: 'Click the coin to flip it. Heads or tails?',
+    tagline: 'Flip the coin! Same side 3 times and it turns to ice, 5 and it catches fire. What happens at 10? Up to 8 players watch the same coin.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#2f6b4f"/>
       <circle cx="60" cy="80" r="46" fill="#285c44"/>
@@ -1888,7 +2002,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'beat-bop',
     title: 'Beat Bop',
-    tagline: 'A rhythm game: hit the notes as they land on the beat. 5 songs made of real music, 3 difficulties and a dancing speaker buddy.',
+    tagline: 'A rhythm game: hit the notes as they land on the beat. 8 songs made of real music, 3 difficulties and a dancing speaker buddy.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <rect width="120" height="80" fill="#1a0b3a"/>
       <g fill="none" stroke="#b26bff" stroke-width="1.5" opacity=".5"><circle cx="60" cy="30" r="22"/><circle cx="60" cy="30" r="36"/></g>

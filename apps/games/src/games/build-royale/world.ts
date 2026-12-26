@@ -14,7 +14,7 @@ export type Biome = 'grass' | 'snow' | 'desert' | 'sand' | 'mush' | 'farm' | 'ci
 export interface Place { name: string; icon: string; x: number; z: number; r: number; biome: Biome; y: number }
 
 export const ISLAND_R = 185, EDGE = 214, SWIM_Y = -0.9;
-export const PLAYER_R = 0.35, PLAYER_H = 1.75, LOW_H = 1.15, STEP_UP = 0.55;
+export const PLAYER_R = 0.35, PLAYER_H = 1.75, LOW_H = 1.15, STEP_UP = 0.7;
 export const GRAV = 22, JUMP = 8;
 /** How far above your feet a ledge can be for you to climb onto it. A jump plus this is just under one wall. */
 export const MANTLE = 1.6, MANTLE_SECS = 0.32;
@@ -100,6 +100,8 @@ class Builder {
   chests: [number, number, number][] = [];
   spots: [number, number, number][] = [];
   pads: [number, number, number][] = [];
+  /** Every staircase, for the checks: where it starts, which way it goes, how many steps, how wide, and its ground. */
+  flights: { x: number; z: number; dx: number; dz: number; n: number; w: number; y: number }[] = [];
   y = 0;
   constructor(public h: (x: number, z: number) => number, public r: () => number) {}
 
@@ -122,6 +124,7 @@ class Builder {
   }
 
   stairs(x: number, z: number, dx: number, dz: number, n: number, w: number, c: string) {
+    this.flights.push({ x, z, dx, dz, n, w, y: this.y });
     for (let i = 0; i < n; i++) this.box(x + dx * (i + 0.5) * 0.75, z + dz * (i + 0.5) * 0.75, dx ? 0.75 : w, dz ? 0.75 : w, (i + 1) * 0.5, c);
   }
 
@@ -287,6 +290,7 @@ const cellKey = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
 
 export class World {
   boxes: Box[]; deco: Box[]; trees: TreeAt[]; chests: [number, number, number][]; spots: [number, number, number][]; pads: [number, number, number][];
+  flights: Builder['flights'];
   heights = new Float32Array((GN + 1) * (GN + 1));
   private grid = new Map<number, number[]>();
   /** What people have built this round. */
@@ -298,7 +302,7 @@ export class World {
     for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) this.heights[j * (GN + 1) + i] = shape(i * GRID - GHALF, j * GRID - GHALF);
     const b = new Builder((x, z) => this.height(x, z), rng(4242));
     build(b);
-    this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads;
+    this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads; this.flights = b.flights;
     this.boxes.forEach((bx, i) => {
       for (let cx = Math.floor((bx.x0 - 1) / CELL); cx <= Math.floor((bx.x1 + 1) / CELL); cx++) for (let cz = Math.floor((bx.z0 - 1) / CELL); cz <= Math.floor((bx.z1 + 1) / CELL); cz++) {
         const k = cellKey(cx, cz), l = this.grid.get(k);
@@ -461,18 +465,36 @@ function unstick(w: World, b: Body) {
   }
 }
 
-/** Holding jump against a ledge you can reach: start climbing onto it. */
-function mantle(w: World, b: Body, mx: number, mz: number) {
+/** The ledge you could climb onto by going (mx, mz), if there's one in reach with room to get up there. */
+export function ledgeAhead(w: World, b: Body, mx: number, mz: number): { x: number; y: number; z: number } | null {
   const l = Math.hypot(mx, mz);
+  if (!l) return null;
   for (let d = 0.4; d < 1; d += 0.1) {
     const x = b.x + (mx / l) * d, z = b.z + (mz / l) * d, y = w.ledge(x, z, b.y);
-    // there has to be room to go up, too
-    if (y === null || w.blocked(b.x, b.z, y) || w.ceiling(b.x, b.z, b.y)) continue;
-    b.climb = { x0: b.x, y0: b.y, z0: b.z, x, y, z, t: 0 };
-    b.vy = 0; b.ground = false;
-    return true;
+    if (y !== null && !w.blocked(b.x, b.z, y) && !w.ceiling(b.x, b.z, b.y)) return { x, y, z };
   }
-  return false;
+  return null;
+}
+
+/** Jumping at a ledge you can reach: start climbing onto it. */
+function mantle(w: World, b: Body, mx: number, mz: number) {
+  const to = ledgeAhead(w, b, mx, mz);
+  if (!to) return false;
+  b.climb = { x0: b.x, y0: b.y, z0: b.z, ...to, t: 0 };
+  b.vy = 0; b.ground = false;
+  return true;
+}
+
+/** Caught on a corner or the edge of a roof overhead: shuffle sideways round it, whichever way is shorter. */
+function sidestep(w: World, b: Body, dx: number, dz: number) {
+  const l = Math.hypot(dx, dz), px = -dz / l, pz = dx / l, h = tall(b), caught = w.blocked(b.x, b.z, b.y, PLAYER_R, h);
+  for (let s = 0.08; s < 0.7; s += 0.08) for (const g of [1, -1]) {
+    if (w.blocked(b.x + dx + px * s * g, b.z + dz + pz * s * g, b.y, PLAYER_R, h)) continue;
+    const m = Math.min(s, l) * g, x = b.x + px * m, z = b.z + pz * m;
+    if (!caught && w.blocked(x, z, b.y, PLAYER_R, h)) continue;
+    b.x = x; b.z = z;
+    return;
+  }
 }
 
 /** Moves someone on foot: walk (mx, mz is a direction up to length 1), jump, swim, fall, and slide along walls. */
@@ -493,9 +515,10 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   const dx = mx * speed * dt, dz = mz * speed * dt;
   if (dx || dz) {
     if (!w.blocked(b.x + dx, b.z + dz, b.y, PLAYER_R, tall(b))) { b.x += dx; b.z += dz; }
-    else if (jump && mantle(w, b, mx, mz)) return false;
-    else if (dx && !w.blocked(b.x + dx, b.z, b.y, PLAYER_R, tall(b))) b.x += dx;
-    else if (dz && !w.blocked(b.x, b.z + dz, b.y, PLAYER_R, tall(b))) b.z += dz;
+    else if ((jump || !b.ground) && mantle(w, b, mx, mz)) return false;
+    else if (dx && !w.blocked(b.x + dx, b.z, b.y, PLAYER_R, tall(b)) && Math.abs(dx) > Math.abs(dz) * 0.3) b.x += dx;
+    else if (dz && !w.blocked(b.x, b.z + dz, b.y, PLAYER_R, tall(b)) && Math.abs(dz) > Math.abs(dx) * 0.3) b.z += dz;
+    else sidestep(w, b, dx, dz);
   }
   const f = w.floorAt(b.x, b.z, b.y);
   let pad = false;
@@ -509,8 +532,9 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   return pad;
 }
 
-/** How low you are. */
-export const LOW = { stand: 0, crouch: 1, slide: 2 } as const;
+/** How low you are (or climbing onto something, which is standing up). */
+export const LOW = { stand: 0, crouch: 1, slide: 2, climb: 3 } as const;
+export const isLow = (low: number) => low === LOW.crouch || low === LOW.slide;
 export interface Slide { dx: number; dz: number; v: number }
 export const SLIDE_V = 11.5;
 /** One moment of a slide: it slows down, except downhill. Returns false when it's over. */
@@ -525,20 +549,61 @@ export function slide(w: World, b: Body, s: Slide, mx: number, mz: number, jump:
   return !jump && s.v > 3.4 && went > s.v * dt * 0.25;
 }
 
-/** How you're getting about. */
-export const MODE = { ship: 0, dive: 1, glide: 2, foot: 3 } as const;
+/** How you're getting about: on a surfboard, dropping, under a parachute, on foot, or thrown up by the big wave. */
+export const MODE = { surf: 0, dive: 1, glide: 2, foot: 3, fling: 4 } as const;
+/** Parachutes open by themselves this close to the ground. */
 export const GLIDE_AT = 24;
+/** How hard the big wave throws you: up, and forward. */
+export const FLING_UP = 62, FLING_ON = 26;
 
-/** Falling from the airship: diving, then floating down under balloons. Returns the mode you're in afterwards. */
+/**
+ * In the air: thrown up by the wave, then floating down slowly under a parachute, or dropping without it. Returns the
+ * mode you're in afterwards. (mx, mz) is where you're steering, or for a fling the way you're flying.
+ */
 export function fall(w: World, b: Body, mode: number, mx: number, mz: number, fast: boolean, dt: number): number {
-  const sp = mode === MODE.dive ? 15 : 12;
+  const sp = mode === MODE.fling ? FLING_ON : 15;
   const nx = b.x + mx * sp * dt, nz = b.z + mz * sp * dt;
-  if (!w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
+  // the wave starts out past the edge, where you can only fly closer
+  const d = Math.hypot(nx, nz);
+  if (d > EDGE ? d < Math.hypot(b.x, b.z) : !w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
   const f = w.floorAt(b.x, b.z, b.y);
-  const want = mode === MODE.dive ? (fast ? -34 : -22) : -6;
-  b.vy += (want - b.vy) * Math.min(1, dt * 3.5);
+  if (mode === MODE.fling) b.vy -= GRAV * dt;
+  else b.vy += ((mode === MODE.dive ? (fast ? -34 : -22) : -5.5) - b.vy) * Math.min(1, dt * 3.5);
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; return MODE.foot; }
   b.ground = false;
+  if (mode === MODE.fling) return b.vy < 0 ? MODE.glide : mode;
   return mode === MODE.dive && b.y - f < GLIDE_AT ? MODE.glide : mode;
 }
+
+/** Space in the air: let go of the parachute, or open it again. Too low down it stays open. */
+export function chute(w: World, b: Body, mode: number): number {
+  if (mode === MODE.dive) return MODE.glide;
+  return mode === MODE.glide && b.y - w.floorAt(b.x, b.z, b.y) > GLIDE_AT + 3 ? MODE.dive : mode;
+}
+
+// ---------- the big wave everyone starts on ----------
+/** Where the wave throws you (x, z), which way it's going (a unit direction), and when. */
+export type Surf = [x: number, z: number, dx: number, dz: number, at: number];
+export const SURF_SPEED = 13, SURF_WIDE = 72, WAVE_HALF = 125;
+/** Where the surfers' line is at time t, and how high the wave under them is. */
+export function surfAt(s: Surf, t: number) {
+  const left = s[4] - t, k = Math.min(0, -left) * SURF_SPEED;
+  // it swells slowly, then jumps up in the last couple of seconds
+  const h = left > 0 ? 6 + 3 * smooth(9, 3, left) + 23 * smooth(2.6, 0, left) : 32 * (1 - smooth(0, 5, -left));
+  // the line slides up the wave's face to its flat top before it jumps up
+  const ahead = 15 - 13 * smooth(5.5, 2, left);
+  return { x: s[0] + s[2] * k, z: s[1] + s[3] * k, yaw: Math.atan2(s[2], s[3]), h, ahead, crest: left > 0 ? k - ahead : -left * SURF_SPEED - 2 };
+}
+/** How high the wave is `on` meters in front of its top (behind is minus) and `off` meters along it. */
+export function waveY(h: number, on: number, off: number) {
+  const front = on > 0 ? Math.max(0, 1 - Math.max(0, on - 3) / 24) ** 2 : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, -on / 60));
+  return h * front * (1 - smooth(WAVE_HALF * 0.6, WAVE_HALF, Math.abs(off)));
+}
+/** Where someone surfing `off` meters along the line is, at time t. */
+export function surfer(s: Surf, off: number, t: number) {
+  const c = surfAt(s, t);
+  return { x: c.x - s[3] * off, y: waveY(c.h, c.ahead, off) + 0.25, z: c.z + s[2] * off, yaw: c.yaw };
+}
+/** How far along the line (x, z) is. */
+export const surfOff = (s: Surf, x: number, z: number) => Math.max(-SURF_WIDE, Math.min(SURF_WIDE, (z - s[1]) * s[2] - (x - s[0]) * s[3]));

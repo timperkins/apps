@@ -1,4 +1,5 @@
 // Tower Defence: the game itself, with no drawing or DOM, so it can run anywhere.
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import {
   COLS,
   ENEMIES,
@@ -12,7 +13,7 @@ import {
   endlessExtra,
   hpScale,
   waveBonus,
-  waveGroups,
+  WORLD_H, WORLD_W, waveGroups,
   type EnemyId,
   type MapDef,
   type TowerId,
@@ -44,6 +45,7 @@ export interface Enemy {
   angle: number;
   walk: number; // animation clock
   gaveUp: boolean; // reached an empty vault
+  rank?: 'gold' | 'king'; // Advanced mode: golden thieves and the Thief King
 }
 
 export interface Tower {
@@ -105,12 +107,33 @@ export type Sfx = 'shoot' | 'zap' | 'laser' | 'boom' | 'bigboom' | 'steal' | 'po
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
 
+/** The cards Advanced mode offers after every other wave. */
+const CARDS: Card[] = [
+  { id: 'dmg', icon: '💥', name: 'Bigger bangs', note: 'Every tower hits a quarter harder.', max: 6 },
+  { id: 'rate', icon: '⚡', name: 'Faster towers', note: 'Every tower shoots a fifth faster.', max: 5 },
+  { id: 'range', icon: '🔭', name: 'Telescopes', note: 'Every tower reaches 12% farther.', max: 4 },
+  { id: 'gold', icon: '💰', name: 'Gold rush', note: 'Two more coins for every thief.', max: 4 },
+  { id: 'crit', icon: '🎯', name: 'Lucky shots', note: 'One hit in ten does five times the damage.', max: 3 },
+  { id: 'glue', icon: '🍯', name: 'Sticky road', note: 'Everyone walks 8% slower.', max: 3 },
+  { id: 'storm', icon: '🌩️', name: 'Thunder cloud', note: 'Lightning hits a thief every few seconds.', max: 4 },
+  { id: 'home', icon: '🔮', name: 'Call home', note: 'Ten stolen orbs come back right now.', max: 5 },
+];
+
 interface Pending {
   type: EnemyId;
   at: number;
+  king?: boolean;
 }
 
+const RESCUE_ORBS = 25, RESCUE_COINS = 150;
+
 const dist2 = (ax: number, ay: number, bx: number, by: number) => (ax - bx) ** 2 + (ay - by) ** 2;
+
+/** A tower's numbers with the mods and cards added. */
+export function towerStats(type: TowerId, level: number) {
+  const L = TOWER[type].levels[level];
+  return { ...L, range: L.range * (1 + perk('range') * 0.12) * (modOn('far') ? 1.5 : 1), rate: L.rate * Math.pow(0.8, perk('rate')) * (modOn('quick') ? 0.45 : 1) };
+}
 
 export class Game {
   map: MapDef;
@@ -124,6 +147,8 @@ export class Game {
   coins = START_COINS;
   vaultOrbs = ORBS;
   lostOrbs = 0;
+  /** The vault fairy helps once per game, when the last orb is gone. */
+  rescued = false;
   wave = 0; // last wave started
   phase: Phase = 'build';
   endless = false;
@@ -138,6 +163,7 @@ export class Game {
   meteors: Meteor[] = [];
   pending: Pending[] = [];
   waveT = 0;
+  private stormT = 0;
   private nextId = 1;
 
   /** Called for sounds. */
@@ -167,6 +193,17 @@ export class Game {
     this.pathLen = L;
     this.vault = this.pts[this.pts.length - 1];
     this.cave = this.pts[0];
+  }
+
+  /** Everything to keep about a game in progress (the map's own numbers and the sparkles are made again). */
+  keep() {
+    const { map, pts: _p, segLen: _s, pathLen: _l, pathTiles: _t, vault: _v, cave: _c, fx: _f, ...rest } = this;
+    return { ...rest, map: map.id };
+  }
+  /** Puts a kept game back into a new one on the same map. */
+  restore(k: ReturnType<Game['keep']>) {
+    const { map: _m, ...rest } = k;
+    Object.assign(this, rest);
   }
 
   /** Where on the map a point `d` along the path is. */
@@ -262,6 +299,7 @@ export class Game {
       const count = Math.round(g.count * extra);
       for (let i = 0; i < count; i++) this.pending.push({ type: g.type, at: this.waveT + g.delay + i * g.gap });
     }
+    if (advanced() && this.wave % 5 === 0) this.pending.push({ type: 'troll', at: this.waveT + 4, king: true });
     this.pending.sort((a, b) => a.at - b.at);
     this.onSfx('wave');
   }
@@ -300,12 +338,17 @@ export class Game {
     const def = ENEMIES[e.type];
     let s = def.speed * (e.mini ? 1.35 : 1);
     if (e.carry > 0) s *= 0.85; // orbs are heavy
-    return s * (1 - e.slow);
+    return s * (1 - e.slow) * Math.pow(0.92, perk('glue')) * (modOn('sleepy') ? 0.5 : 1);
   }
 
   /** Hurt an enemy. Returns true if it popped. */
   hurt(e: Enemy, dmg: number, pierce = false): boolean {
     if (e.hp <= 0) return false;
+    dmg *= (1 + perk('dmg') * 0.25) * (modOn('mega') ? 4 : 1);
+    if (perk('crit') && !pierce && Math.random() < perk('crit') * 0.1) {
+      dmg *= 5;
+      this.fx.push({ k: 'text', x: e.x, y: e.y - 26, text: 'BANG!', t: 0, max: 0.6, color: '#ff8a5a' });
+    }
     const armor = pierce ? 0 : ENEMIES[e.type].armor;
     const real = Math.max(dmg * 0.25, dmg - armor);
     e.hp -= real;
@@ -320,7 +363,8 @@ export class Game {
   private kill(e: Enemy) {
     const def = ENEMIES[e.type];
     this.kills++;
-    const reward = e.mini ? 1 : def.reward;
+    const reward = Math.round(((e.mini ? 1 : def.reward) + perk('gold') * 2) * (e.rank === 'king' ? 12 : e.rank ? 5 : 1) * (modOn('rich') ? 5 : 1));
+    gameEvent('ko', 1);
     this.coins += reward;
     this.fx.push({ k: 'text', x: e.x, y: e.y - 14, text: `+${reward}`, t: 0, max: 0.9, color: '#ffe066' });
     this.puffs(e.x, e.y, e.type === 'troll' ? 14 : 8, def.color);
@@ -378,7 +422,26 @@ export class Game {
     // Spawning.
     while (this.pending.length && this.pending[0].at <= this.waveT) {
       const p = this.pending.shift()!;
-      this.spawn(p.type);
+      const e = this.spawn(p.type);
+      if (p.king) {
+        e.rank = 'king';
+        e.maxHp = e.hp = Math.round(e.hp * 3);
+        this.fx.push({ k: 'text', x: this.pts[1].x, y: this.pts[1].y - 40, text: '👑 The Thief King is coming!', t: 0, max: 2.6, color: '#ffd23f' });
+      } else if (advanced() && this.wave > 2 && Math.random() < 0.1) {
+        e.rank = 'gold';
+        e.maxHp = e.hp = Math.round(e.hp * 1.8);
+      }
+    }
+    const storms = perk('storm') + (modOn('storm') ? 4 : 0);
+    if (storms && this.enemies.length) {
+      this.stormT -= dt;
+      if (this.stormT <= 0) {
+        this.stormT = 3 / storms;
+        const e = this.enemies[Math.floor(Math.random() * this.enemies.length)];
+        this.fx.push({ k: 'bolt', pts: [{ x: e.x - 30, y: e.y - 260 }, { x: e.x + 16, y: e.y - 150 }, { x: e.x - 12, y: e.y - 70 }, { x: e.x, y: e.y }], t: 0, max: 0.3 });
+        this.onSfx('zap');
+        this.hurt(e, 25 + this.wave * 9, true);
+      }
     }
 
     // Shamans heal friends nearby (being next to two shamans doesn't heal twice as fast).
@@ -443,8 +506,9 @@ export class Game {
       } else if (e.d <= 0) {
         // Made it home.
         if (e.carry > 0) {
-          this.lostOrbs += e.carry;
-          this.fx.push({ k: 'text', x: Math.max(80, this.cave.x + 40), y: this.cave.y - 30, text: `${e.carry} orbs stolen!`, t: 0, max: 1.4, color: '#ff5d7a' });
+          if (modOn('god')) this.vaultOrbs += e.carry; // the magic vault calls them back
+          else this.lostOrbs += e.carry;
+          this.fx.push({ k: 'text', x: Math.max(80, this.cave.x + 40), y: this.cave.y - 30, text: modOn('god') ? 'The orbs flew home!' : `${e.carry} orbs stolen!`, t: 0, max: 1.4, color: '#ff5d7a' });
           this.onSfx('escape');
         }
         e.hp = 0;
@@ -474,6 +538,7 @@ export class Game {
     this.updateFx(dt);
 
     // Lost every orb?
+    if (this.lostOrbs >= ORBS && !this.rescued) this.rescue();
     if (this.lostOrbs >= ORBS) {
       this.phase = 'lost';
       this.onSfx('lose');
@@ -491,13 +556,30 @@ export class Game {
       } else {
         this.phase = 'build';
         this.onEvent('cleared');
+        if (this.wave % 2 === 0) offerCards(`Wave ${this.wave} done!`, CARDS, (id) => {
+          if (id !== 'home') return;
+          const n = Math.min(10, this.lostOrbs);
+          this.lostOrbs -= n;
+          this.vaultOrbs += n;
+        });
       }
     }
   }
 
+  /** One bad wave shouldn't end a long game: some orbs come back, and every thief on the path loses half its health. */
+  private rescue() {
+    this.rescued = true;
+    this.lostOrbs -= RESCUE_ORBS;
+    this.vaultOrbs += RESCUE_ORBS;
+    this.coins += RESCUE_COINS;
+    for (const e of this.enemies) e.hp = Math.max(1, e.hp / 2);
+    this.fx.push({ k: 'text', x: WORLD_W / 2, y: WORLD_H / 2, text: `🧚 The vault fairy saved ${RESCUE_ORBS} orbs! Just this once!`, t: 0, max: 4, color: '#ffe066' });
+    this.onSfx('orb');
+  }
+
   private updateTower(t: Tower, dt: number) {
     const def = TOWER[t.type];
-    const L = def.levels[t.level];
+    const L = towerStats(t.type, t.level);
     t.cool -= dt;
     t.flash = Math.max(0, t.flash - dt);
 

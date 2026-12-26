@@ -4,8 +4,15 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
+import { advanced, gameEvent, modOn } from '../../hub/mods/state';
+import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'moonlight-mayhem';
+/** Playing with friends: monsters you beat before each of them gets a present, and how close counts as side by side. */
+const GIFT_EVERY = 40, SIDE_BY_SIDE = 170;
+/** What friends see of you. `m` is 1 while walking. */
+interface Seen { x: number; y: number; f: number; m: number; h: string }
 const SAVE_KEY = 'moonlight-mayhem-v1';
 const RUN_TIME = 600; // the boss comes at 10:00
 const INK = '#1c1233';
@@ -27,6 +34,17 @@ const WEAPONS: Record<WId, { name: string; icon: string; desc: string }> = {
   stars: { name: 'Star Shower', icon: '🌠', desc: 'Stars crash down on monsters.' },
 };
 const W_MAX = 6;
+/** Advanced mode: a weapon at the top level can turn into its super version (level 7). */
+const SUPER: Record<WId, { name: string; desc: string }> = {
+  thorns: { name: 'Cactus Storm', desc: 'Three times the spikes, and they go through everything.' },
+  seed: { name: 'Seed Cannon', desc: 'A giant spray of seeds that never misses a monster.' },
+  boomer: { name: 'Full Moon', desc: 'Huge moons fly out on every side.' },
+  zap: { name: 'Thunder Web', desc: 'Lightning jumps to 20 monsters.' },
+  bubbles: { name: 'Bubble Fortress', desc: 'A second ring of bubbles goes around you.' },
+  fire: { name: 'Dragon Path', desc: 'Giant puddles of blue fire.' },
+  frost: { name: 'Blizzard', desc: 'The frost ring fills half the screen.' },
+  stars: { name: 'Meteor Rain', desc: 'Stars fall everywhere, all the time.' },
+};
 const PASSIVES: Record<PId, { name: string; icon: string; desc: string }> = {
   might: { name: 'Moon Muscle', icon: '💪', desc: '+12% damage' },
   boots: { name: 'Zoomy Boots', icon: '👟', desc: '+8% walking speed' },
@@ -246,7 +264,7 @@ interface Run {
   weapons: { id: WId; lvl: number; cd: number }[]; passives: { id: PId; lvl: number }[];
   enemies: Enemy[]; projs: Proj[]; areas: Area[]; gems: Gem[]; bullets: Bullet[]; txts: Txt[]; bolts: Bolt[]; parts: Part[];
   kills: number; gold: number; spawnAcc: number; nextElite: number; nextSwarm: number; boss: Enemy | null; bossSpawned: boolean;
-  rerolls: number; revives: number; pendingLevels: number; dropT: number; won: boolean; shake: number; bubbleAng: number; frostTick: number;
+  rerolls: number; revives: number; /** The fireflies help once a night, past the middle of it. */ rescued?: boolean; pendingLevels: number; dropT: number; won: boolean; shake: number; bubbleAng: number; frostTick: number;
 }
 
 // ---------------------------------------------------------------- the game
@@ -288,10 +306,51 @@ const game: GameModule = {
     let toastT = 0;
     const toast = (s: string) => { toastEl.textContent = s; toastEl.hidden = false; toastEl.style.opacity = '1'; toastT = 2.6; };
 
+    // ---------- friends
+    // Heroes share the night: everyone fights their own monsters, side by side you all hit 25% harder, and beating
+    // monsters sends friends hearts and bombs. Starting late puts you next to a friend.
+    let gifts = 0, buddy = false;
+    const friends = together<Seen>(root, { game: GAME_ID, unit: ' 💀' });
+    friends.listen('go', () => { if (mode === 'title' || mode === 'over') startRun(); });
+    friends.listen('gift', (from) => {
+      if (!run) return;
+      run.gems.push({ x: run.x + 60, y: run.y, v: 1, kind: Math.random() < 0.6 ? 'heart' : 'bomb', pull: false });
+      toast(`🎁 A present from ${from.name}!`);
+    });
+    function meetFriends(r: Run) {
+      const all = friends.others().filter((o) => o.view);
+      buddy = all.some((o) => Math.hypot(o.view!.x - r.x, o.view!.y - r.y) < SIDE_BY_SIDE);
+      friends.score(r.kills);
+      friends.share({ x: Math.round(r.x), y: Math.round(r.y), f: r.face, m: r.moving && mode === 'play' ? 1 : 0, h: r.hero.id });
+      if (friends.count > 1 && r.kills >= gifts + GIFT_EVERY) { gifts = r.kills; friends.send('gift'); }
+    }
+    function drawFriends(r: Run, t: number) {
+      const hw = W / 2 / zoom, hh = H / 2 / zoom;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v) continue;
+        const dx = v.x - r.x, dy = v.y - r.y;
+        if (Math.abs(dx) < hw + 30 && Math.abs(dy) < hh + 30) {
+          ctx.save(); ctx.globalAlpha = 0.85;
+          drawHero(ctx, HEROES.find((h) => h.id === v.h)?.id ?? HEROES[0].id, v.x, v.y, 1, t + o.id, v.f < 0 ? -1 : 1, v.m > 0.5);
+          ctx.restore();
+          nameTag(ctx, o, v.x, v.y - 40, 13);
+        } else {
+          // an arrow at the edge of the screen shows the way to them
+          const k = Math.min((hw - 50) / (Math.abs(dx) || 1), (hh - 90) / (Math.abs(dy) || 1)), x = r.x + dx * k, y = r.y + dy * k;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(dy, dx));
+          ctx.fillStyle = o.color; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          nameTag(ctx, o, x, y - 14, 12);
+        }
+      }
+    }
+
     // ---------- stats
     const passiveLvl = (r: Run, id: PId) => r.passives.find((p) => p.id === id)?.lvl ?? 0;
     const mlv = (id: MId) => save.meta[id] ?? 0;
-    const might = (r: Run) => r.hero.might * (1 + 0.12 * passiveLvl(r, 'might') + 0.06 * mlv('might'));
+    const might = (r: Run) => (buddy ? 1.25 : 1) * r.hero.might * (1 + 0.12 * passiveLvl(r, 'might') + 0.06 * mlv('might'));
     const area = (r: Run) => r.hero.area * (1 + 0.12 * passiveLvl(r, 'growth'));
     const cdMul = (r: Run) => Math.max(0.4, 1 - 0.07 * passiveLvl(r, 'clock') - 0.03 * mlv('cooldown'));
     const speed = (r: Run) => 165 * r.hero.speed * (1 + 0.08 * passiveLvl(r, 'boots') + 0.04 * mlv('speed'));
@@ -301,6 +360,10 @@ const game: GameModule = {
     const xpNeed = (lvl: number) => Math.round(6 + lvl * 7 + Math.pow(lvl, 1.6));
 
     function startRun() {
+      const pals = friends.others();
+      if (!pals.some((o) => o.playing)) friends.send('go');
+      friends.playing(true);
+      gifts = 0; buddy = false;
       const hero = HEROES.find((h) => h.id === save.hero)!;
       const stage = STAGES.find((s) => s.id === save.stage)!;
       const maxHp = hero.hp + 12 * mlv('hp');
@@ -312,9 +375,30 @@ const game: GameModule = {
         kills: 0, gold: 0, spawnAcc: 4, nextElite: 75, nextSwarm: 140, boss: null, bossSpawned: false,
         rerolls: mlv('reroll'), revives: mlv('revive'), pendingLevels: 0, dropT: 0, won: false, shake: 0, bubbleAng: 0, frostTick: 0,
       };
+      const pal = friends.others().find((o) => o.view)?.view;
+      if (pal) { run.x = pal.x + 40; run.y = pal.y + 20; }
       save.totals.runs++; persist();
       recordStat(GAME_ID, 'Nights played');
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
+    }
+
+    // ---------- keeping a night you're in the middle of
+    type Kept = Omit<Run, 'stage' | 'hero' | 'projs' | 'txts' | 'bolts' | 'parts'> & { stage: StageId; hero: HeroId };
+    const remember = () => {
+      if (!run) return;
+      const { projs: _p, txts: _t, bolts: _b, parts: _q, ...rest } = run; // shots and sparkles are gone in a second anyway
+      keepRun(GAME_ID, `${run.hero.name}, ${fmt(run.t)}, level ${run.level}`, { ...rest, stage: run.stage.id, hero: run.hero.id } satisfies Kept);
+    };
+    function keepGoing() {
+      const k = keptRun<Kept>(GAME_ID);
+      const hero = HEROES.find((h) => h.id === k?.hero), stage = STAGES.find((s) => s.id === k?.stage);
+      if (!k || !hero || !stage) return title();
+      run = { ...k, hero, stage, projs: [], txts: [], bolts: [], parts: [] };
+      run.invuln = Math.max(run.invuln, 2);
+      friends.playing(true);
+      gifts = run.kills; buddy = false;
+      hideOv(); mode = 'play'; pauseBtn.hidden = false;
+      togglePause();
     }
 
     // ---------- spawning
@@ -357,7 +441,7 @@ const game: GameModule = {
       }
       if (r.spawnAcc > 5) r.spawnAcc = 5;
       if (r.t >= r.nextElite && !r.bossSpawned) {
-        r.nextElite += 70;
+        r.nextElite += advanced() ? 40 : 70;
         spawn(r, r.t > 300 ? 'golem' : r.t > 150 ? 'beetle' : 'blob', undefined, undefined, true);
         toast('⭐ A big one is coming! Beat it for a treasure chest.');
       }
@@ -391,6 +475,7 @@ const game: GameModule = {
     }
     function hurt(r: Run, e: Enemy, dmg: number, kx = 0, ky = 0) {
       if (e.dead) return;
+      if (modOn('mega')) dmg *= 4;
       const crit = Math.random() < 0.05;
       const d = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2));
       e.hp -= d; e.flash = 0.12;
@@ -400,12 +485,13 @@ const game: GameModule = {
       if (e.hp <= 0) kill(r, e);
     }
     function kill(r: Run, e: Enemy) {
-      e.dead = true; r.kills++;
+      e.dead = true; r.kills++; gameEvent('ko');
       for (let i = 0; i < (e.kind === 'boss' ? 40 : 6); i++) {
         const a = Math.random() * 7, s = 40 + Math.random() * 120;
         r.parts.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, c: enemyColor(e.kind, r.stage), r: 3 + Math.random() * 3 });
       }
       if (e.kind === 'boss') {
+        gameEvent('win');
         r.boss = null; r.won = true; r.invuln = 99;
         for (let i = 0; i < 30; i++) r.gems.push({ x: e.x + (Math.random() - 0.5) * 120, y: e.y + (Math.random() - 0.5) * 120, v: 10, kind: 'gold', pull: false });
         setTimeout(() => endRun(true), 1800);
@@ -431,15 +517,15 @@ const game: GameModule = {
       const L = w.lvl, m = might(r), ar = area(r);
       switch (w.id) {
         case 'thorns': {
-          const n = 6 + L * 2, off = Math.random();
+          const n = (6 + L * 2) * (L > W_MAX ? 2.5 : 1) | 0, off = Math.random();
           for (let i = 0; i < n; i++) {
             const a = ((i + off) / n) * Math.PI * 2;
-            r.projs.push({ x: r.x, y: r.y, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, r: 7 * ar, dmg: (8 + 3 * L) * m, pierce: 1 + Math.floor(L / 3), life: 0.55 + 0.04 * L, w: 'thorns', hits: new Set(), t: 0, ang: a });
+            r.projs.push({ x: r.x, y: r.y, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, r: 7 * ar, dmg: (8 + 3 * L) * m, pierce: L > W_MAX ? 99 : 1 + Math.floor(L / 3), life: 0.55 + 0.04 * L, w: 'thorns', hits: new Set(), t: 0, ang: a });
           }
           return 1.5 - 0.08 * L;
         }
         case 'seed': {
-          const n = 1 + Math.floor(L / 2);
+          const n = 1 + Math.floor(L / 2) + (L > W_MAX ? 5 : 0);
           const tgt = nearest(r, r.x, r.y, 520);
           const base = tgt ? Math.atan2(tgt.y - r.y, tgt.x - r.x) : (r.face > 0 ? 0 : Math.PI);
           for (let i = 0; i < n; i++) {
@@ -449,11 +535,11 @@ const game: GameModule = {
           return 0.85 - 0.05 * L;
         }
         case 'boomer': {
-          const n = 1 + Math.floor((L - 1) / 2);
+          const n = L > W_MAX ? 8 : 1 + Math.floor((L - 1) / 2);
           const tgt = nearest(r, r.x, r.y, 450);
           const base = tgt ? Math.atan2(tgt.y - r.y, tgt.x - r.x) : (r.face > 0 ? 0 : Math.PI);
           for (let i = 0; i < n; i++) {
-            const a = base + (i - (n - 1) / 2) * 0.7;
+            const a = base + (i - (n - 1) / 2) * (L > W_MAX ? Math.PI / 4 : 0.7);
             r.projs.push({ x: r.x, y: r.y, vx: Math.cos(a) * 430, vy: Math.sin(a) * 430, r: 15 * ar, dmg: (15 + 5 * L) * m, pierce: 999, life: 2.2, w: 'boomer', hits: new Set(), t: 0, ang: 0 });
           }
           return 1.7 - 0.1 * L;
@@ -462,7 +548,7 @@ const game: GameModule = {
           let from: [number, number] = [r.x, r.y];
           const hit = new Set<Enemy>();
           const pts: [number, number][] = [from];
-          const jumps = 2 + L;
+          const jumps = L > W_MAX ? 20 : 2 + L;
           for (let i = 0; i < jumps; i++) {
             const e = nearest(r, from[0], from[1], i === 0 ? 380 : 200 * ar, hit);
             if (!e) break;
@@ -474,11 +560,11 @@ const game: GameModule = {
           return 1.5 - 0.1 * L;
         }
         case 'fire': {
-          r.areas.push({ x: r.x + (Math.random() - 0.5) * 10, y: r.y + 10, r: (24 + 3 * L) * ar, dmg: (6 + 2.5 * L) * m, life: 1.8 + 0.3 * L, max: 1.8 + 0.3 * L, tick: 0, w: 'fire', delay: 0 });
+          r.areas.push({ x: r.x + (Math.random() - 0.5) * 10, y: r.y + 10, r: (24 + 3 * L) * ar * (L > W_MAX ? 1.7 : 1), dmg: (6 + 2.5 * L) * m * (L > W_MAX ? 2 : 1), life: 1.8 + 0.3 * L, max: 1.8 + 0.3 * L, tick: 0, w: 'fire', delay: 0 });
           return 0.32;
         }
         case 'stars': {
-          const n = 1 + Math.floor(L / 2);
+          const n = 1 + Math.floor(L / 2) + (L > W_MAX ? 6 : 0);
           for (let i = 0; i < n; i++) {
             const pool = r.enemies.filter((e) => !e.dead && Math.abs(e.x - r.x) < W / 2 / zoom && Math.abs(e.y - r.y) < H / 2 / zoom);
             const e = pool[(Math.random() * pool.length) | 0];
@@ -495,6 +581,7 @@ const game: GameModule = {
     interface Choice { kind: 'w' | 'p' | 'gold' | 'heal'; id?: WId | PId; lvl: number; icon: string; name: string; desc: string }
     function makeChoices(r: Run): Choice[] {
       const opts: Choice[] = [];
+      if (advanced()) for (const w of r.weapons) if (w.lvl === W_MAX) opts.push({ kind: 'w', id: w.id, lvl: W_MAX + 1, icon: `🌟${WEAPONS[w.id].icon}`, name: `SUPER: ${SUPER[w.id].name}`, desc: SUPER[w.id].desc });
       for (const w of r.weapons) if (w.lvl < W_MAX) opts.push({ kind: 'w', id: w.id, lvl: w.lvl + 1, icon: WEAPONS[w.id].icon, name: WEAPONS[w.id].name, desc: wLevelText(w.id, w.lvl + 1) });
       if (r.weapons.length < 5) for (const id of save.unlockedW) if (!r.weapons.some((w) => w.id === id)) opts.push({ kind: 'w', id, lvl: 1, icon: WEAPONS[id].icon, name: WEAPONS[id].name, desc: WEAPONS[id].desc });
       for (const p of r.passives) if (p.lvl < P_MAX) opts.push({ kind: 'p', id: p.id, lvl: p.lvl + 1, icon: PASSIVES[p.id].icon, name: PASSIVES[p.id].name, desc: PASSIVES[p.id].desc });
@@ -553,6 +640,8 @@ const game: GameModule = {
       const r = run;
       if (!r || mode === 'over') return;
       mode = 'over';
+      dropRun(GAME_ID);
+      friends.playing(false);
       const survived = Math.floor(Math.min(r.t, RUN_TIME));
       const bonus = Math.floor(survived / 60) * 10 + (won ? 250 * r.stage.hp : 0);
       const earned = Math.round(r.gold * greed(r)) + bonus;
@@ -618,10 +707,11 @@ const game: GameModule = {
             <div class="mm-bar"><i style="width:${(v / q.goal) * 100}%"></i></div></div>${done ? '✅' : ready ? `<button data-claim="${q.id}">Claim!</button>` : `<small>${v.toLocaleString()}/${q.goal.toLocaleString()}</small>`}</div>`;
         }).join('');
       }
+      const kept = keptNote(GAME_ID);
       const st = STAGES.find((s) => s.id === save.stage)!, he = HEROES.find((h) => h.id === save.hero)!;
       showOv(`<h1>🌙 Moonlight Mayhem</h1><p>Survive the night! Your weapons fire by themselves. Beat the boss at <b>10:00</b>.</p>
-        <span class="mm-coins">🪙 ${save.coins.toLocaleString()}</span>${tabs}${body}
-        <div><button class="mm-big" data-a="start">▶ Play as ${he.name} in ${st.name}</button></div>`);
+        ${kept ? `<div><button class="mm-big" data-a="keep">▶ Keep going<br><small>${kept}</small></button></div>` : ''}<span class="mm-coins">🪙 ${save.coins.toLocaleString()}</span>${tabs}${body}
+        <div><button class="mm-big${kept ? ' alt' : ''}" data-a="start">▶ Play as ${he.name} in ${st.name}</button></div>`);
       portraits.length = 0;
       panel.querySelectorAll<HTMLCanvasElement>('[data-portrait]').forEach((c) => portraits.push(c));
     }
@@ -654,7 +744,7 @@ const game: GameModule = {
       const cm = cdMul(r);
       for (const w of r.weapons) {
         w.cd -= dt;
-        if (w.cd <= 0) w.cd = fire(r, w) * cm;
+        if (w.cd <= 0) w.cd = fire(r, w) * cm * (modOn('quick') ? 0.45 : 1);
       }
       const m = might(r), ar = area(r);
       const bub = r.weapons.find((w) => w.id === 'bubbles');
@@ -662,10 +752,11 @@ const game: GameModule = {
       const bubbles: [number, number][] = [];
       if (bub) {
         const n = Math.min(8, 2 + bub.lvl), rad = (78 + bub.lvl * 4) * ar;
+        if (bub.lvl > W_MAX) for (let i = 0; i < 12; i++) { const a = -r.bubbleAng * 0.7 + (i / 12) * Math.PI * 2; bubbles.push([r.x + Math.cos(a) * rad * 1.7, r.y + Math.sin(a) * rad * 1.7]); }
         for (let i = 0; i < n; i++) { const a = r.bubbleAng + (i / n) * Math.PI * 2; bubbles.push([r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad]); }
       }
       const fro = r.weapons.find((w) => w.id === 'frost');
-      const frostR = fro ? (70 + 12 * fro.lvl) * ar : 0;
+      const frostR = fro ? (70 + 12 * fro.lvl) * ar * (fro.lvl > W_MAX ? 1.7 : 1) : 0;
       r.frostTick -= dt;
       const frostNow = fro && r.frostTick <= 0;
       if (frostNow) r.frostTick = 0.5;
@@ -693,6 +784,16 @@ const game: GameModule = {
             if (Math.random() < 0.5) for (let i = 0; i < 6; i++) spawn(r, 'bat', e.x + (Math.random() - 0.5) * 80, e.y + (Math.random() - 0.5) * 80);
           }
         }
+        // Advanced: big ones throw glowing balls at you
+        if (e.elite && advanced()) {
+          e.shoot -= dt;
+          if (e.shoot <= 0 && d < 520) {
+            e.shoot = 2.4;
+            const base = Math.atan2(ey, ex);
+            for (let i = -1; i <= 1; i++) r.bullets.push({ x: e.x, y: e.y, vx: Math.cos(base + i * 0.3) * 170, vy: Math.sin(base + i * 0.3) * 170, r: 8, dmg: 10 * r.stage.hp, life: 4 });
+          }
+        }
+        if (modOn('sleepy')) sp2 *= 0.5;
         let mx = (ex / d) * sp2, my = (ey / d) * sp2;
         if (e.kind === 'bat') { const w = Math.sin(r.t * 6 + e.ph) * 50; mx += (-ey / d) * w; my += (ex / d) * w; }
         // push apart from neighbours
@@ -710,7 +811,7 @@ const game: GameModule = {
         e.x += (mx + e.vx) * dt + px * 0.3; e.y += (my + e.vy) * dt + py * 0.3;
         e.vx *= Math.pow(0.02, dt); e.vy *= Math.pow(0.02, dt);
         // touch the player
-        if (d < e.r + 14 && r.invuln <= 0) {
+        if (d < e.r + 14 && r.invuln <= 0 && !modOn('god')) {
           const dmg = Math.max(1, e.dmg - armor(r));
           r.hp -= dmg; r.invuln = 0.5; sfx.hurt(); r.shake = 0.2;
           r.txts.push({ x: r.x, y: r.y - 30, s: `-${Math.round(dmg)}`, life: 0.8, c: '#ff6a6a' });
@@ -767,7 +868,7 @@ const game: GameModule = {
       // enemy bullets
       for (const b of r.bullets) {
         b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-        if ((b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (b.r + 12) ** 2 && r.invuln <= 0) {
+        if ((b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (b.r + 12) ** 2 && r.invuln <= 0 && !modOn('god')) {
           const dmg = Math.max(1, b.dmg - armor(r));
           r.hp -= dmg; r.invuln = 0.5; b.life = 0; sfx.hurt();
           r.txts.push({ x: r.x, y: r.y - 30, s: `-${Math.round(dmg)}`, life: 0.8, c: '#ff6a6a' });
@@ -777,15 +878,15 @@ const game: GameModule = {
       r.enemies = r.enemies.filter((e) => !e.dead);
 
       // pickups
-      const mag = magnet(r);
+      const mag = modOn('magnet') ? 2000 : magnet(r);
       for (const g of r.gems) {
         const gx = r.x - g.x, gy = r.y - g.y, gd = Math.hypot(gx, gy);
         if (gd < mag || g.kind === 'chest' && gd < 40) g.pull = true;
         if (g.pull) { const s = Math.max(300, 700 - gd); g.x += (gx / (gd || 1)) * s * dt; g.y += (gy / (gd || 1)) * s * dt; }
         if (gd < 20) {
           g.v = -g.v || -1; // mark taken
-          if (g.kind === 'gem') { r.xp += Math.abs(g.v) * (1 + 0.08 * mlv('xp')); sfx.gem(); }
-          else if (g.kind === 'gold') { r.gold += Math.abs(g.v); sfx.coin(); }
+          if (g.kind === 'gem') { r.xp += Math.abs(g.v) * (1 + 0.08 * mlv('xp')) * (modOn('smart') ? 3 : 1); sfx.gem(); }
+          else if (g.kind === 'gold') { r.gold += Math.abs(g.v) * (modOn('rich') ? 5 : 1); gameEvent('coin'); sfx.coin(); }
           else if (g.kind === 'heart') { r.hp = Math.min(r.maxHp, r.hp + 30); r.txts.push({ x: r.x, y: r.y - 30, s: '+30', life: 0.8, c: '#7dffb0' }); }
           else if (g.kind === 'bomb') { sfx.boom(); r.shake = 0.4; for (const e of r.enemies) if (e.kind !== 'boss' && Math.abs(e.x - r.x) < W / zoom / 2 && Math.abs(e.y - r.y) < H / zoom / 2) hurt(r, e, 9999); }
           else if (g.kind === 'chest') { sfx.chest(); r.gold += 20; showChoices(r, true); }
@@ -808,8 +909,10 @@ const game: GameModule = {
       r.parts = r.parts.filter((p) => p.life > 0);
 
       if (r.hp <= 0) {
-        if (r.revives > 0) {
-          r.revives--; r.hp = r.maxHp / 2; r.invuln = 2; toast('✨ Second Chance!');
+        const fireflies = r.revives <= 0 && !r.rescued && r.t >= RUN_TIME / 2; // losing near the end of a long night hurts
+        if (r.revives > 0 || fireflies) {
+          if (fireflies) r.rescued = true; else r.revives--;
+          r.hp = r.maxHp / 2; r.invuln = 2; toast(fireflies ? '✨ The fireflies picked you up! Just this once!' : '✨ Second Chance!');
           for (const e of r.enemies) if (e.kind !== 'boss' && Math.hypot(e.x - r.x, e.y - r.y) < 250) hurt(r, e, 9999);
         } else endRun(false);
       }
@@ -939,7 +1042,7 @@ const game: GameModule = {
       // frost ring
       const fro = r.weapons.find((w) => w.id === 'frost');
       if (fro) {
-        const fr = (70 + 12 * fro.lvl) * area(r);
+        const fr = (70 + 12 * fro.lvl) * area(r) * (fro.lvl > W_MAX ? 1.7 : 1);
         ctx.beginPath(); ctx.arc(r.x, r.y, fr, 0, 7); ctx.fillStyle = 'rgba(150,220,255,.13)'; ctx.fill();
         ctx.setLineDash([8, 10]); ctx.lineDashOffset = -t * 30; ctx.strokeStyle = 'rgba(200,240,255,.6)'; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
       }
@@ -991,6 +1094,7 @@ const game: GameModule = {
         }
       }
       for (const e of r.enemies) if (Math.abs(e.x - r.x) < hw + 40 && Math.abs(e.y - r.y) < hh + 40) drawEnemy(e, r, t);
+      drawFriends(r, t);
       // player
       if (r.invuln <= 0 || Math.floor(t * 20) % 2) drawHero(ctx, r.hero.id, r.x, r.y, 1, t, r.face, r.moving);
       // bubbles
@@ -1002,6 +1106,11 @@ const game: GameModule = {
           const g = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, 1, bx, by, br);
           g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.5, 'rgba(140,220,255,.4)'); g.addColorStop(1, 'rgba(200,140,255,.7)');
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        // the super version's second ring
+        if (bub.lvl > W_MAX) for (let i = 0; i < 12; i++) {
+          const a = -r.bubbleAng * 0.7 + (i / 12) * Math.PI * 2;
+          ctx.fillStyle = 'rgba(160,240,255,.55)'; ctx.beginPath(); ctx.arc(r.x + Math.cos(a) * rad * 1.7, r.y + Math.sin(a) * rad * 1.7, br, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
         }
       }
       // projectiles
@@ -1100,6 +1209,7 @@ const game: GameModule = {
       lastT = now;
       if (toastT > 0) { toastT -= dt; if (toastT <= 0.4) toastEl.style.opacity = '0'; if (toastT <= 0) toastEl.hidden = true; }
       if (run && mode === 'play') update(run, dt);
+      if (run) meetFriends(run);
       draw(now / 1000);
     };
 
@@ -1169,6 +1279,7 @@ const game: GameModule = {
       }
       const a = el.closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'start' || a === 'again') startRun();
+      else if (a === 'keep') keepGoing();
       else if (a === 'title') title();
       else if (a === 'mute') { save.muted = !save.muted; muteBtn.textContent = save.muted ? '🔇' : '🔊'; persist(); }
       else if (a === 'pause' || a === 'resume') togglePause();
@@ -1180,12 +1291,15 @@ const game: GameModule = {
     window.addEventListener('games:save', onSave);
 
     title();
+    const stopKeep = autoKeep(remember);
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) (window as unknown as { __mm?: unknown }).__mm = { get run() { return run; }, save, startRun, endRun };
     void onExit;
 
     return () => {
+      stopKeep();
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);

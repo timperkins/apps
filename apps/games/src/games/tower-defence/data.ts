@@ -206,7 +206,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 };
 export const ENEMY_ORDER: EnemyId[] = ['goblin', 'imp', 'troll', 'ghost', 'slime', 'shaman'];
 
-export type Theme = 'meadow' | 'desert' | 'snow';
+export type Theme = 'meadow' | 'desert' | 'snow' | 'lava';
 export interface MapDef {
   id: string;
   name: string;
@@ -237,6 +237,27 @@ export const MAPS: MapDef[] = [
     level: 'Hard',
     theme: 'meadow',
     path: [[-1, 2], [4, 2], [4, 9], [9, 9], [9, 3], [14, 3], [14, 10], [18, 10], [18, 6], [20, 6]],
+  },
+  {
+    id: 'spiral',
+    name: 'Seashell Spiral',
+    level: 'Easy',
+    theme: 'desert',
+    path: [[-1, 1], [19, 1], [19, 11], [2, 11], [2, 4], [16, 4], [16, 8], [6, 8]],
+  },
+  {
+    id: 'stairs',
+    name: 'Snowy Stairs',
+    level: 'Medium',
+    theme: 'snow',
+    path: [[-1, 11], [5, 11], [5, 7], [2, 7], [2, 2], [9, 2], [9, 8], [13, 8], [13, 3], [18, 3], [18, 10], [20, 10]],
+  },
+  {
+    id: 'volcano',
+    name: 'Volcano Shortcut',
+    level: 'Hard',
+    theme: 'lava',
+    path: [[-1, 3], [6, 3], [6, 10], [11, 10], [11, 3], [16, 3], [16, 8], [20, 8]],
   },
 ];
 

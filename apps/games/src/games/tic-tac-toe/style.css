@@ -48,3 +48,23 @@
 .tt-cell.win .tt-o { stroke: #1b8fc4; }
 @keyframes tt-pop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 .tt-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+
+.tt-levels.two { grid-template-columns: repeat(2, 1fr); }
+.tt-tri { stroke: #ffd166; stroke-width: 12; stroke-linejoin: round; fill: none; }
+.tt-sq { stroke: #8ee08e; stroke-width: 12; stroke-linejoin: round; fill: none; }
+.tt-four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tt-seat { min-width: 0; padding: 6px 4px; border-radius: 12px; background: rgba(0,0,0,.25); border: 3px solid transparent; font-weight: 700; font-size: 13px; }
+.tt-seat.on { border-color: #ffe066; background: rgba(255,224,102,.18); }
+.tt-seat svg { width: 24px; height: 24px; margin: 0 auto; }
+.tt-seat span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-seat b { font-size: 19px; }
+.tt-board.big { grid-template: repeat(6, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); gap: 5px; padding: 8px; }
+.tt-board.big .tt-cell { border-radius: 9px; padding: 12%; }
+.tt-cell.win .tt-tri { stroke: #a86a00; }
+.tt-cell.win .tt-sq { stroke: #1d7a2f; }
+
+.tt-vanish { font: 700 17px ui-rounded, system-ui, sans-serif; width: 100%; padding: 10px 14px; border-radius: 14px; border: 3px dashed #7d8be0; background: rgba(0,0,0,.2); color: #fff; cursor: pointer; }
+.tt-vanish.on { border: 3px solid #ffe066; background: rgba(255,224,102,.16); }
+.tt-vanish b { color: #ffe066; }
+.tt-vanish small { display: block; font-size: 13px; opacity: .85; margin-top: 2px; }
+.tt-cell.fading svg { opacity: .3; }

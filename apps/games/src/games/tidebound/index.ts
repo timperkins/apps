@@ -15,10 +15,11 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  BARREL_SPEED, FISH, NPCS, PEARLS, PLAYER_HP, RING_NAMES, STORIES, SYMBOLS, RING_ANSWER, TALK, TREASURES, UPGRADES, MAP_PRICE, MAX_MAPS, hullMax, pickFish, questFor,
+  BARREL_SPEED, FISH, NPCS, PEARLS, PLAYER_HP, RING_NAMES, STORIES, SYMBOLS, RING_ANSWER, TALK, TREASURES, UPGRADES, MAP_PRICE, MAX_MAPS, hullMax, pearlCount, pickFish, questFor,
   type Fish, type Flags, type Line, type Ups,
 } from './data';
-import { BALL_SPEED, CHESTS, EK, ES, Host, MAX_PLAYERS, PS, cleanSave, freshSave, logHit, type Mode, type RaceState, type Save, type ToFriend, type ToHost } from './sim';
+import { BALL_SPEED, CHESTS, EK, ES, Host, MAX_PLAYERS, PS, cleanSave, isBeast, freshSave, logHit, type Mode, type RaceState, type Save, type ToFriend, type ToHost } from './sim';
+import { BEASTS, JOB_ICONS, RANKS, RELICS, SHOTS, WON_RELICS, jobText, rankOf, type Job } from './voyage';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import {
@@ -61,9 +62,10 @@ const game: GameModule = {
       <div class="tb-hud" hidden>
         <div class="tb-quest"><div class="tb-compass"><i></i></div><div class="tb-qtext"></div></div>
         <div class="tb-left"><div class="tb-box tb-coins"></div><div class="tb-box tb-pearls"></div></div>
-        <div class="tb-right"><div class="tb-btns"><button data-a="map" title="Map (M)">🗺️</button><button data-a="bag" title="Fish bag (I)">🎒</button><button data-a="music" title="Music">🎵</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div><div class="tb-box tb-crew"></div></div>
+        <div class="tb-right"><div class="tb-btns"><button data-a="map" title="Map (M)">🗺️</button><button data-a="log" title="Captain's log: bounties and relics (L)">📌</button><button data-a="bag" title="Fish bag (I)">🎒</button><button data-a="music" title="Music">🎵</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div><div class="tb-box tb-crew"></div></div>
         <div class="tb-bars"><div class="tb-bar tb-hp"><span></span><i></i></div><div class="tb-bar tb-hull"><span></span><i></i></div></div>
-        <div class="tb-boss" hidden><b>THE DROWNED LANTERN</b><div><i></i></div></div>
+        <div class="tb-boss" hidden><b></b><div><i></i></div><small></small></div>
+        <div class="tb-shots" hidden></div>
         <div class="tb-race" hidden></div>
         <div class="tb-marker" hidden>✦<small></small></div>
         <div class="tb-cross" hidden></div>
@@ -79,6 +81,7 @@ const game: GameModule = {
       </div>
       <div class="tb-pop tb-talk" hidden></div>
       <div class="tb-pop tb-shop" hidden></div>
+      <div class="tb-pop tb-log" hidden></div>
       <div class="tb-pop tb-map" hidden></div>
       <div class="tb-pop tb-invite" hidden></div>
       <div class="tb-pop tb-menu" hidden></div>
@@ -91,7 +94,7 @@ const game: GameModule = {
     const hud = $('.tb-hud'), screen = $('.tb-screen'), questEl = $('.tb-qtext'), compassEl = $('.tb-compass i'), coinsEl = $('.tb-coins'), pearlsEl = $('.tb-pearls'), crewEl = $('.tb-crew');
     const hpEl = $('.tb-hp'), hullEl = $('.tb-hull'), bossEl = $('.tb-boss'), raceEl = $('.tb-race'), markerEl = $('.tb-marker'), crossEl = $('.tb-cross');
     const promptEl = $('.tb-prompt'), fishUi = $('.tb-fishui'), biteEl = $('.tb-bite'), toastsEl = $('.tb-toasts'), bannerEl = $('.tb-banner'), koEl = $('.tb-ko'), sayEl = $('.tb-say'), hintEl = $('.tb-hint');
-    const talkEl = $('.tb-talk'), shopEl = $('.tb-shop'), mapEl = $('.tb-map'), inviteEl = $('.tb-invite'), menuEl = $('.tb-menu'), storyEl = $('.tb-story'), underEl = $('.tb-under'), hurtEl = $('.tb-hurt');
+    const talkEl = $('.tb-talk'), shopEl = $('.tb-shop'), logEl = $('.tb-log'), shotsEl = $('.tb-shots'), mapEl = $('.tb-map'), inviteEl = $('.tb-invite'), menuEl = $('.tb-menu'), storyEl = $('.tb-story'), underEl = $('.tb-under'), hurtEl = $('.tb-hurt');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -115,6 +118,8 @@ const game: GameModule = {
     let sh = [HAVEN_DOCK.ship.x * 100, HAVEN_DOCK.ship.z * 100, 0, 0, 300, 300, 0, 0, 0];
     let flags: Flags = freshSave().flags, coins = 0, ups: Ups = freshSave().ups, rings = [0, 0, 0], chests: number[] = [], drops: number[] = [];
     let maps: number[] = [], owned: string[] = [], paint: [string, string] = ['sail-classic', 'flag-tide'], digs: Record<number, number> = {};
+    let renown = 0, worn: string[] = [], jobs: Job[] = [], jobsDone = 0, fl: number[] = [], shot = 0, gustOn = false;
+    const mapRoom = () => (worn.includes('keep-compass') ? 5 : MAX_MAPS);
     let race: RaceState = { ph: 'off', t0: 0, ng: {}, order: [] }, bossOn = false, day0 = 0;
     let clockOffset: number | null = null;
     const now = () => performance.now() / 1000;
@@ -157,9 +162,10 @@ const game: GameModule = {
           const was = race.ph;
           flags = m.flags; coins = m.coins; ups = m.ups; rings = m.rings; chests = m.chests; race = m.race; bossOn = m.boss; day0 = m.day0; drops = m.drops;
           maps = m.maps ?? []; owned = m.owned ?? []; paint = m.paint ?? paint; digs = m.digs ?? {};
+          renown = m.renown ?? 0; worn = m.worn ?? []; jobs = m.jobs ?? []; jobsDone = m.done ?? 0;
           view.setPaint(paint[0], paint[1]); view.setMaps(maps.map((k) => DIG_SPOTS[k]));
           view.setDigs(maps.map((k) => DIG_SPOTS[k]), maps.map((k) => digs[k] ?? 0));
-          const pearls = (flags.courage ? 1 : 0) + (flags.joy ? 1 : 0) + (flags.sorrow ? 1 : 0);
+          const pearls = pearlCount(flags);
           if (lastPearls >= 0 && pearls > lastPearls) {
             sound('pearl');
             const which = PEARLS.find((p) => flags[p.id] && !(lastFlags as Flags)[p.id]);
@@ -175,6 +181,7 @@ const game: GameModule = {
           if (race.ph === 'results' && was !== 'results') sound('win');
           drawTop();
           if (!shopEl.hidden) drawShop();
+          if (!logEl.hidden) drawLog();
           break;
         }
         case 'roster':
@@ -185,7 +192,9 @@ const game: GameModule = {
         case 's': {
           const off = m.time - now();
           clockOffset = clockOffset === null ? off : Math.max(clockOffset - 0.02, Math.min(off, clockOffset + 0.5) * 0.1 + clockOffset * 0.9);
-          others = m.ps; es = m.es; pr = m.pr; lk = m.lk; cn = m.cn; rc = m.rc; sh = m.sh;
+          others = m.ps; es = m.es; pr = m.pr; lk = m.lk; cn = m.cn; rc = m.rc; sh = m.sh; fl = m.fl ?? [];
+          if (!!sh[9] && !gustOn) { sound('swing'); toast('💨 Full wind in the sails!'); }
+          gustOn = !!sh[9];
           for (let i = 0; i < m.ps.length; i += PS) if (m.ps[i] === myId) { const s = m.ps[i + 8]; if (s !== station && station >= 0 && s < 0) station = -1; }
           break;
         }
@@ -207,7 +216,12 @@ const game: GameModule = {
         case 'fx': onFx(m); break;
         case 'msg': toast(m.text); break;
         case 'say': { const lines = TALK[m.lines]; if (lines) showSay(lines); break; }
-        case 'story': showStory(m.id); break;
+        case 'story': showStory(m.id); if (m.id === 'home') { recordStat(GAME_ID, 'Lighthouses raised'); partyRoundOver(GAME_ID); } break;
+        case 'job':
+          if (m.rank >= 0) { const k = RANKS[m.rank]; setTimeout(() => { banner(`${k.e} You are a ${k.name}!`, k.perk); sound('win'); }, m.text ? 1500 : 0); recordBest(GAME_ID, 'Captain rank', m.rank + 1); }
+          else { toast(`📌 Bounty done: ${m.text}! +${m.pay} coins, +1 renown`); sound('coin'); recordStat(GAME_ID, 'Bounties finished'); }
+          break;
+        case 'beast': { const b = BEASTS[m.i]; banner(`${b.e} ${b.name}`, b.about); sound('roar'); break; }
         case 'found': {
           const t = TREASURES.find((x) => x.id === m.id);
           sound('pearl');
@@ -238,6 +252,12 @@ const game: GameModule = {
       else if (m.k === 'bossdown') sound('roar');
       else if (m.k === 'slam') sound('boom');
       else if (m.k === 'bite' || m.k === 'pinch') sound('bite', near);
+      else if (m.k === 'clank') sound('lever', near);
+      else if (m.k === 'guard' || m.k === 'gust') sound('bell', near);
+      else if (m.k === 'burst') sound('boom', near * 0.5);
+      else if (m.k === 'growl') sound('roar', near * 0.5);
+      else if (m.k === 'dizzy' || m.k === 'eye') sound('go');
+      else if (m.k === 'duck') { sound('bite'); sound('boom', near); }
       else if (m.k === 'fixed') sound('buy', near);
       else if (m.k === 'shipsink') sound('roar', 0.5);
     }
@@ -354,7 +374,7 @@ const game: GameModule = {
       hud.hidden = true;
       screen.hidden = false;
       const s = loadSave();
-      const pearls = (s.flags.courage ? 1 : 0) + (s.flags.joy ? 1 : 0) + (s.flags.sorrow ? 1 : 0);
+      const pearls = pearlCount(s.flags);
       screen.innerHTML = `<div class="tb-card tb-lobby">${title}
         <label class="tb-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="tb-go" data-l="host">Captain a ship<small>${s.flags.talked ? `Your voyage: ${pearls} of 7 pearls · 🪙 ${s.coins}` : 'Start a new voyage. Friends can join your crew'}</small></button>
@@ -429,7 +449,7 @@ const game: GameModule = {
       drawTop(); drawCrew();
       hintEl.textContent = touchMode
         ? 'Left: move · drag right: look · ✋ use · 🗡️ attack · 🎣 fish · ⤒ jump/swim up · ⤓ dive'
-        : 'Click to look around · WASD move · E use · click attack · F fish · Space jump/swim up · Shift run/dive · M map';
+        : 'Click to look around · WASD move · E use · click attack · F fish · Space jump/swim up · Shift run/dive · M map · L captain’s log';
       setTimeout(() => { hintEl.textContent = ''; }, 16000);
       if (!seen.intro) { seen.intro = true; writeSeen(); showStory('intro'); }
     }
@@ -522,8 +542,8 @@ const game: GameModule = {
     }
 
     function drawTop() {
-      coinsEl.innerHTML = `🪙 ${coins.toLocaleString('en-US')}<span class="tb-maps" title="Treasure maps">🗺️ ${maps.length}/${MAX_MAPS}</span>`;
-      pearlsEl.innerHTML = `${PEARLS.map((p) => `<i class="tb-pearl${flags[p.id] ? ' on' : ''}" style="--c:${p.color}" title="${esc(p.name)}"></i>`).join('')}${'<i class="tb-pearl"></i>'.repeat(4)}<small>Tide Pearls</small>`;
+      coinsEl.innerHTML = `🪙 ${coins.toLocaleString('en-US')}<span class="tb-maps" title="Treasure maps">🗺️ ${maps.length}/${mapRoom()}</span>`;
+      pearlsEl.innerHTML = `${PEARLS.map((p) => `<i class="tb-pearl${flags[p.id] ? ' on' : ''}" style="--c:${p.color}" title="${esc(p.name)}: ${esc(p.where)}"></i>`).join('')}<small>Tide Pearls</small>`;
     }
 
     function drawCrew() {
@@ -552,8 +572,8 @@ const game: GameModule = {
           const lv = ups[u.id], cost = u.costs[lv];
           return `<button data-buy="${u.id}" ${cost === undefined || coins < cost ? 'disabled' : ''}><span class="tb-ic">${u.e}</span><b>${esc(u.name)}</b><small>${esc(u.about)}</small><em>Level ${lv} / ${u.costs.length}</em><i>${cost === undefined ? 'Max' : `🪙 ${cost}`}</i></button>`;
         }).join('')}</div>
-        <h3>Treasure maps <small>🗺️ ${maps.length} / ${MAX_MAPS}</small></h3>
-        <button class="tb-go" data-a="buymap" ${coins < MAP_PRICE || maps.length >= MAX_MAPS ? 'disabled' : ''}>🗺️ Buy a treasure map for 🪙 ${MAP_PRICE}</button>` : '<p class="tb-small">Sell fish and buy maps from Wren at Haven Rock or Coralie at the Raft Market.</p>'}
+        <h3>Treasure maps <small>🗺️ ${maps.length} / ${mapRoom()}</small></h3>
+        <button class="tb-go" data-a="buymap" ${coins < MAP_PRICE || maps.length >= mapRoom() ? 'disabled' : ''}>🗺️ Buy a treasure map for 🪙 ${MAP_PRICE}</button>` : '<p class="tb-small">Sell fish and buy maps from Wren at Haven Rock or Coralie at the Raft Market.</p>'}
         ${paintHtml()}
         <button class="tb-ghost" data-a="close-shop">Done</button></div>`;
     }
@@ -571,6 +591,36 @@ const game: GameModule = {
         <div class="tb-paints"><b>Sails</b>${row('sail')}</div><div class="tb-paints"><b>Flags</b>${row('flag')}</div>
         <h3>📜 Treasure Log</h3><div class="tb-keeps">${row('keep')}</div>`;
     }
+    // ---------- the captain's log: rank, bounties and relics ----------
+    function drawLog() {
+      if (logEl.hidden) return;
+      const ri = rankOf(renown), rank = RANKS[ri], next = RANKS[ri + 1];
+      const top = logEl.querySelector('.tb-card')?.scrollTop ?? 0;
+      logEl.innerHTML = `<div class="tb-card tb-shopcard"><h2>${rank.e} ${esc(rank.name)} <span class="tb-cash">⭐ ${renown}</span></h2>
+        ${next ? `<div class="tb-renown"><i style="width:${Math.min(100, ((renown - rank.at) / (next.at - rank.at)) * 100)}%"></i><span>${next.at - renown} more renown to ${next.e} ${esc(next.name)}</span></div><p class="tb-small">${esc(next.name)}: ${esc(next.perk)}</p>` : '<p class="tb-small">There is no higher rank. Every sailor knows your name!</p>'}
+        <h3>📌 Bounties <small>${jobsDone} done</small></h3>
+        <div class="tb-jobs">${jobs.map((j, i) => `<div><span class="tb-ic">${JOB_ICONS[j.k]}</span><div><b>${esc(jobText(j))}</b><small>${j.need > 1 ? `${j.n} / ${j.need} · ` : ''}🪙 ${j.pay * (ri >= 4 ? 2 : 1)} · ⭐ 1</small></div><button data-swap="${i}" title="Get a different one">🔄</button></div>`).join('')}</div>
+        <p class="tb-small">Bounties pay by themselves the moment you finish. No hurry!</p>
+        <h3>🧿 Relics on the mast <small>${worn.length} / ${rank.slots}</small></h3>
+        <div class="tb-relics">${TREASURES.filter((t) => t.kind === 'keep').map((t) => {
+          const has = owned.includes(t.id), on = worn.includes(t.id);
+          return `<button data-wear="${t.id}" class="${on ? 'on' : ''}" ${has ? '' : 'disabled'}><span>${has ? t.e : '❔'}</span><div><b>${has ? esc(t.name) : WON_RELICS.includes(t.id) ? 'A sea monster has it' : 'Still buried somewhere'}</b><small>${has ? esc(RELICS[t.id]) : ''}</small></div></button>`;
+        }).join('')}</div>
+        <h3>🌊 Sea monsters</h3>
+        <div class="tb-jobs">${BEASTS.map((b) => `<div><span class="tb-ic">${b.e}</span><div><b>${esc(b.name)} ${flags[b.pearl] ? '✅' : ''}</b><small>${esc(b.about)}. ${esc(b.hint)}</small></div></div>`).join('')}</div>
+        <button class="tb-go" data-a="close-log">Done</button></div>`;
+      logEl.querySelector('.tb-card')!.scrollTop = top;
+    }
+    function openLog() { logEl.hidden = false; document.exitPointerLock?.(); drawLog(); }
+
+    function drawShots() {
+      const ri = rankOf(renown), show = station >= 0 && station <= 4 && ri >= 1;
+      shotsEl.hidden = !show;
+      if (!show) return;
+      const html = SHOTS.map((x) => `<button data-shot="${x.id}" class="${shot === x.id ? 'on' : ''}" ${x.rank <= ri ? '' : 'disabled'} title="${esc(x.about)}"><span>${x.rank <= ri ? x.e : '🔒'}</span><small>${touchMode ? '' : `${x.id + 1} · `}${esc(x.name.split(' ')[0])}</small></button>`).join('');
+      if (shotsEl.dataset.h !== html) { shotsEl.dataset.h = html; shotsEl.innerHTML = html; }
+    }
+
     function openShop(who: 'wren' | 'coralie' | null) { shopWho = who; shopEl.hidden = false; document.exitPointerLock?.(); drawShop(); }
 
     function drawMap() {
@@ -592,7 +642,12 @@ const game: GameModule = {
       c.font = '700 13px system-ui'; c.textAlign = 'center';
       for (const p of Object.values(PLACES)) { c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 3; c.strokeText(p.name, X(p.x), Z(p.z) - p.r * S * 0.4 - 10); c.fillText(p.name, X(p.x), Z(p.z) - p.r * S * 0.4 - 10); }
       // ghosts
-      for (let i = 0; i < es.length; i += ES) if (es[i + 1] === EK.ghost) { c.fillStyle = '#5affb0'; c.beginPath(); c.arc(X(es[i + 2] / 100), Z(es[i + 4] / 100), 4, 0, 7); c.fill(); }
+      for (let i = 0; i < es.length; i += ES) if (es[i + 1] === EK.ghost || es[i + 1] === EK.galleon || es[i + 1] === EK.fire) { c.fillStyle = '#5affb0'; c.beginPath(); c.arc(X(es[i + 2] / 100), Z(es[i + 4] / 100), 4, 0, 7); c.fill(); }
+      // the sea monsters' corners
+      c.font = '26px system-ui';
+      for (const b of BEASTS) { c.fillStyle = 'rgba(120,20,60,.35)'; c.beginPath(); c.arc(X(b.x), Z(b.z), 26, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(flags[b.pearl] ? b.e : '❓', X(b.x), Z(b.z) + 9); c.font = '700 12px system-ui'; c.lineWidth = 3; c.strokeText(flags[b.pearl] ? b.name : 'Here be monsters', X(b.x), Z(b.z) + 38); c.fillText(flags[b.pearl] ? b.name : 'Here be monsters', X(b.x), Z(b.z) + 38); c.font = '26px system-ui'; }
+      // where a crate has to go
+      for (const j of jobs) if (j.k === 'deliver') { const d = j.s === 'market' ? PLACES.market : j.s === 'coral' ? PLACES.coral : PLACES.haven; c.font = '20px system-ui'; c.fillText('⚓', X(d.x) + 24, Z(d.z) + 6); }
       // treasure maps
       c.font = '700 20px system-ui';
       for (const k of maps) { const d = DIG_SPOTS[k]; c.fillStyle = '#ff3a3a'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeText('✖', X(d.x), Z(d.z) + 7); c.fillText('✖', X(d.x), Z(d.z) + 7); }
@@ -640,12 +695,17 @@ const game: GameModule = {
     let resetArmed = false;
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-paint]');
+      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-paint],[data-wear],[data-swap],[data-shot]');
       if (!b) { if (!storyEl.hidden && storyEl.contains(t)) storyNext(); return; }
       if (b.dataset.buy) { send({ t: 'act', k: 'buy', s: b.dataset.buy }); sound('buy'); return; }
       if (b.dataset.paint) { send({ t: 'act', k: 'paint', s: b.dataset.paint }); sound('buy'); return; }
+      if (b.dataset.wear) { send({ t: 'act', k: 'wear', s: b.dataset.wear }); sound('buy'); return; }
+      if (b.dataset.swap) { send({ t: 'act', k: 'swap', i: Number(b.dataset.swap) }); sound('lever'); return; }
+      if (b.dataset.shot) { pickShot(Number(b.dataset.shot)); return; }
       const a = b.dataset.a;
-      if (a === 'map') drawMap();
+      if (a === 'log') openLog();
+      else if (a === 'close-log') logEl.hidden = true;
+      else if (a === 'map') drawMap();
       else if (a === 'close-map') mapEl.hidden = true;
       else if (a === 'bag') openShop(null);
       else if (a === 'music') { const on = toggleMusic(); b.style.opacity = on ? '1' : '.45'; }
@@ -699,6 +759,8 @@ const game: GameModule = {
         case 'market': return [MARKET_DOCK.ship.x, 1, MARKET_DOCK.ship.z];
         case 'pip': return [PLACES.market.x, 3, PLACES.market.z - 7];
         case 'grey': return drops.length ? [drops[0], 2, drops[1]] : [PLACES.grey.x, 2, PLACES.grey.z];
+        case 'fin': case 'shell': case 'maw': { const b = BEASTS.find((x) => x.id === q.target)!; for (let i = 0; i < es.length; i += ES) if (isBeast(es[i + 1])) return [es[i + 2] / 100, 16, es[i + 4] / 100]; return [b.x, 4, b.z]; }
+        case 'haven': return [HAVEN_DOCK.ship.x, 1, HAVEN_DOCK.ship.z];
         case 'lantern': return [PLACES.lantern.x, 10, PLACES.lantern.z];
         case 'map': {
           const [mx, , mz] = myWorld();
@@ -722,7 +784,7 @@ const game: GameModule = {
     const keys = new Set<string>();
     let atkHeld = false;
     const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
-    const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden || !mapEl.hidden || !talkEl.hidden || !storyEl.hidden;
+    const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden || !mapEl.hidden || !logEl.hidden || !talkEl.hidden || !storyEl.hidden;
     const onKey = (e: KeyboardEvent) => {
       if (typing(e)) return;
       const k = e.key.toLowerCase();
@@ -734,16 +796,19 @@ const game: GameModule = {
         if (!shopEl.hidden) shopEl.hidden = true;
         else if (!inviteEl.hidden) inviteEl.hidden = true;
         else if (!mapEl.hidden) mapEl.hidden = true;
+        else if (!logEl.hidden) logEl.hidden = true;
         else if (!menuEl.hidden) menuEl.hidden = true;
         else if (station >= 0) leaveStation();
         else showMenu();
         return;
       }
-      if (popOpen()) { if (k === 'm' && !mapEl.hidden) mapEl.hidden = true; return; }
+      if (popOpen()) { if (k === 'm' && !mapEl.hidden) mapEl.hidden = true; if (k === 'l' && !logEl.hidden) logEl.hidden = true; return; }
       keys.add(k);
       if (k === 'e') use();
       else if (k === 'm') drawMap();
       else if (k === 'i') openShop(null);
+      else if (k === 'l') openLog();
+      else if (station >= 0 && station <= 4 && (k === '1' || k === '2' || k === '3')) pickShot(Number(k) - 1);
       else if (k === 'f') fishKey(true);
       else if (station === 0 && (k === 'w' || k === 'arrowup')) { sail = Math.min(3, sail + 1); sendHelm(); sound('creak'); }
       else if (station === 0 && (k === 's' || k === 'arrowdown')) { sail = Math.max(0, sail - 1); sendHelm(); sound('creak'); }
@@ -810,6 +875,12 @@ const game: GameModule = {
     }
 
     // ---------- doing things ----------
+    function pickShot(i: number) {
+      const x = SHOTS[i];
+      if (!x) return;
+      if (x.rank > rankOf(renown)) { toast(`Become a ${RANKS[x.rank].name} to load ${x.name.toLowerCase()} (finish bounties: 📌)`); return; }
+      shot = i; sound('lever'); toast(`${x.e} ${x.name}: ${x.about}`); drawShots();
+    }
     function sendHelm() { send({ t: 'helm', turn, sail }); }
     function takeStation(s: number) {
       station = s;
@@ -818,9 +889,9 @@ const game: GameModule = {
       if (!touchMode) canvas.requestPointerLock?.();
       const st = STATIONS[s];
       me.x = st.x - (st.side ?? 0) * 0.9; me.z = st.z - (s === 0 ? 0.8 : 0); me.y = deckY(me.z);
-      if (s === 0) { sail = sh[6]; camYaw = 0; camPitch = 0.3; toast('W / S: sails up and down · A / D: steer · click: fire cannons on the side you look at · E: let go'); }
-      else if (s === 5) { me.y = NEST_Y; camYaw = yaw; camPitch = 0.1; toast('Look around for ghost ships and treasure · E: climb down'); }
-      else { aimYaw = 0; aimPitch = 0.12; toast('Move the mouse to aim · click to fire · E: leave the cannon'); }
+      if (s === 0) { sail = sh[6]; camYaw = 0; camPitch = 0.3; toast(touchMode ? 'Stick up and down: sails · left and right: steer · drag to look left or right, then 🗡️ fires' : 'W / S: sails up and down · A / D: steer · click: fire cannons on the side you look at · E: let go'); }
+      else if (s === 5) { me.y = NEST_Y; camYaw = yaw; camPitch = 0.1; toast(`Look around for ghost ships and treasure · ${touchMode ? '✋' : 'E'}: climb down`); }
+      else { aimYaw = 0; aimPitch = 0.12; toast(touchMode ? 'Drag to aim · 🗡️ fires · ✋ lets go' : 'Move the mouse to aim · click to fire · E: leave the cannon'); }
     }
     function leaveStation() {
       if (station < 0) return;
@@ -891,18 +962,19 @@ const game: GameModule = {
         sound('catch');
         view.fx('catch', f.bob.x, 0.3, f.bob.z);
         recordStat(GAME_ID, 'Fish caught');
+        send({ t: 'act', k: 'caught', s: f.fish.id });
         stopFishing();
       } else if (f.prog <= 0) { toast('It got away!'); stopFishing(); }
     }
 
     function click() {
       if (popOpen() || dead) return;
-      if (station >= 1 && station <= 4) { send({ t: 'fire' }); return; }
+      if (station >= 1 && station <= 4) { send({ t: 'fire', a: shot }); return; }
       if (station === 0) {
         // fire the cannons on the side the camera looks toward
         const side = Math.sin(camYaw) > 0 ? -1 : 1;
         if (Math.abs(Math.sin(camYaw)) < 0.3) { toast('Look to the left or right side of the ship to fire.'); return; }
-        send({ t: 'broad', side });
+        send({ t: 'broad', side, a: shot });
         return;
       }
       if (fishing) { if (fishing.st === 'bite') fishKey(true); else if (fishing.st === 'reel') fishing.holding = true; return; }
@@ -978,6 +1050,7 @@ const game: GameModule = {
     }
     function talkBram() {
       if (!flags.talked) talk(TALK.bramIntro, () => send({ t: 'act', k: 'talk', s: 'bram' }));
+      else if (!flags.home && rankOf(renown) >= 3) talk(TALK.bramHome, () => send({ t: 'act', k: 'talk', s: 'home' }));
       else talk([{ who: 'bram', text: `${currentQuest().text}.` }, ...TALK.bramAgain]);
     }
     function talkNpc(id: 'wren' | 'coralie' | 'pip') {
@@ -1220,9 +1293,10 @@ const game: GameModule = {
         view.setPeople(list, dt);
         view.setEnemies(es, dt);
         view.setBalls(pr);
+        view.setFloats(fl);
         view.setRacers(rc, dt);
         const ng = race.ng[myId];
-        view.setWorldState({ door: flags.door, rings, chests, courage: flags.courage, boss: flags.boss, drops, nextGate: race.ph !== 'off' && ng !== undefined && ng <= GATES.length ? ng % GATES.length : -1, hostTime: ht });
+        view.setWorldState({ door: flags.door, rings, chests, courage: flags.courage, boss: flags.boss, finale: flags.finale, drops, nextGate: race.ph !== 'off' && ng !== undefined && ng <= GATES.length ? ng % GATES.length : -1, hostTime: ht });
         updateCamera(dt);
         const under = camPos.y < -0.5;
         view.frame(dt, { pos: camPos, look: camLook, fov: camFov }, { tod, storm, fog, under, t: ht });
@@ -1232,7 +1306,7 @@ const game: GameModule = {
         // prompt
         const u = popOpen() ? null : useTarget();
         promptEl.hidden = !u;
-        if (u) promptEl.innerHTML = `<b>${touchMode ? '✋' : 'E'}</b> ${esc(u.label)}`;
+        if (u) promptEl.innerHTML = `<b>${touchMode ? '✋' : 'E'}</b> ${esc(touchMode ? u.label.replace('Hold E', 'Hold') : u.label)}`;
         if (u?.hold && (keys.has('e') || touchHeld.has('use'))) { holdT -= dt; if (holdT <= 0) { holdT = 0.25; u.go(); } } else holdT = 0;
         void promptHold;
         // HUD
@@ -1252,6 +1326,7 @@ const game: GameModule = {
 
     function drawHud() {
       const q = currentQuest();
+      if (touchMode) q.text = q.text.replace('hold E', 'hold ✋').replace('(📌 or L)', '(📌)');
       if (questEl.textContent !== q.text) { questEl.textContent = q.text; questEl.parentElement!.classList.remove('pop'); void questEl.offsetWidth; questEl.parentElement!.classList.add('pop'); }
       hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, Math.round(hp))}`;
       hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, hp)}%`;
@@ -1260,10 +1335,17 @@ const game: GameModule = {
       hullEl.querySelector<HTMLElement>('i')!.style.width = `${(hull / hmax) * 100}%`;
       hullEl.classList.toggle('low', hull < hmax * 0.3 || lk.length > 0);
       // boss bar
-      let boss = -1;
-      for (let i = 0; i < es.length; i += ES) if (es[i + 1] === EK.leviathan) boss = es[i + 6];
-      bossEl.hidden = boss < 0 || !bossOn;
-      if (boss >= 0) bossEl.querySelector<HTMLElement>('i')!.style.width = `${boss}%`;
+      let boss = -1, bk = 0, bst = 0;
+      for (let i = 0; i < es.length; i += ES) if ((es[i + 1] === EK.leviathan && bossOn) || isBeast(es[i + 1])) { boss = es[i + 6]; bk = es[i + 1]; bst = es[i + 7]; }
+      bossEl.hidden = boss < 0;
+      if (boss >= 0) {
+        const b = isBeast(bk) ? BEASTS[bk - EK.fin] : null;
+        const tip = !b ? '' : bk === EK.fin ? (bst === 1 ? '⚡ She is about to charge: full sails, cut across her path!' : bst === 2 ? '⚡ Charging!' : bst === 3 ? '💫 Dizzy! Fire everything!' : 'Circling… keep moving fast') : bk === EK.maw ? (bst === 1 ? '👁️ The eye is open: FIRE!' : 'Eye shut. Keep away from the middle') : bst === 1 ? '⚠️ Tail slam! Sail away!' : 'Hit the glowing crystals on his back';
+        bossEl.querySelector('b')!.textContent = b ? b.name.toUpperCase() : 'THE DROWNED LANTERN';
+        bossEl.querySelector('small')!.textContent = tip;
+        bossEl.querySelector<HTMLElement>('i')!.style.width = `${boss}%`;
+      }
+      drawShots();
       // race
       if (race.ph !== 'off' && race.ng[myId] !== undefined) {
         raceEl.hidden = false;
@@ -1299,6 +1381,8 @@ const game: GameModule = {
     }
 
     raf = requestAnimationFrame(frame);
+    // testing on a computer: window.__tb in the console (only in dev)
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__tb = { host: () => host, take: (s2: number) => takeStation(s2), cam: (a: number, p: number) => { camYaw = a; camPitch = p; }, log: openLog, map: drawMap };
 
     // ---------- start: Party, a link, Shift+click, or Tim's auto-join rule ----------
     const urlCode = new URLSearchParams(location.search).get('tide');
