@@ -198,11 +198,13 @@ export const RULES: Record<string, GameRules> = {
     keys: ['WASD or arrow keys move', 'Space or click: dig and hit', 'E use, talk and go in', 'Q put a wall down in the mine (Q again picks it up)', 'B build in your kingdom, drag for lots of walls or pipes', 'Y and N answer townspeople', 'Phones: stick to move, ⛏️ dig and hit, 🧱 wall, and the yellow button does what it says'],
   },
   'build-royale': {
-    goal: 'Be the **last one standing** on the island! There is **no building**: win with what you find.',
+    goal: 'Be the **last one standing** on the island! Win with what you find and what you **build**.',
     rules: [
       '🏄 Everyone starts **surfing**. Then a **huge wave** throws you high into the air, and your 🪂 **parachute** floats you down slowly. Press **Space** to let go and **drop** fast, and Space again to open it.',
       'You land with **nothing**. Walk over things to pick them up and open the glowing **chests** (E) for better ones.',
-      'You have **5 slots**. Press **1, 2, 3, 4 or 5** to switch to one, or press **Tab** and **click** it. Drag one slot onto another to swap them.',
+      'You have **5 slots**. Press **1, 2, 3, 4 or 5** to switch to one, or press **Tab** and **click** it. Drag one slot onto another to swap them, or drag it out to **drop** it.',
+      '🧱 **Z, X, C and V** build a wall, floor, ramp or cone for 10 🪵 planks. Get planks by hitting things with your **pickaxe** (G).',
+      '✏️ Press **F** on something you built and swipe squares to cut out doors and windows. It finishes when you let go; you can turn that off in ☰.',
       'Colors show how good something is: gray, 🟢 green, 🔵 blue, 🟣 purple, then 🟠 **orange** is the best.',
       'There are guns, shotguns, snipers, a **minigun**, **laser**, **freeze ray**, crossbow, flamethrower, **rockets**, bouncing bombs, a sword and a **Bonk Hammer**. They all use the same 📦 **ammo**, and guns need to **reload** (R).',
       '🧃 **Shield Juice** gives you a blue shield and 🩹 **Med Kits** heal you. Hold it and click, then wait a moment.',
@@ -210,8 +212,9 @@ export const RULES: Record<string, GameRules> = {
       'A 🌊 **tsunami** slowly comes in from every side. Get to the white circle on your map to stay dry: the water hurts right through your shield!',
       '🎈 **Balloon crates** float down with the best loot. The red mushroom pads in **Boing Hollow** fling you into the air.',
       'If you\'re knocked out you can **watch** the others. Friends who join in the middle take over a bot.',
+      '☁️ Knocked out? You fly a fast **cloud** over the island and **zap** people for 1 damage a hit until the next round. Space goes up, **Ctrl** down, Shift faster, and **E** watches someone instead.',
     ],
-    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump (or drop, in the air), Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click (or F) attack or use, right-click (or Z) zoom, R reload', 'E open a chest or swap for what\'s on the ground, G drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
+    keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump (or drop, in the air), Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click attack, use or build, right-click zoom, R reload', 'Z wall, X floor, C ramp, V cone, F edit, G pickaxe', 'Ctrl slide or crouch. Jump or glide with Shift held and press Ctrl to land in a slide', 'E open a chest or swap for what\'s on the ground, H drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
   },
   battle: {
     goal: 'Be the **last one standing**! Everyone starts with **nothing**.',

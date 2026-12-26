@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../zombie-invasion/models';
-import { CONE_H, KIND, TILE, THICK, WALL_H, partsOf } from './builds';
+import { CONE_H, KIND, TILE, THICK, WALL_H, cells, partsOf } from './builds';
 import { WEAPONS } from './sim';
 import { GHALF, GN, GRID, LAND, WAVE_HALF, biomeAt, noise, rng, waveY, type Box, type TreeAt, type World } from './world';
 
@@ -95,6 +95,33 @@ function tri(p: number[][], c: string, up: boolean) {
   g.computeVertexNormals();
   return paint(g, c);
 }
+/** A wall or floor: long boards that run right across, with a neat frame round the outside and round every hole. */
+function boards(k: number, d: number, m: number): Geo[] {
+  const wall = k === KIND.wall, n = cells(k), A = TILE / n, B = (wall ? WALL_H : TILE) / n, rows = wall ? 2 : 3, F = 0.13, out: Geo[] = [];
+  // a goes along the boards, b across them: on a wall along and up, on a floor z and x
+  const kept = (a: number, b: number) => a >= 0 && b >= 0 && a < n && b < n && !(m & (1 << (wall ? b * n + a : a * n + b)));
+  const box = (a0: number, a1: number, b0: number, b1: number, t: number, c: string) => {
+    const a = (a0 + a1) / 2, b = (b0 + b1) / 2, w = a1 - a0, h = b1 - b0;
+    out.push(!wall ? bx(h, t, w, b, 0.05 - THICK / 2, a, c) : d === 0 ? bx(w, h, t, a, b, 0, c) : bx(t, h, w, 0, b, a, c));
+  };
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    if (!kept(a, b)) continue;
+    const a0 = a * A, a1 = a0 + A, b0 = b * B, b1 = b0 + B;
+    if (!kept(a - 1, b)) {
+      let e = a; while (kept(e + 1, b)) e++;
+      box(a0, (e + 1) * A, b0, b1, THICK * 0.6, '#b98f55'); // seen as the thin lines between the boards
+      for (let r = 0; r < rows; r++) box(a0, (e + 1) * A, b0 + (r * B) / rows + 0.02, b0 + ((r + 1) * B) / rows - 0.02, THICK, PLANKS[(b * rows + r) % 4]);
+    }
+    const T = THICK + 0.05;
+    if (!kept(a - 1, b)) box(a0, a0 + F, b0, b1, T, FRAME);
+    if (!kept(a + 1, b)) box(a1 - F, a1, b0, b1, T, FRAME);
+    if (!kept(a, b - 1)) box(a0, a1, b0, b0 + F, T, FRAME);
+    if (!kept(a, b + 1)) box(a0, a1, b1 - F, b1, T, FRAME);
+    // the corner of a hole that only touches this square at a point
+    for (const i of [-1, 1]) for (const j of [-1, 1]) if (kept(a + i, b) && kept(a, b + j) && !kept(a + i, b + j)) box(i < 0 ? a0 : a1 - F, i < 0 ? a0 + F : a1, j < 0 ? b0 : b1 - F, j < 0 ? b0 + F : b1, T, FRAME);
+  }
+  return out;
+}
 const pieceGeo = new Map<string, Geo>();
 /** The shape of a built piece, measured from its tile's corner. */
 export function buildPiece(k: number, d: number, m: number): Geo {
@@ -102,16 +129,10 @@ export function buildPiece(k: number, d: number, m: number): Geo {
   let geo = pieceGeo.get(key);
   if (geo) return geo;
   const out: Geo[] = [];
-  for (const p of partsOf({ k, ix: 0, iz: 0, d, y: 0 }, m)) {
-    const w = p.x1 - p.x0, h = p.y1 - p.y0, l = p.z1 - p.z0, x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2, z = (p.z0 + p.z1) / 2, c = p.cell;
-    if (k === KIND.wall) {
-      const along = d === 0;
-      out.push(bx(along ? w : 0.12, h, along ? 0.12 : l, x, y, z, FRAME));
-      for (const s of [-1, 1]) out.push(bx(along ? w - 0.1 : THICK, h / 2 - 0.07, along ? THICK : l - 0.1, x, y + (s * h) / 4, z, PLANKS[(c + (s > 0 ? 1 : 3)) % 4]));
-    } else if (k === KIND.floor) {
-      out.push(bx(w, 0.14, l, x, p.y0 + 0.07, z, FRAME));
-      for (const s of [-1, 0, 1]) out.push(bx(w / 3 - 0.06, THICK, l - 0.1, x + (s * w) / 3, y, z, PLANKS[(c + s + 4) % 4]));
-    } else if (k === KIND.ramp) {
+  if (k === KIND.wall || k === KIND.floor) out.push(...boards(k, d, m));
+  else for (const p of partsOf({ k, ix: 0, iz: 0, d, y: 0 }, m)) {
+    const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2, c = p.cell;
+    if (k === KIND.ramp) {
       // planks across, each a box pushed into a slope
       const N = 7, dx = d % 2 === 1, up = d < 2;
       const slope = (g: THREE.BufferGeometry, drop: number) => { const a = g.attributes.position; for (let i = 0; i < a.count; i++) { const v = dx ? a.getX(i) : a.getZ(i); a.setY(i, a.getY(i) - drop + ((up ? v : TILE - v) * WALL_H) / TILE); } g.computeVertexNormals(); return g; };

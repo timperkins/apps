@@ -19,7 +19,7 @@ import {
   AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS,
   grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
-import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, partsOf, rayPart, type Piece, type Spec } from './builds';
+import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, cellAt, gridAt, swipe, type Piece, type Spec } from './builds';
 import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SKY_FAST, SKY_SPEED, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, fly, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
@@ -27,7 +27,7 @@ import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, typ
 import { sound } from './audio';
 
 const GAME_ID = 'build-royale', TITLE = 'Build Royale';
-const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot';
+const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot', CONFIRM_KEY = 'build-royale-auto-confirm';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing', zap: 'laser' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
@@ -60,7 +60,8 @@ const game: GameModule = {
         <div class="ri-touch"><div class="ri-stick"><i></i></div><button class="ri-tjump">⤒</button><button class="ri-tlow" title="Slide or crouch">🧎</button><button class="ri-tuse">✋</button><button class="ri-trel">🔄</button><button class="ri-tzoom">🔍</button><button class="ri-tatk">💥</button></div>
         <div class="ri-build"></div>
         <div class="ri-slots"></div>
-        <div class="ri-bagtip" hidden>Click a slot to use it · drag one onto another to swap them · Tab closes</div>
+        <div class="ri-bagtip" hidden>Click a slot to use it · drag it onto another to swap them, or out to drop it · Tab closes</div>
+        <div class="ri-dragged" hidden></div>
         <div class="ri-hint"></div>
       </div>
       <div class="ri-map" hidden><canvas width="1000" height="1000"></canvas></div>
@@ -73,7 +74,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.ri-canvas'), mini = $<HTMLCanvasElement>('.ri-mini');
     const hud = $('.ri-hud'), screen = $('.ri-screen'), topEl = $('.ri-top'), countEl = $('.ri-count'), feedEl = $('.ri-feed'), lifeEl = $('.ri-life');
     const toastsEl = $('.ri-toasts'), bannerEl = $('.ri-banner'), outEl = $('.ri-out'), slotsEl = $('.ri-slots'), buildEl = $('.ri-build'), hintEl = $('.ri-hint'), hurtEl = $('.ri-hurt');
-    const promptEl = $('.ri-prompt'), ammoEl = $('.ri-ammo'), inviteEl = $('.ri-invite'), menuEl = $('.ri-menu'), crossEl = $('.ri-cross'), markEl = $('.ri-mark'), busyEl = $('.ri-busy'), mapEl = $('.ri-map'), bagTip = $('.ri-bagtip');
+    const promptEl = $('.ri-prompt'), ammoEl = $('.ri-ammo'), inviteEl = $('.ri-invite'), menuEl = $('.ri-menu'), crossEl = $('.ri-cross'), markEl = $('.ri-mark'), busyEl = $('.ri-busy'), mapEl = $('.ri-map'), bagTip = $('.ri-bagtip'), dragEl = $('.ri-dragged');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -97,7 +98,7 @@ const game: GameModule = {
     let phase: Phase = 'start', endAt = 0, round = 0, tsunami: Tsunami = [], surf: Surf = [0, 0, 0, 1, 0], aliveN = 0, winner = '';
     let slots: (Item | null)[] = Array(SLOTS).fill(null), ammo = 0, kills = 0, mats = MATS_START;
     /** What you're building (-1: nothing), and the piece you're cutting squares out of. */
-    let building = -1, editing: { id: number; m: number; over: number; cut: boolean } | null = null, gunSlot = 0, placeAt = 0, lastPlaced = '';
+    let building = -1, editing: { id: number; m: number; over: number; cut: boolean; at: [number, number] | null; from: [number, number] | null; changed: boolean } | null = null, gunSlot = 0, placeAt = 0, lastPlaced = '';
     let myHp = HP_MAX, myShield = 0, myDead = 0, watchId = -1;
     let drops: { x: number; z: number; until: number }[] = [];
     let clockOffset: number | null = null;
@@ -111,7 +112,9 @@ const game: GameModule = {
     let busy: { kind: 'reload' | 'heal'; slot: number; from: number; until: number } | null = null;
     let kbx = 0, kbz = 0, bag = false;
     /** Crouching or sliding, and how far the camera has come down with you. */
-    let low: number = LOW.stand, sliding: Slide | null = null, dip = 0, touchLow = false, seenY = 0;
+    let low: number = LOW.stand, sliding: (Slide & { /** It started in the air, so it keeps going without Ctrl. */ free?: boolean; /** Space is still down from the jump. */ held?: boolean }) | null = null, dip = 0, touchLow = false, seenY = 0;
+    /** You left the ground sprinting, and pressed Ctrl before you landed: you'll land in a slide. */
+    let airRun = false, slideNext = false, lowFresh = false;
 
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
@@ -125,6 +128,8 @@ const game: GameModule = {
     let watching = false, wasDead = false, aloft = false;
     const flying = () => !!myDead && !watching;
     const held = () => WEAPONS[myDead ? ZAP : slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
+    /** Edits finish by themselves when you let go, instead of with F. */
+    let autoConfirm = localStorage.getItem(CONFIRM_KEY) !== '0';
 
     const faceIsland = () => { yaw = surfer(surf, 0, 0).yaw; pitch = -0.22; };
 
@@ -194,9 +199,9 @@ const game: GameModule = {
           if (m.k === 'boom') { if (d < 200) view.boom(m.x, m.y, m.z, m.r ?? 4); if (d < 120) sound('boom'); }
           else if (m.k === 'hit') {
             const mine = m.by === myId && m.c !== myId, head = !!((m.w ?? 0) & 1);
-            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : (m.w ?? 0) & 2 ? '#4ab4ff' : head ? '#ffd91f' : '#5fe34a', head);
-            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x4ab4ff : head ? 0xffd91f : 0x5fe34a, 1.5, 0.09);
-            if (m.c === myId) { if ((m.r ?? 1) >= 1) sound('hurt'); }
+            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : (m.w ?? 0) & 2 ? '#4ab4ff' : head ? '#ffd91f' : '#ffffff', head);
+            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x4ab4ff : head ? 0xffd91f : 0xffffff, 1.5, 0.09);
+            if (m.c === myId) { if ((m.r ?? 1) > 1) sound('hurt'); }
             else if (mine) { sound(head ? 'head' : 'hit'); markEl.className = `ri-mark${head ? ' head' : ''}`; void markEl.offsetWidth; markEl.classList.add('on'); }
           } else if (m.k === 'shot' && m.a) {
             if (d > 220) break;
@@ -214,7 +219,8 @@ const game: GameModule = {
           else if (m.k === 'build') { if (near) { sound('place'); for (let i = 0; i < 4; i++) view.puff(m.x, m.y, m.z, 0xf0d9a8, 1.6, 0.08); } }
           else if (m.k === 'edit') { if (near) sound('edit'); }
           else if (m.k === 'break') { if (d < 110) for (let i = 0; i < 9; i++) view.puff(m.x + Math.random() * 2 - 1, m.y + Math.random() * 1.5 - 0.7, m.z + Math.random() * 2 - 1, [0xf0d9a8, 0xdfc083, 0x2f8f8a][i % 3], 2.6, 0.15); if (near) sound('crack'); }
-          else if (m.k === 'chip') { if (near) { sound('whack'); for (let i = 0; i < 3; i++) view.puff(m.x, m.y, m.z, 0xe6c98e, 1.8, 0.07); } if (m.r && m.c === myId) view.text(m.x, m.y + 0.3, m.z, `+${m.r} 🪵`, '#ffe07a'); }
+          else if (m.k === 'chip') { if (near) { sound('whack'); for (let i = 0; i < 3; i++) view.puff(m.x, m.y, m.z, 0xe6c98e, 1.8, 0.07); } }
+          else if (m.k === 'mats') { if (m.c === myId) view.text(m.x, m.y + 0.3, m.z, m.r ? `+${m.r} 🪵` : '🪵 Full', '#ffe07a'); }
           else if (m.k === 'drop') { view.crate(m.x, m.y, m.z, m.r ?? 12); drops.push({ x: m.x, z: m.z, until: hostTime() + 60 }); sound('chest'); }
           break;
         }
@@ -468,11 +474,13 @@ const game: GameModule = {
       if (countEl.innerHTML !== c) countEl.innerHTML = c;
     }
 
+    /** The slot whose thing is being dragged. */
+    let dragging = -1;
     function drawSlots() {
       let html = '';
       for (let i = 0; i < SLOTS; i++) {
         const it = slots[i], wp = it ? WEAPONS[it.w] : null, dry = !!wp?.mag && !it!.n && !spare(wp, ammo);
-        html += `<button class="ri-slot${i === slot && building < 0 && !editing ? ' on' : ''}${wp ? '' : ' empty'}${dry ? ' dry' : ''}" data-slot="${i}"${it ? ` style="--c:${RARITY[it.r].color}"` : ''}><b>${i + 1}</b>${wp ? wp.icon : '✊'}<small>${wp ? esc(wp.name) : 'Empty'}</small>${wp && (wp.mag || wp.stack > 1) ? `<em>${wp.mag ? it!.n : `×${it!.n}`}</em>` : ''}</button>`;
+        html += `<button class="ri-slot${i === slot && building < 0 && !editing ? ' on' : ''}${wp ? '' : ' empty'}${dry ? ' dry' : ''}${i === dragging ? ' lifted' : ''}" data-slot="${i}"${it ? ` style="--c:${RARITY[it.r].color}"` : ''}><b>${i + 1}</b>${wp ? wp.icon : '✊'}<small>${wp ? esc(wp.name) : 'Empty'}</small>${wp && (wp.mag || wp.stack > 1) ? `<em>${wp.mag ? it!.n : `×${it!.n}`}</em>` : ''}</button>`;
       }
       if (slotsEl.innerHTML !== html) slotsEl.innerHTML = html;
       const it = slots[slot], wp = held(), boxes = `📦 ${Math.round((ammo / AMMO_BOX) * 10) / 10} / ${AMMO_MAX / AMMO_BOX}`;
@@ -556,6 +564,7 @@ const game: GameModule = {
         <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small>
         <b>🎯 Aimbot mod (for everyone in your game)</b><span><button data-a="aimbot" class="ri-mini-btn${host.aimbot ? '' : ' off'}">${host.aimbot ? 'On' : 'Off'}</button></span></div>
         <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : `<p class="ri-small">🎯 Aimbot mod: ${aimbot ? 'on' : 'off'} (the host picks)</p>`}
+        <div class="ri-set"><b>✏️ Auto confirm edits</b><span><button data-a="confirm" class="ri-mini-btn${autoConfirm ? '' : ' off'}">${autoConfirm ? 'On' : 'Off'}</button><small>${autoConfirm ? 'Edits finish when you let go' : `Press ${touchMode ? '✏️' : 'F'} again to finish an edit`}</small></span></div>
         ${touchMode ? '' : '<button class="ri-ghost" data-a="full">⛶ Full screen (best for Ctrl to crouch: Ctrl+W can’t close the game)</button>'}
         <button class="ri-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="ri-ghost" data-a="host-own">Host my own game</button>' : '<button class="ri-ghost" data-a="find">Look for another game</button>'}
@@ -578,6 +587,7 @@ const game: GameModule = {
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'aimbot') { if (host) { host.setAimbot(!host.aimbot); localStorage.setItem(AIMBOT_KEY, host.aimbot ? '1' : '0'); flush(); showMenu(); } }
+      else if (a === 'confirm') { autoConfirm = !autoConfirm; localStorage.setItem(CONFIRM_KEY, autoConfirm ? '1' : '0'); showMenu(); }
       else if (a === 'full') void fullScreen();
       else if (a === 'watch') toggleWatch();
       else if (a === 'fill-' || a === 'fill+') {
@@ -597,17 +607,47 @@ const game: GameModule = {
     });
     mapEl.addEventListener('click', () => { mapEl.hidden = true; });
 
-    // the five slots: click (or tap) one to use it, drag one onto another to swap them
+    // the five slots: click (or tap) one to use it, drag one onto another to swap them, or drag it out to drop it
     let dragFrom = -1;
     const slotAt = (e: PointerEvent) => { const s = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-slot]'); return s && slotsEl.contains(s) ? Number(s.dataset.slot) : -1; };
-    slotsEl.addEventListener('pointerdown', (e) => { dragFrom = slotAt(e); if (dragFrom >= 0) setSlot(dragFrom); e.preventDefault(); });
-    const onDrop = (e: PointerEvent) => {
-      if (dragFrom < 0) return;
-      const to = slotAt(e), from = dragFrom;
-      dragFrom = -1;
-      if (to >= 0 && to !== from) { [slots[from], slots[to]] = [slots[to], slots[from]]; send({ t: 'swap', a: from, b: to }); setSlot(to); drawSlots(); }
-      else if (to === from && bag) { setBag(false); if (!touchMode) canvas.requestPointerLock?.(); }
+    /** Well clear of the slots, so a shaky click doesn't throw anything away. */
+    const outside = (e: PointerEvent) => { const r = slotsEl.getBoundingClientRect(), m = 26; return e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + m; };
+    const endDrag = () => { dragFrom = -1; dragging = -1; dragEl.hidden = true; drawSlots(); };
+    slotsEl.addEventListener('pointerdown', (e) => {
+      if (dragFrom >= 0) return;
+      dragFrom = slotAt(e); dragId = e.pointerId; dragX = e.clientX; dragY = e.clientY;
+      if (dragFrom >= 0) setSlot(dragFrom);
+      e.preventDefault();
+    });
+    let dragId = -1, dragX = 0, dragY = 0;
+    const onDrag = (e: PointerEvent) => {
+      if (dragFrom < 0 || e.pointerId !== dragId) return;
+      const it = slots[dragFrom];
+      if (!it) { dragEl.hidden = true; return; }
+      if (dragging < 0) {
+        if (Math.hypot(e.clientX - dragX, e.clientY - dragY) < 8) return;
+        dragging = dragFrom; drawSlots();
+      }
+      const r = el.getBoundingClientRect(), out = outside(e), html = `${WEAPONS[it.w].icon}${out ? '<small>Drop</small>' : ''}`;
+      dragEl.hidden = false;
+      dragEl.classList.toggle('out', out);
+      dragEl.style.setProperty('--c', RARITY[it.r].color);
+      dragEl.style.left = `${e.clientX - r.left}px`; dragEl.style.top = `${e.clientY - r.top}px`;
+      if (dragEl.dataset.h !== html) { dragEl.dataset.h = html; dragEl.innerHTML = html; }
     };
+    const onDrop = (e: PointerEvent) => {
+      if (dragFrom < 0 || e.pointerId !== dragId) return;
+      const to = slotAt(e), from = dragFrom, moved = dragging >= 0;
+      endDrag();
+      if (e.type === 'pointercancel') return;
+      if (to >= 0 && to !== from) { [slots[from], slots[to]] = [slots[to], slots[from]]; send({ t: 'swap', a: from, b: to }); setSlot(to); drawSlots(); }
+      else if (to < 0 && moved && slots[from] && outside(e)) {
+        if (!canBuild()) { toast('You can drop things once you’ve landed'); return; }
+        slots[from] = null; busy = null; send({ t: 'drop', slot: from }); sound('tick2'); drawSlots();
+      } else if (to === from && !moved && bag) { setBag(false); if (!touchMode) canvas.requestPointerLock?.(); }
+    };
+    addEventListener('pointermove', onDrag);
+    addEventListener('pointercancel', onDrop);
     addEventListener('pointerup', onDrop);
     buildEl.addEventListener('pointerdown', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-b]')?.dataset.b;
@@ -644,7 +684,7 @@ const game: GameModule = {
       // Ctrl is crouch here, so Ctrl+S, D, R, F and so on are just moving and building
       if (e.ctrlKey && !hud.hidden && !popOpen()) e.preventDefault();
       const k = e.key.toLowerCase();
-      if (e.type === 'keyup') { keys.delete(k); if (k === 'f') atkHeld = false; return; }
+      if (e.type === 'keyup') { keys.delete(k); return; }
       if (hud.hidden) return;
       if (k === 'escape') {
         if (!mapEl.hidden) mapEl.hidden = true;
@@ -659,6 +699,7 @@ const game: GameModule = {
       if (e.repeat) return;
       // 1 to 5 switch slots, on the number row or the number pad, with Shift held or not
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? (/^[1-5]$/.test(k) ? k : null);
+      if (k === 'control') lowFresh = true;
       if (digit) { setSlot(Number(digit) - 1); return; }
       if (k === 'q') cycle(1);
       else if (k === 'z') build(KIND.wall);
@@ -684,7 +725,7 @@ const game: GameModule = {
       if (touchMode || popOpen()) return;
       if (document.pointerLockElement !== canvas) { setBag(false); canvas.requestPointerLock?.(); return; }
       if (e.button === 0) { atkHeld = atkFresh = true; if (myDead && watching) nextWatch(); }
-      if (e.button === 2) { if (editing) editing.m = startMask(editing.id); else if (building < 0) zoom = true; }
+      if (e.button === 2) { if (editing) { editing.m = startMask(editing.id); editing.changed = false; if (autoConfirm) edit(); } else if (building < 0) zoom = true; }
     });
     const onUp = (e: MouseEvent) => { if (touchMode) return; if (e.button === 0) atkHeld = false; if (e.button === 2) zoom = false; };
     addEventListener('mouseup', onUp);
@@ -760,7 +801,8 @@ const game: GameModule = {
       send({ t: 'build', ...s });
     }
 
-    // editing: aim at squares and click to cut them out (or a ramp to turn it), then F again
+    // editing: aim at squares and click or swipe to cut them out (or a ramp to turn it). It's done when you let go, or with F
+    // again if auto confirm is off
     const eyeSkip = () => view.camera.position.distanceTo(view.camera.position.clone().set(body.x, body.y + 1.6, body.z)) * 0.8;
     const startMask = (id: number) => { const p = world.builds.all.get(id); return p?.k === KIND.ramp ? p.d : 0; };
     function edit() {
@@ -768,31 +810,34 @@ const game: GameModule = {
       if (editing) {
         const p = world.builds.all.get(editing.id), m = editing.m;
         editing = null;
-        if (p && m !== (p.k === KIND.ramp ? p.d : p.m)) send({ t: 'edit', id: p.id, m });
+        if (p && m !== (p.k === KIND.ramp ? p.d : p.m)) { sent = { id: p.id, m, until: now() + 0.6 }; send({ t: 'edit', id: p.id, m }); }
       } else {
-        const { o, d } = view.lookRay(eyeSkip()), hit = world.builds.ray(o.x, o.y, o.z, d.x, d.y, d.z, REACH, (p) => p.owner === myId).p;
+        const { o, d } = view.lookRay(eyeSkip()), hit = world.builds.look([o.x, o.y, o.z], [d.x, d.y, d.z], REACH, (p) => p.owner === myId);
         if (!hit) { toast('Aim at something you built to edit it'); return; }
-        editing = { id: hit.id, m: hit.k === KIND.ramp ? hit.d : hit.m, over: -1, cut: true };
+        editing = { id: hit.id, m: hit.k === KIND.ramp ? hit.d : hit.m, over: -1, cut: true, at: null, from: null, changed: false };
         zoom = false; busy = null; sound('tick2');
       }
+      atkHeld = atkFresh = false; // a button that's still down doesn't cut, build or shoot
       drawSlots(); drawBuild();
     }
-    /** Which square of the piece is in the middle of the screen? */
-    function squareAt(p: Piece) {
-      const { o, d } = view.lookRay(eyeSkip());
-      let best: number = Infinity, cell = -1;
-      for (const q of partsOf(p)) { const t = rayPart(q, [o.x, o.y, o.z], [d.x, d.y, d.z], REACH + 4); if (t < best) { best = t; cell = q.cell; } }
-      return cell;
+    /** An edit on its way to the host: it's already drawn, so nothing flickers. */
+    let sent: { id: number; m: number; until: number } | null = null;
+    /** Where on the grid of the piece you're editing you're looking. */
+    function aimGrid(p: Piece) {
+      const { o, d } = view.lookRay(eyeSkip()), e = editing!;
+      e.at = gridAt(p, [o.x, o.y, o.z], [d.x, d.y, d.z], REACH + 4);
+      e.over = e.at ? cellAt(p.k, e.at) : -1;
     }
     function editClick(p: Piece) {
       const e = editing!;
-      if (e.over < 0) return;
-      if (p.k === KIND.ramp) { if (atkFresh) { e.m = (e.m + 1) % 4; sound('tick2'); } atkFresh = false; return; }
-      const bit = 1 << e.over;
-      if (atkFresh) e.cut = !(e.m & bit); // then dragging does the same to every square you cross
+      if (p.k === KIND.ramp) { if (atkFresh) { e.m = (e.m + 1) % 4; e.changed = true; sound('tick2'); } atkFresh = false; return; }
+      if (atkFresh) { e.from = null; if (e.over >= 0) e.cut = !(e.m & (1 << e.over)); } // then swiping does the same to every square you cross
+      if (e.at) for (const c of swipe(p.k, e.from ?? e.at, e.at)) {
+        const m = e.cut ? e.m | (1 << c) : e.m & ~(1 << c);
+        if (m !== e.m && m !== FULL(p.k)) { e.m = m; e.changed = true; sound('tick2'); }
+      }
+      e.from = e.at;
       atkFresh = false;
-      const m = e.cut ? e.m | bit : e.m & ~bit;
-      if (m !== e.m && m !== FULL(p.k)) { e.m = m; sound('tick2'); }
     }
 
     function setSlot(n: number) { const was = building >= 0 || !!editing; building = -1; editing = null; if (n < SLOTS) gunSlot = n; if (was) { drawSlots(); drawBuild(); } if (slot !== n) { slot = n; zoom = false; busy = null; cdUntil = Math.max(cdUntil, now() + 0.15); drawSlots(); sound('tick2'); } }
@@ -893,7 +938,7 @@ const game: GameModule = {
           // straight at them, or for things that fly: at where they'll be, and high enough to drop onto them
           const v = moving.get(at.id), fly = wp.speed ? at.d / wp.speed : 0;
           dx = at.x + (v?.vx ?? 0) * fly - ox; dz = at.z + (v?.vz ?? 0) * fly - oz;
-          dy = at.y - oy + (wp.id === 'crossbow' ? 3.5 * fly * fly : wp.id === 'rocket' ? -0.6 : wp.speed ? 10 * fly * fly - 0.22 * at.d : 0);
+          dy = at.y - oy + (wp.id === 'crossbow' ? 0 : wp.id === 'rocket' ? -0.6 : wp.speed ? 10 * fly * fly - 0.22 * at.d : 0);
         }
       }
       sound(soundOf(it?.w ?? 0));
@@ -964,6 +1009,8 @@ const game: GameModule = {
         if (stickId >= 0) { fwd = -stickY; side = stickX; }
         jump = keys.has(' ') || touchJump;
       }
+      const ducked = !blocked && (keys.has('control') || touchLow || lowFresh);
+      lowFresh = false;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       let mx = fx * fwd - fz * side, mz = fz * fwd + fx * side;
       const ml = Math.hypot(mx, mz);
@@ -983,6 +1030,8 @@ const game: GameModule = {
           if (mode === MODE.glide) sound('pop');
         } else if (mode !== MODE.foot) {
           const was = mode;
+          if (keys.has('shift') || (stickId >= 0 && fwd > 0.95)) airRun = true;
+          if (airRun && ducked) slideNext = true;
           if (jumpFresh && !blocked) mode = chute(world, body, mode);
           mode = fall(world, body, mode, mx, mz, fwd > 0 && pitch < -0.7, dt);
           if (was !== mode) sound(mode === MODE.glide ? 'pop' : mode === MODE.dive ? 'jump' : 'thump');
@@ -990,7 +1039,14 @@ const game: GameModule = {
           const sprint = keys.has('shift') && fwd > 0 && !zoom || (stickId >= 0 && fwd > 0.95);
           // Ctrl: slide out of a sprint, or crouch. You stay down while there's no room to stand up.
           const down = !blocked && (keys.has('control') || touchLow);
-          if (body.climb) { low = LOW.stand; sliding = null; }
+          if (body.climb) { low = LOW.stand; sliding = null; airRun = slideNext = false; }
+          else if (!body.ground) { if (sprint) airRun = true; if (airRun && ducked) slideNext = true; }
+          else {
+            airRun = sprint || !!sliding;
+            if (slideNext && t >= slowUntil) { sliding = { dx: ml > 0.1 ? mx : fx, dz: ml > 0.1 ? mz : fz, v: SLIDE_V, free: true, held: jump }; low = LOW.slide; sound('slide'); }
+            slideNext = false;
+          }
+          if (body.climb || sliding?.free) { /* nothing to change */ }
           else if (!down) { if (sliding || !low || !world.blocked(body.x, body.z, body.y)) { sliding = null; low = world.blocked(body.x, body.z, body.y) && low ? LOW.crouch : LOW.stand; } }
           else if (!low && body.ground) {
             if (sprint && t >= slowUntil) { sliding = { dx: mx, dz: mz, v: SLIDE_V }; low = LOW.slide; sound('slide'); }
@@ -999,6 +1055,7 @@ const game: GameModule = {
           body.low = low > 0;
           const sp = PLAYER_SPEED * (low ? 0.5 : sprint ? 1.38 : zoom ? 0.6 : 1) * (t < slowUntil ? 0.45 : 1) * (busy?.kind === 'heal' ? 0.6 : 1);
           const climbing = !!body.climb;
+          if (sliding?.held) { if (jump) jump = false; else sliding.held = false; }
           if (sliding) { if (!slideOn(world, body, sliding, mx, mz, jump, dt)) { sliding = null; low = LOW.crouch; if (jump) { low = LOW.stand; touchLow = false; } } }
           else if (step(world, body, mx, mz, jump, sp, dt)) sound('boing');
           if (body.climb && !climbing) sound('climb');
@@ -1014,6 +1071,7 @@ const game: GameModule = {
       wasDead = !!myDead;
       hud.classList.toggle('ri-gone', !!myDead);
       if (flying()) aloft = fly(world, body, yaw, pitch, fwd, side, blocked ? 0 : (jump ? 1 : 0) - (keys.has('control') ? 1 : 0), keys.has('shift') || stickId >= 0 && fwd > 0.95 ? SKY_FAST : SKY_SPEED, dt);
+      if (mode === MODE.surf || myDead) airRun = slideNext = false;
       if (mode !== MODE.foot || myDead) { low = LOW.stand; sliding = null; touchLow = false; body.low = false; }
       dip += ((low === LOW.slide ? 0.75 : low ? 0.55 : 0) - dip) * Math.min(1, dt * 14);
       // steps are half a meter each: glide up them instead of hopping
@@ -1032,8 +1090,9 @@ const game: GameModule = {
       crossEl.classList.toggle('lock', !!target);
       const cutting = editing ? world.builds.all.get(editing.id) ?? null : null;
       if (editing && (!cutting || Math.hypot((cutting.ix + 0.5) * TILE - body.x, (cutting.iz + 0.5) * TILE - body.z) > REACH + 2)) editing = null;
-      if (editing && cutting) editing.over = squareAt(cutting);
+      if (editing && cutting) aimGrid(cutting);
       if (!blocked && (atkHeld || atkFresh) && editing && cutting) editClick(cutting);
+      else if (autoConfirm && editing?.changed && !atkHeld) edit();
       else if (!blocked && (atkHeld || atkFresh) && building >= 0) place();
       // a quick press right after switching slots still counts
       else if (!blocked && (atkHeld || atkFresh)) { if (flying()) zap(); else attack(); }
@@ -1061,8 +1120,12 @@ const game: GameModule = {
         const turn = cutting.k === KIND.ramp;
         view.setSquares(turn ? null : cutting, editing.m, editing.over);
         view.setGhost(turn ? { ...cutting, d: editing.m } : null);
+        view.setPreview(cutting.id, editing.m);
       } else {
         view.setSquares(null);
+        const p = sent && world.builds.all.get(sent.id);
+        if (sent && (!p || t > sent.until || sent.m === (p.k === KIND.ramp ? p.d : p.m))) sent = null;
+        view.setPreview(sent?.id ?? -1, sent?.m);
         const s = building >= 0 ? spec() : null;
         view.setGhost(s && !world.builds.taken(s) ? s : null, !!s && mats >= COST && fits(s));
       }
@@ -1083,8 +1146,9 @@ const game: GameModule = {
       drawTop(); drawSlots(); drawBuild();
       const near = phase === 'fight' ? nearThing() : null, E = `<b>${touchMode ? '✋' : 'E'}</b>`, F = touchMode ? '✏️' : 'F';
       const climbable = canBuild() && body.ground && building < 0 && !low && !!ledgeAhead(world, body, Math.sin(yaw), Math.cos(yaw));
-      const say = editing ? `<b>${F}</b>${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : 'Click squares to cut them out'}, then ${F} to finish${touchMode ? '' : ' · right-click resets'}` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
+      const say = editing ? `${autoConfirm ? '' : `<b>${F}</b>`}${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : `${touchMode ? 'Hold 💥 and swipe' : 'Click or swipe'} the squares to cut out`}${autoConfirm ? '' : `, then ${F} to finish`}${touchMode || cutting?.k === KIND.ramp ? '' : ' · right-click fills it back in'}` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
       promptEl.hidden = !say;
+      hintEl.hidden = !!editing; // they'd be on top of each other
       if (promptEl.dataset.t !== say) { promptEl.dataset.t = say; promptEl.innerHTML = say; }
       for (const [k, v, max] of [['sh', myShield, SHIELD_MAX], ['hp', Math.max(0, myHp), HP_MAX]] as const) {
         const bar = lifeEl.querySelector<HTMLElement>(`.${k}`)!, was = Number(bar.dataset.v ?? v);
@@ -1144,6 +1208,8 @@ const game: GameModule = {
       (navigator as unknown as { keyboard?: { unlock?: () => void } }).keyboard?.unlock?.();
       removeEventListener('mouseup', onUp);
       removeEventListener('pointerup', onDrop);
+      removeEventListener('pointermove', onDrag);
+      removeEventListener('pointercancel', onDrop);
       removeEventListener('mousemove', onMouse);
       removeEventListener('resize', onResize);
       if (document.pointerLockElement === canvas) document.exitPointerLock();

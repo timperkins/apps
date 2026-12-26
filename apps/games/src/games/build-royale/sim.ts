@@ -59,7 +59,7 @@ export const WEAPONS: Weapon[] = [
   w({ id: 'medkit', name: 'Med Kit', icon: '🩹', kind: 'heal', cd: 3, stack: 3, hp: 75, luck: 11 }),
   w({ id: 'pickaxe', name: 'Pickaxe', icon: '⛏️', kind: 'melee', dmg: 20, cd: 0.42, range: 2.6 }),
   // what you shoot from your cloud after you're knocked out
-  w({ id: 'zap', name: 'Cloud Zapper', icon: '⚡', kind: 'hit', dmg: 0.1, cd: 0.1, range: 160, auto: true, head: 1, zoom: 30 }),
+  w({ id: 'zap', name: 'Cloud Zapper', icon: '⚡', kind: 'hit', dmg: 1, cd: 0.1, range: 160, auto: true, head: 1, zoom: 30 }),
 ];
 export const wid = (id: string) => WEAPONS.findIndex((x) => x.id === id);
 const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), PICK = wid('pickaxe'), ZAP = wid('zap'), FIST = 0;
@@ -103,7 +103,7 @@ export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
 
 // ---------- messages ----------
-export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'edit';
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit';
 export type ToHost =
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number; low?: number }
@@ -408,8 +408,9 @@ export class Host {
 
   private autoPick(p: P, t: number) {
     for (const l of this.loot.values()) {
+      // you just dropped it: it stays there until you've walked away from it (E still takes it)
+      if (l.from === p.id) { if (t - l.at > 3 && Math.hypot(l.x - p.x, l.z - p.z) > 2.5) l.from = -1; continue; }
       if (Math.abs(l.x - p.x) > 1.3 || Math.abs(l.z - p.z) > 1.3 || Math.abs(l.y - p.y) > 1.5 || Math.hypot(l.x - p.x, l.z - p.z) > 1.3) continue;
-      if (l.from === p.id && t - l.at < 3) continue; // you just dropped it
       if (l.type === LOOT.ammo) {
         if (p.ammo >= AMMO_MAX) continue;
         p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX);
@@ -556,12 +557,12 @@ export class Host {
     else {
       const kind = wi === BOLT ? 0 : wi === ROCKET ? 1 : wp.kind === 'throw' ? 2 : 3;
       if (kind >= 2) dy += 0.22; // lob it
-      this.projs.push({ kind, x: ox + dx * 0.5, y: oy + dy * 0.5, z: oz + dz * 0.5, vx: dx * wp.speed, vy: dy * wp.speed, vz: dz * wp.speed, life: kind === 2 ? 2 : kind === 3 ? 2.2 : 5, owner: p.id, dmg: wp.dmg * pw, splash: wp.splash, grav: kind === 0 ? 7 : kind === 1 ? 0.4 : 20, w: wi });
+      this.projs.push({ kind, x: ox + dx * 0.5, y: oy + dy * 0.5, z: oz + dz * 0.5, vx: dx * wp.speed, vy: dy * wp.speed, vz: dz * wp.speed, life: kind === 2 ? 2 : kind === 3 ? 2.2 : 5, owner: p.id, dmg: wp.dmg * pw, splash: wp.splash, grav: kind === 0 ? 0 : kind === 1 ? 0.4 : 20, w: wi });
       this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: [], c: p.id, w: wi });
     }
   }
 
-  /** Someone who's out zaps from the sky: as often as they like, for almost nothing. */
+  /** Someone who's out zaps from the sky: as often as they like, for 1 damage a hit. */
   private zap(p: P, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     const t = this.now(), l = Math.hypot(dx, dy, dz);
     if (this.phase !== 'fight' || t < p.cd - 0.05 || !l || !Number.isFinite(l + ox + oy + oz) || p.y < this.world.height(p.x, p.z) + SKY_LOW - 2) return;
@@ -643,14 +644,14 @@ export class Host {
     const far = wp.range + 0.5, t = this.world.ray(ox, oy, oz, dx, dy, dz, far), pick = wp.id === 'pickaxe';
     if (t >= far) return;
     const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t, b = this.world.lastHit;
-    if (b) { this.damage(b, pick ? 50 : wp.dmg * pw, x, y, z); if (pick) this.gainMats(p, 2); return; }
+    if (b) { this.damage(b, pick ? 50 : wp.dmg * pw, x, y, z); if (pick) this.fx({ k: 'mats', x, y, z, c: p.id, r: this.gainMats(p, 2) }); return; }
     if (!pick || y - this.world.height(x, z) < 0.12) return; // just the ground
-    this.gainMats(p, 12);
-    this.fx({ k: 'chip', x, y, z, c: p.id, r: 12 });
+    this.fx({ k: 'chip', x, y, z });
+    this.fx({ k: 'mats', x, y, z, c: p.id, r: this.gainMats(p, 12) });
   }
 
   // ---------- building ----------
-  private gainMats(p: P, n: number) { if (p.mats < MATS_MAX) { p.mats = Math.min(MATS_MAX, p.mats + n); this.dirtyMe.add(p.id); } }
+  private gainMats(p: P, n: number) { const got = Math.min(n, MATS_MAX - p.mats); if (got > 0) { p.mats += got; this.dirtyMe.add(p.id); } return Math.max(0, got); }
 
   /** Puts up a piece if it's close, paid for, free and has something to stand on. */
   build(p: P, s: Spec): boolean {
@@ -1049,7 +1050,7 @@ export class Host {
     ai.seenAt = Math.max(ai.seenAt, t - wait - 0.01);
     const e = wp.kind === 'melee' ? 0 : ai.err, l = Math.hypot(dx, dy, dz) || 1, j = () => (Math.random() + Math.random() - 1) * e;
     let lift = 0;
-    if (wp.kind === 'proj') { const lead = d / wp.speed; lift = wp.id === 'crossbow' ? 3.5 * lead * lead : wp.id === 'bouncer' ? 10 * lead * lead - 0.22 * d : 0; }
+    if (wp.kind === 'proj') { const lead = d / wp.speed; lift = wp.id === 'bouncer' ? 10 * lead * lead - 0.22 * d : 0; }
     this.attack(p, p.x, p.y + 1.4, p.z, dx / l + j(), (dy + lift) / l + j() * 0.7, dz / l + j());
     if (p.bot && !wp.auto) p.cd += Math.random() * 0.25; // nobody clicks perfectly
   }

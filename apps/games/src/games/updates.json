@@ -426,7 +426,11 @@
   "updates": [
    {
     "d": "2026-12-26",
-    "t": "When you're knocked out, you fly a fast cloud over the island and zap people for 0.1 damage"
+    "t": "When you're knocked out, you fly a fast cloud over the island and zap people for 1 damage"
+   },
+   {
+    "d": "2026-12-26",
+    "t": "Edits are much cleaner and finish by themselves when you let go, drag things out of your slots to drop them, press Ctrl in the air to land in a slide, see how many planks each hit gives, white hit numbers when there's no shield, crossbow bolts that fly straight, and a red dot in the sniper scope"
    },
    {
     "d": "2026-12-26",
