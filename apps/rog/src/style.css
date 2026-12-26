@@ -155,7 +155,7 @@ h1 {
 .dots {
   display: flex;
   justify-content: center;
-  gap: 16px;
+  gap: 10px;
   margin-bottom: 28px;
 }
 
