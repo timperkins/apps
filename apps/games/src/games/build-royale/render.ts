@@ -546,7 +546,7 @@ export class View {
         if (tc < 0 || tc > best) continue;
         const near = o.clone().addScaledVector(d, tc), off = near.distanceTo(c);
         // a bit more help the farther away they are
-        if (off < help + tc * 0.008) { best = tc; hit = off < 0.42 ? near : c.clone(); }
+        if (off < help + tc * 0.02) { best = tc; hit = off < 0.42 ? near : c.clone(); }
       }
     }
     return hit ?? o.addScaledVector(d, best);

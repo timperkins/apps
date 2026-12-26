@@ -117,7 +117,7 @@ export type ToHost =
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string }
+  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string; aimbot: boolean }
   | { t: 'roster'; ps: [number, string, Character, number][] }
   /** Snapshot. ps: see PS. pr: kind, x, y, z, yaw, pitch (x100). */
   | { t: 's'; time: number; ps: number[]; pr: number[] }
@@ -187,6 +187,8 @@ export class Host {
   world: World = island();
   fill = 24;
   skill: Skill = 1;
+  /** The Aimbot mod: everyone's (but not the bots') shots find the closest person to their crosshair. */
+  aimbot = false;
   phase: Phase = 'start';
   round = 0;
   endAt = START_SECS;
@@ -219,6 +221,7 @@ export class Host {
 
   now() { return (performance.now() - this.start) / 1000; }
   private send(to: number, m: ToFriend) { if (to >= 1000) return; this.out.push({ to, m }); }
+  setAimbot(on: boolean) { if (this.aimbot !== on) { this.aimbot = on; this.stateDirty = true; this.toast(on ? '🎯 Aimbot mod is on for everyone!' : '🎯 Aimbot mod is off'); } }
   toast(text: string) { this.send(-1, { t: 'msg', text }); }
   private fx(m: Omit<Extract<ToFriend, { t: 'fx' }>, 't'>) { this.send(-1, { t: 'fx', ...m }); }
   humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
@@ -255,7 +258,7 @@ export class Host {
   }
 
   private makePlayer(id: number, name: string, look: Character, bot: boolean): P {
-    const err = [0.12, 0.08, 0.05][this.skill];
+    const err = [0.16, 0.11, 0.07][this.skill];
     return {
       id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
       slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, mats: MATS_START,
@@ -554,7 +557,7 @@ export class Host {
   private rayPeople(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, skip: number): [number, P | null] {
     let best = max, who: P | null = null;
     // a shot from a person counts if it only just misses, so hitting things is easier
-    const R = this.players.get(skip)?.bot ? 0.48 : 0.65, a = dx * dx + dz * dz;
+    const R = this.players.get(skip)?.bot ? 0.48 : 0.8, a = dx * dx + dz * dz;
     for (const q of this.players.values()) {
       if (q.id === skip || q.dead || q.mode === MODE.surf) continue;
       const fx = ox - q.x, fz = oz - q.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
@@ -710,7 +713,7 @@ export class Host {
 
   private hurt(q: P, dmg: number, by: P | null, wp: Weapon | null, head = false, cause = '') {
     if (q.dead || this.phase !== 'fight') return;
-    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.32, 0.5, 0.75][this.skill];
+    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.26, 0.42, 0.65][this.skill];
     dmg = Math.max(1, Math.round(dmg));
     if (by || wp) {
       const s = Math.min(q.shield, dmg);
@@ -867,7 +870,7 @@ export class Host {
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner });
+      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner, aimbot: this.aimbot });
     }
     if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0]) }); }
     if (this.lootAll || this.newLoot.length || this.goneLoot.length) {
@@ -1024,7 +1027,7 @@ export class Host {
     p.yaw = Math.atan2(dx, dz);
     p.pitch = Math.atan2(dy, d);
     const wp = WEAPONS[this.held(p)];
-    const wait = [1.4, 1, 0.65][this.skill];
+    const wait = [1.7, 1.25, 0.85][this.skill];
     if (t < p.cd || t - ai.seenAt < wait || p.busyKind || d > wp.range + (wp.kind === 'melee' ? 0.3 : 0) || !this.sees(p, target)) return;
     ai.seenAt = Math.max(ai.seenAt, t - wait - 0.01);
     const e = wp.kind === 'melee' ? 0 : ai.err, l = Math.hypot(dx, dy, dz) || 1, j = () => (Math.random() + Math.random() - 1) * e;

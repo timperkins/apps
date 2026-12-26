@@ -164,3 +164,5 @@
 /* the bars on phones */
 .ri.touch .ri-bar { height: 21px; } .ri.touch .ri-bar.sh { height: 18px; } .ri.touch .ri-bar svg { width: 28px; height: 28px; margin-right: -8px; } .ri.touch .ri-bar.sh svg { width: 25px; height: 25px; }
 .ri.touch .ri-track { border-width: 2px; } .ri.touch .ri-bar b { width: 36px; font-size: 17px; padding-left: 6px; } .ri.touch .ri-bar.sh b { font-size: 15px; } .ri.touch .ri-life { gap: 4px; }
+/* aim assist or the Aimbot mod has found someone */
+.ri-cross.lock:not(.scope), .ri-cross.lock:not(.scope) u { background: #ff3b4e; } .ri-cross.lock:not(.scope)::after { content: ''; position: absolute; inset: -17px; border: 2px solid #ff3b4e; border-radius: 50%; }

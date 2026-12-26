@@ -20,14 +20,14 @@ import {
   grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
 import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, partsOf, rayPart, type Piece, type Spec } from './builds';
-import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SLIDE_V, SURF_WIDE, chute, fall, island, ledgeAhead, slide as slideOn, step, surfOff, surfer, type Body, type Slide, type Surf } from './world';
+import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { sound } from './audio';
 
 const GAME_ID = 'build-royale', TITLE = 'Build Royale';
-const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill';
+const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
@@ -120,7 +120,7 @@ const game: GameModule = {
 
     let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || `Islander ${Math.floor(Math.random() * 900 + 100)}`;
     const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(localStorage.getItem(k) ?? d); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
-    let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill;
+    let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill, aimbot = false;
     const held = () => WEAPONS[slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
 
     const faceIsland = () => { yaw = surfer(surf, 0, 0).yaw; pitch = -0.22; };
@@ -132,7 +132,7 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasRound = round;
-          phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round;
+          phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round; aimbot = !!m.aimbot;
           if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
           if (phase === 'fight' && was === 'start' && round === wasRound) { banner('🌊 WHOOSH!', touchMode ? 'Drag to steer your parachute · tap ⤒ to drop, tap again to open it' : 'W A S D steers your parachute · Space lets go to drop, Space again opens it', 5); sound('wave'); sound('go'); }
           break;
@@ -247,7 +247,7 @@ const game: GameModule = {
     async function startHosting() {
       leaveSession();
       const mine = (host = new Host());
-      host.fill = fill; host.skill = skill;
+      host.fill = fill; host.skill = skill; host.aimbot = localStorage.getItem(AIMBOT_KEY) === '1';
       host.newRound();
       myId = host.join(savedName, getCharacter());
       flush();
@@ -543,8 +543,9 @@ const game: GameModule = {
         <label class="ri-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="ri-go" data-a="close-menu">Keep playing</button>
         ${host ? `<div class="ri-set"><b>👥 Players (bots fill the empty places)</b><span><button data-a="fill-" class="ri-mini-btn">−</button> <b>${fill}</b> <button data-a="fill+" class="ri-mini-btn">+</button></span>
-        <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small></div>
-        <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : ''}
+        <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small>
+        <b>🎯 Aimbot mod (for everyone in your game)</b><span><button data-a="aimbot" class="ri-mini-btn${host.aimbot ? '' : ' off'}">${host.aimbot ? 'On' : 'Off'}</button></span></div>
+        <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : `<p class="ri-small">🎯 Aimbot mod: ${aimbot ? 'on' : 'off'} (the host picks)</p>`}
         ${touchMode ? '' : '<button class="ri-ghost" data-a="full">⛶ Full screen (best for Ctrl to crouch: Ctrl+W can’t close the game)</button>'}
         <button class="ri-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="ri-ghost" data-a="host-own">Host my own game</button>' : '<button class="ri-ghost" data-a="find">Look for another game</button>'}
@@ -566,6 +567,7 @@ const game: GameModule = {
       else if (a === 'map') mapEl.hidden = !mapEl.hidden;
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'aimbot') { if (host) { host.setAimbot(!host.aimbot); localStorage.setItem(AIMBOT_KEY, host.aimbot ? '1' : '0'); flush(); showMenu(); } }
       else if (a === 'full') void fullScreen();
       else if (a === 'watch') nextWatch();
       else if (a === 'fill-' || a === 'fill+') {
@@ -818,6 +820,39 @@ const game: GameModule = {
       send({ t: 'reload', slot });
     }
 
+    // aim assist: finds the person closest to the crosshair that you could hit from here. The Aimbot mod looks much wider.
+    const moving = new Map<number, { x: number; z: number; vx: number; vz: number; t: number }>();
+    let locked = -1;
+    /** How fast everyone is going, to aim where they'll be. */
+    function trackPeople(t: number) {
+      for (let i = 0; i < others.length; i += PS) {
+        const id = others[i], x = others[i + 1] / 100, z = others[i + 3] / 100, m = moving.get(id);
+        if (!m) { moving.set(id, { x, z, vx: 0, vz: 0, t }); continue; }
+        const dt = t - m.t;
+        if (dt < 0.12) continue;
+        const k = Math.hypot(x - m.x, z - m.z) > 15 * dt ? 0 : 1 / dt; // thrown or moved to another place
+        m.vx += ((x - m.x) * k - m.vx) * 0.6; m.vz += ((z - m.z) * k - m.vz) * 0.6; m.x = x; m.z = z; m.t = t;
+      }
+    }
+    function findTarget(): { id: number; x: number; y: number; z: number; d: number } | null {
+      const wp = held();
+      if (myDead || mode !== MODE.foot || phase !== 'fight' || building >= 0 || editing || wp.kind === 'melee' || wp.kind === 'heal') { locked = -1; return null; }
+      const cam = view.camera.position, ox = body.x, oy = body.y + (low ? 0.9 : 1.4), oz = body.z, lx = Math.sin(yaw) * Math.cos(pitch), ly = Math.sin(pitch), lz = Math.cos(yaw) * Math.cos(pitch);
+      let best: ReturnType<typeof findTarget> = null, score = aimbot ? 0.72 : 0.982; // about 45 degrees round the crosshair, or 11
+      for (let i = 0; i < others.length; i += PS) {
+        const id = others[i], air = others[i + 12] !== MODE.foot, down = isLow(others[i + 13]);
+        if (id === myId || others[i + 11] || others[i + 12] === MODE.surf) continue;
+        const x = others[i + 1] / 100, y = others[i + 2] / 100 + (air ? 0.9 : down ? 0.85 : 1.3), z = others[i + 3] / 100;
+        const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+        if (d < 0.5 || d > wp.range * 0.98) continue;
+        const cx = x - cam.x, cy = y - cam.y, cz = z - cam.z, s = (cx * lx + cy * ly + cz * lz) / Math.hypot(cx, cy, cz) + (id === locked ? (aimbot ? 0.03 : 0.002) : 0); // stay on the same person
+        if (s < score || world.ray(ox, oy, oz, dx / d, dy / d, dz / d, d) < d - 0.4) continue;
+        score = s; best = { id, x, y, z, d };
+      }
+      locked = best?.id ?? -1;
+      return best;
+    }
+
     let lastDry = 0;
     function attack() {
       const t = now(), wp = held(), it = slots[slot];
@@ -841,8 +876,15 @@ const game: GameModule = {
       cdUntil = t + wp.cd;
       swing++;
       if (wp.kind !== 'melee' || slot === PICK_SLOT) {
-        const p = view.aimPoint(myId, touchMode ? 1.4 : 0.8, eyeSkip());
+        const p = view.aimPoint(myId, touchMode ? 2.2 : 1.6, eyeSkip());
         dx = p.x - ox; dy = p.y - oy; dz = p.z - oz;
+        const at = aimbot ? findTarget() : null;
+        if (at) {
+          // straight at them, or for things that fly: at where they'll be, and high enough to drop onto them
+          const v = moving.get(at.id), fly = wp.speed ? at.d / wp.speed : 0;
+          dx = at.x + (v?.vx ?? 0) * fly - ox; dz = at.z + (v?.vz ?? 0) * fly - oz;
+          dy = at.y - oy + (wp.id === 'crossbow' ? 3.5 * fly * fly : wp.id === 'rocket' ? -0.6 : wp.speed ? 10 * fly * fly - 0.22 * at.d : 0);
+        }
       }
       sound(soundOf(it?.w ?? 0));
       send({ t: 'atk', slot, ox, oy, oz, dx, dy, dz });
@@ -955,6 +997,15 @@ const game: GameModule = {
       jumpFresh = false;
       if (busy && t >= busy.until) busy = null;
       if (!canBuild()) { building = -1; editing = null; }
+      // while you shoot or zoom, the camera is pulled toward them; with the Aimbot mod it swings right onto them
+      trackPeople(t);
+      const target = !blocked ? findTarget() : null;
+      if (target && (atkHeld || atkFresh || zoom)) {
+        const c = view.camera.position, x = target.x - c.x, y = target.y - c.y, z = target.z - c.z, k = Math.min(1, dt * (aimbot ? 14 : 6)), turn = Math.atan2(x, z) - yaw;
+        yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+        pitch += (Math.max(-1.35, Math.min(1.15, Math.atan2(y, Math.hypot(x, z)))) - pitch) * k;
+      }
+      crossEl.classList.toggle('lock', !!target);
       const cutting = editing ? world.builds.all.get(editing.id) ?? null : null;
       if (editing && (!cutting || Math.hypot((cutting.ix + 0.5) * TILE - body.x, (cutting.iz + 0.5) * TILE - body.z) > REACH + 2)) editing = null;
       if (editing && cutting) editing.over = squareAt(cutting);
@@ -1036,7 +1087,7 @@ const game: GameModule = {
     // for testing by hand and in scripts
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('ritest')) {
       (window as unknown as { __ri: unknown }).__ri = {
-        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
+        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
         go: (x: number, z: number, y?: number, ya = yaw, pi = pitch) => { mode = MODE.foot; yaw = ya; pitch = pi; body = { x, y: y ?? world.floorAt(x, z, 60), z, vy: 0, ground: true }; },
         stop: () => cancelAnimationFrame(raf), frame,
       };
