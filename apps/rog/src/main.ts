@@ -80,6 +80,14 @@ const GAMES: Game[] = [
     color: '#d9a21b',
   },
   {
+    id: 'motorcycle-run',
+    name: 'Motorcycle Run!',
+    emoji: '🏍️',
+    blurb: 'Ride over blades, sharks and water, through tubes and loop-de-loops, on 50 crazy maps. Blow up the boulder with TNT!',
+    color: '#e0a800',
+    path: true,
+  },
+  {
     id: 'destroy-or-destruction',
     name: 'Destroy or Destruction',
     emoji: '⚔️',
