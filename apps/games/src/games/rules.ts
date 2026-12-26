@@ -212,6 +212,7 @@ export const RULES: Record<string, GameRules> = {
       'A 🌊 **tsunami** slowly comes in from every side. Get to the white circle on your map to stay dry: the water hurts right through your shield!',
       '🎈 **Balloon crates** float down with the best loot. The red mushroom pads in **Boing Hollow** fling you into the air.',
       'If you\'re knocked out you can **watch** the others. Friends who join in the middle take over a bot.',
+      '☁️ Knocked out? You fly a fast **cloud** over the island and **zap** people for 1 damage a hit until the next round. Space goes up, **Ctrl** down, Shift faster, and **E** watches someone instead.',
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump (or drop, in the air), Shift run', '1 2 3 4 5 switch slots (or the mouse wheel, Q for the next one)', 'Tab lets go of the mouse so you can click your slots', 'Click attack, use or build, right-click zoom, R reload', 'Z wall, X floor, C ramp, V cone, F edit, G pickaxe', 'Ctrl slide or crouch. Jump or glide with Shift held and press Ctrl to land in a slide', 'E open a chest or swap for what\'s on the ground, H drop, M map', 'Phones: drag on the left to move, drag on the right to look, tap a slot to switch, 💥 use, ✋ open or swap, 🔄 reload, 🔍 zoom'],
   },

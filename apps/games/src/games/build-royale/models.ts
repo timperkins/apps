@@ -42,6 +42,7 @@ const GUNS: Record<string, () => Geo[]> = {
   sword: () => [tube(0.03, 0.03, 0.01, 0, 0, 0, O), paint(new THREE.CylinderGeometry(0.025, 0.028, 0.2, 8).translate(0, 0.04, 0), '#5b2f8a'), bx(0.3, 0.05, 0.06, 0, 0.16, 0, G), bx(0.085, 0.72, 0.025, 0, 0.54, 0, '#dcecf6'), paint(new THREE.ConeGeometry(0.06, 0.14, 4).rotateY(Math.PI / 4).scale(1, 1, 0.3).translate(0, 0.97, 0), '#dcecf6'), ball(0.04, 0, -0.07, 0, G)],
   hammer: () => [paint(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 8).translate(0, 0.4, 0), O), tube(0.17, 0.17, 0.5, 0, 0.86, 0, '#e8574a', 14), tube(0.19, 0.19, 0.07, 0, 0.86, 0.25, G, 14), tube(0.19, 0.19, 0.07, 0, 0.86, -0.25, G, 14)],
   pickaxe: () => [paint(new THREE.CylinderGeometry(0.028, 0.034, 0.9, 8).translate(0, 0.36, 0), O), bx(0.13, 0.13, 0.15, 0, 0.78, 0, '#2f8f8a'), ...[-1, 1].flatMap((d) => [paint(new THREE.BoxGeometry(0.075, 0.085, 0.24).rotateX(d * 0.25).translate(0, 0.77, d * 0.17), S), paint(new THREE.ConeGeometry(0.052, 0.22, 4).rotateX(d * 1.95).translate(0, 0.7, d * 0.37), '#dcecf6')]), bx(0.05, 0.07, 0.05, 0, 0.02, 0, G)],
+  zap: () => [tube(0.05, 0.03, 0.3, 0, 0.05, 0.14, '#ffffff'), ball(0.085, 0, 0.06, -0.02, '#dff1ff'), ...[0.12, 0.2, 0.28].map((z, i) => tube(0.075 - i * 0.012, 0.075 - i * 0.012, 0.025, 0, 0.05, z, G)), bx(0.05, 0.14, 0.06, 0, -0.06, -0.02, '#7fb8ea', -0.25)],
   pistol: () => [bx(0.065, 0.08, 0.28, 0, 0.05, 0.09, '#5d7fa8'), bx(0.055, 0.15, 0.07, 0, -0.05, 0, K, -0.25), tube(0.018, 0.018, 0.06, 0, 0.06, 0.25, K)],
   revolver: () => [tube(0.022, 0.022, 0.32, 0, 0.07, 0.24, S), tube(0.05, 0.05, 0.12, 0, 0.05, 0.05, D, 8), bx(0.05, 0.16, 0.07, 0, -0.06, -0.03, O, -0.35), bx(0.02, 0.05, 0.03, 0, 0.11, -0.03, K), bx(0.045, 0.05, 0.2, 0, 0.03, 0.02, S)],
   smg: () => [bx(0.075, 0.12, 0.34, 0, 0.04, 0.1, '#f5c93b'), bx(0.08, 0.125, 0.05, 0, 0.04, 0.06, K), bx(0.08, 0.125, 0.05, 0, 0.04, 0.18, K), bx(0.05, 0.22, 0.06, 0, -0.1, 0.13, K), bx(0.05, 0.13, 0.06, 0, -0.06, -0.03, K, -0.2), tube(0.02, 0.02, 0.12, 0, 0.05, 0.32, K)],
@@ -72,6 +73,16 @@ export function buildWeapon(wi: number): THREE.Group {
   m.castShadow = true;
   g.add(m);
   return g;
+}
+
+let cloudGeo: Geo | null = null;
+/** The little cloud you ride once you're out. */
+export function buildCloud() {
+  if (!cloudGeo) {
+    cloudGeo = mergeGeometries([[0, 0, 0, 0.62], [0.55, -0.02, 0.1, 0.45], [-0.55, -0.02, -0.05, 0.47], [0.2, -0.04, 0.5, 0.42], [-0.25, -0.04, -0.5, 0.44], [0.95, -0.08, -0.05, 0.28], [-0.95, -0.08, 0.1, 0.3]].map(([x, y, z, r], i) => ball(r, x, y, z, i % 3 ? '#ffffff' : '#e6f3ff', 1, 0.62, 1)))!;
+    cloudGeo.userData.keep = true;
+  }
+  return new THREE.Mesh(cloudGeo, paintMat);
 }
 
 // ---------- what people build: cream planks in a teal frame ----------

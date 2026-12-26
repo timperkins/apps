@@ -532,6 +532,23 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   return pad;
 }
 
+/** Once you're out you fly a cloud: this far above the ground at least, this high at most, this fast (and with Shift). */
+export const SKY_LOW = 11, SKY_TOP = 85, SKY_SPEED = 30, SKY_FAST = 46;
+/** One moment of flying: forward goes where you look, up and down are Space and Ctrl. */
+export function fly(w: World, b: Body, yaw: number, pitch: number, fwd: number, side: number, up: number, speed: number, dt: number) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), c = Math.cos(pitch);
+  let x = fx * c * fwd - fz * side, y = Math.sin(pitch) * fwd + up, z = fz * c * fwd + fx * side;
+  const l = Math.hypot(x, y, z);
+  if (l > 1) { x /= l; y /= l; z /= l; }
+  b.x += x * speed * dt; b.z += z * speed * dt; b.y += y * speed * dt;
+  const d = Math.hypot(b.x, b.z), low = Math.max(0, w.height(b.x, b.z)) + SKY_LOW;
+  if (d > EDGE) { b.x *= EDGE / d; b.z *= EDGE / d; }
+  // floats up into the sky first, and over hills
+  if (b.y < low) b.y = Math.min(low, b.y + (24 + speed) * dt);
+  b.y = Math.min(SKY_TOP, b.y); b.vy = 0; b.ground = false; b.climb = null; b.low = false;
+  return b.y > low - 1;
+}
+
 /** How low you are (or climbing onto something, which is standing up). */
 export const LOW = { stand: 0, crouch: 1, slide: 2, climb: 3 } as const;
 export const isLow = (low: number) => low === LOW.crouch || low === LOW.slide;

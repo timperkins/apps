@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { buildAmmo, buildBoard, buildChute, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
+import { buildAmmo, buildBoard, buildChute, buildCloud, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
 import { KIND, PIECE_HP, TILE, cells, partsOf, topOf, type Piece, type Spec } from './builds';
 import { LOOT, LS, PR, RARITY, WEAPONS } from './sim';
 import { LOW, MODE, isLow, island, surfAt, waveY, type Surf, type World } from './world';
@@ -14,8 +14,10 @@ export interface ShownP {
   id: number; me: boolean; name: string; look: Character;
   x: number; y: number; z: number; yaw: number; pitch: number; hp: number; shield: number;
   weapon: number; swing: number; dead: boolean; mode: number; low: number;
+  /** Out, and flying around on a cloud. */
+  ghost: boolean;
 }
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; chute: THREE.Mesh | null; board: THREE.Mesh | null; flip: number; fresh: boolean; low: number; lean: number }
+interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; chute: THREE.Mesh | null; board: THREE.Mesh | null; flip: number; fresh: boolean; low: number; lean: number; cloud: THREE.Mesh | null; ghost: boolean }
 interface LootV { x: number; y: number; z: number; type: number; w: number; r: number; g: THREE.Group | null }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'drop'; vx?: number; vy?: number; vz?: number; s?: number }
 
@@ -139,7 +141,7 @@ export class View {
         tag.position.y = 1.72; tag.material.depthTest = true;
         rig.root.add(tag);
         this.scene.add(rig.root);
-        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), chute: null, board: null, flip: 0, fresh: true, low: 0, lean: 0 };
+        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), chute: null, board: null, flip: 0, fresh: true, low: 0, lean: 0, cloud: null, ghost: false };
         this.people.set(s.id, v);
       }
       v.rig.root.userData.look = s.look; v.rig.root.userData.name = s.name;
@@ -164,7 +166,7 @@ export class View {
             fresh.material.dispose();
           } else { v.bar = fresh; v.bar.position.y = 1.52; v.bar.material.depthTest = true; v.rig.root.add(v.bar); }
         }
-        if (v.bar) v.bar.visible = far < 45 && s.hp + s.shield < 100;
+        if (v.bar) v.bar.visible = !s.ghost && far < 45 && s.hp + s.shield < 100;
       }
       v.tag.visible = !s.me && far < 45;
       if (s.swing !== v.lastSwing) { v.lastSwing = s.swing; v.swingT = 0; v.fireT = 0; }
@@ -177,12 +179,15 @@ export class View {
       else v.pos.lerp(new THREE.Vector3(s.x, s.y, s.z), Math.min(1, dt * 14));
       const r = v.rig.root;
       r.position.copy(v.pos);
-      r.visible = !s.dead && far < PEOPLE_FAR;
+      v.ghost = s.ghost;
+      if (s.ghost && !v.cloud) { v.cloud = buildCloud(); v.cloud.position.y = -0.3; r.add(v.cloud); }
+      if (v.cloud) v.cloud.visible = s.ghost;
+      r.visible = (!s.dead || s.ghost) && far < PEOPLE_FAR;
       if (!r.visible) continue;
       const wp = WEAPONS[s.weapon], air = s.mode !== MODE.foot;
       if (v.gun) v.gun.visible = !air;
       const surfing = s.mode === MODE.surf, flung = s.mode === MODE.fling;
-      animate(v.rig, this.time, air ? 0 : v.speed, 0, wp.kind !== 'melee' && !air ? { aim: s.pitch } : { swing: v.swingT });
+      animate(v.rig, this.time, air || s.ghost ? 0 : v.speed, 0, wp.kind !== 'melee' && !air ? { aim: s.pitch } : { swing: v.swingT });
       r.rotation.set(s.mode === MODE.dive ? 1.15 : 0, s.yaw, 0);
       // crouching tucks people down; sliding leans them back, feet first
       const ease = Math.min(1, dt * 16);
@@ -418,7 +423,7 @@ export class View {
   // ---------- effects ----------
   shot(from: THREE.Vector3, ends: number[], w: number) {
     const id = WEAPONS[w].id, beam = id === 'laser' || id === 'freeze';
-    const color = id === 'laser' ? 0xff3b5c : id === 'freeze' ? 0x9beaff : id === 'sniper' || id === 'scout' ? 0xc8f0ff : 0xffe08a;
+    const color = id === 'laser' ? 0xff3b5c : id === 'freeze' ? 0x9beaff : id === 'zap' ? 0xfff27a : id === 'sniper' || id === 'scout' ? 0xc8f0ff : 0xffe08a;
     for (let i = 0; i + 2 < ends.length; i += 3) {
       const l = this.spareLines.pop() ?? this.newLine();
       const to = new THREE.Vector3(ends[i], ends[i + 1], ends[i + 2]), len = Math.max(0.1, from.distanceTo(to)), t = beam ? 0.045 : id === 'sniper' ? 0.035 : 0.018;
@@ -576,7 +581,7 @@ export class View {
     let best = this.world.ray(o.x, o.y, o.z, d.x, d.y, d.z, 260), hit: THREE.Vector3 | null = null;
     const c = new THREE.Vector3();
     for (const [id, v] of this.people) {
-      if (id === myId || !v.rig.root.visible) continue;
+      if (id === myId || v.ghost || !v.rig.root.visible) continue;
       for (const hy of v.low > 0.5 ? [0.3, 0.6, 0.95] : [0.4, 0.85, 1.35]) {
         c.set(v.pos.x, v.pos.y + hy, v.pos.z);
         const tc = c.clone().sub(o).dot(d);
