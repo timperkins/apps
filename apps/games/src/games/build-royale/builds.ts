@@ -86,6 +86,27 @@ export function rayPart(p: Part, o: number[], d: number[], max: number) {
   return b;
 }
 
+/** Where a ray crosses a piece's edit grid, in squares across and up (so 1.5, 0.5 is the middle of the second square along the bottom), or null if it's well off to the side. */
+export function gridAt(s: Spec, o: number[], d: number[], max: number): [number, number] | null {
+  const n = cells(s.k), w = TILE / n, x = s.ix * TILE, z = s.iz * TILE, wall = s.k === KIND.wall;
+  let t = Infinity;
+  if (s.k === KIND.cone) for (const p of partsOf(s)) t = Math.min(t, rayPart(p, o, d, max));
+  if (t === Infinity) { const a = wall ? (s.d ? 0 : 2) : 1; t = ((wall ? (s.d ? x : z) : s.y) - o[a]) / (d[a] || 1e-9); }
+  if (!(t >= 0 && t <= max)) return null;
+  const px = o[0] + d[0] * t, py = o[1] + d[1] * t, pz = o[2] + d[2] * t;
+  const u = wall && s.d ? (pz - z) / w : (px - x) / w, v = wall ? (py - s.y) / (WALL_H / n) : (pz - z) / w, off = 0.7;
+  if (u < -off || v < -off || u > n + off || v > n + off) return null;
+  const hold = (q: number) => Math.max(0, Math.min(n - 0.001, q)); // just past the edge still counts as the edge
+  return [hold(u), hold(v)];
+}
+export const cellAt = (k: number, g: [number, number]) => Math.floor(g[1]) * cells(k) + Math.floor(g[0]);
+/** Every square on the way from one spot on the grid to another, so a quick swipe misses none. */
+export function swipe(k: number, a: [number, number], b: [number, number]): number[] {
+  const out: number[] = [], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 12));
+  for (let i = 0; i <= n; i++) { const c = cellAt(k, [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); if (!out.includes(c)) out.push(c); }
+  return out;
+}
+
 const NONE: Piece[] = [];
 const tileKey = (cx: number, cz: number) => (cx + 1000) * 4000 + cz + 1000;
 
@@ -141,6 +162,16 @@ export class Builds {
       if (from === Infinity) break;
     }
     return { t: best, p: hit };
+  }
+
+  /** The piece you're looking at to edit. Holes count too, so you can aim through a door to change it. */
+  look(o: number[], d: number[], max: number, only: (p: Piece) => boolean): Piece | null {
+    let best = max, hit: Piece | null = null;
+    for (const p of this.all.values()) {
+      if (!only(p) || Math.hypot((p.ix + 0.5) * TILE - o[0], (p.iz + 0.5) * TILE - o[2]) > max + TILE) continue;
+      for (const q of partsOf(p)) { const t = rayPart(q, o, d, best); if (t < best) { best = t; hit = p; } }
+    }
+    return hit;
   }
 
   // ---------- where a new piece goes ----------

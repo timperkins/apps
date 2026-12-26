@@ -426,6 +426,10 @@
   "updates": [
    {
     "d": "2026-12-26",
+    "t": "Edits are much cleaner and finish by themselves when you let go, drag things out of your slots to drop them, press Ctrl in the air to land in a slide, see how many planks each hit gives, white hit numbers when there's no shield, crossbow bolts that fly straight, and a red dot in the sniper scope"
+   },
+   {
+    "d": "2026-12-26",
     "t": "Build walls, floors, ramps and cones and edit them, climb ledges, slide and crouch, use a pickaxe; aiming is easier, there's an aimbot mod in the menu, bots are a little worse, stairs don't catch you, damage numbers show shield, head and body hits in their own colors, and the health and shield bars have a new look"
    },
    {

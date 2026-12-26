@@ -55,11 +55,25 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   run(0.5); fire(0); run(1.6); check(p.slots[0]!.n === 14 && p.ammo < 600, 'an empty gun reloads from the ammo pool');
   fire(2); run(2.5); check(p.shield === 50 && p.slots[2]!.n === 1, 'juice gives 50 shield');
   at(3); fire(3); check(p.slots[3] === null, 'the last bomb leaves an empty slot');
+  {
+    const box = p.slots[0], projs = (h as unknown as { projs: { x: number; y: number; z: number; owner: number }[] }).projs, n = projs.length;
+    p.slots[0] = { w: g('crossbow'), r: 1, n: 4 }; p.cd = 0; p.busyKind = '';
+    h.handle(id, { t: 'atk', slot: 0, ox: p.x, oy: p.y + 1.4, oz: p.z, dx: 0, dy: 0, dz: 1 });
+    const bolt = projs[n], z0 = bolt?.z, y0 = bolt?.y; for (let i = 0; i < 30; i++) { fake += 1000 / 30; h.tick(1 / 30); }
+    check(bolt && bolt.z - z0 > 20 && Math.abs(bolt.y - y0) < 0.01, 'a crossbow bolt flies straight, without falling');
+    p.slots[0] = box;
+  }
+  h.handle(id, { t: 'drop', slot: 1 });
+  {
+    const mine = () => [...h.loot.values()].find((l) => l.from === id), l = mine()!, x = p.x, z = p.z, until = fake + 5000;
+    while (fake < until) { fake += 1000 / 30; h.tick(1 / 30); p.x = x; p.z = z; }
+    check(!!l && h.loot.has(l.id) && p.slots[1] === null, 'and it stays on the ground while you stand there');
+  }
   const n = h.players.size, late = h.join('Late friend');
   check(h.players.size === n && !h.players.get(late)!.dead, 'a friend who joins mid-round takes over a bot');
   h.out = []; h.leave(late);
   h.handle(id, { t: 'swap', a: 0, b: 4 }); check(p.slots[0]!.w === g('rocket'), 'slots can be swapped');
-  h.handle(id, { t: 'drop', slot: 1 }); check(p.slots[1] === null, 'dropping empties the slot');
+  h.handle(id, { t: 'drop', slot: 2 }); check(p.slots[2] === null, 'dropping empties the slot');
 }
 // Stairs: walk up every one from different sides, at different angles, speeds and frame rates. Nobody may get stuck.
 {
@@ -85,7 +99,7 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
 
 // Building, editing, mantling and the pickaxe.
 {
-  const { KIND, WALL_H, TILE, aim } = await import('../src/games/build-royale/builds');
+  const { KIND, WALL_H, TILE, aim, gridAt, cellAt, swipe } = await import('../src/games/build-royale/builds');
   const { step } = await import('../src/games/build-royale/world');
   const h = new Host();
   h.fill = 2;
@@ -118,6 +132,13 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   check(w.ray(sx, g0 + 1.4, sz, 0, 0, 1, 30) < 2, 'a wall stops shots');
   h.handle(id, { t: 'edit', id: wall.id, m: 0b010010 });
   check(walk(sx, sz, g0, 0, 1, 1.2).z > sz + 3, 'F cuts a door you can walk through');
+  {
+    const from = (tx: number, ty: number) => { const o = [sx, g0 + 1.6, sz], d = [tx - o[0], ty - o[1], wall.iz * TILE - o[2]], l = Math.hypot(...d); return [o, d.map((v) => v / l)] as const; };
+    const x0 = wall.ix * TILE, cells = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((c) => { const [o, d] = from(x0 + ((c % 3) + 0.5) * TILE / 3, wall.y + (Math.floor(c / 3) + 0.5) * WALL_H / 3), g = gridAt(wall, [...o], d, 13); return g ? cellAt(wall.k, g) : -1; });
+    check(cells.join() === '0,1,2,3,4,5,6,7,8', 'aiming at each square of a wall picks that one, holes too');
+    const [o, d] = from(x0 + TILE / 2, wall.y + 0.5); check(b.look([...o], d, 9, (q) => q.owner === id)?.id === wall.id, 'a wall can be edited again by aiming through its door');
+    check(swipe(wall.k, [0.5, 0.5], [2.5, 0.5]).join() === '0,1,2', 'a quick swipe misses no squares');
+  }
   h.handle(id, { t: 'edit', id: wall.id, m: 511 }); check(b.all.get(wall.id)!.m === 0b010010, 'you can’t cut everything away');
   h.handle(id, { t: 'edit', id: wall.id, m: 0b111111000 });
   const over = walk(sx, sz, g0, 0, 1, 1.5, true); check(over.z > sz + 2.3, 'holding jump climbs over a low wall');
