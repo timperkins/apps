@@ -111,9 +111,7 @@
 .ri-cross u:nth-child(1) { width: 2px; height: 9px; left: 1.5px; bottom: calc(5px + var(--g)); } .ri-cross u:nth-child(2) { width: 2px; height: 9px; left: 1.5px; top: calc(5px + var(--g)); }
 .ri-cross u:nth-child(3) { height: 2px; width: 9px; top: 1.5px; right: calc(5px + var(--g)); } .ri-cross u:nth-child(4) { height: 2px; width: 9px; top: 1.5px; left: calc(5px + var(--g)); }
 .ri-cross.dot u { display: none; }
-.ri-cross.scope { width: 76vmin; height: 76vmin; margin: -38vmin; background: none; border: 4px solid #0c0f14; box-shadow: 0 0 0 100vmax rgba(5, 8, 12, .82); }
-.ri-cross.scope::before, .ri-cross.scope::after { content: ''; position: absolute; background: rgba(0,0,0,.75); }
-.ri-cross.scope::before { left: 50%; top: 0; bottom: 0; width: 1px; } .ri-cross.scope::after { top: 50%; left: 0; right: 0; height: 1px; }
+.ri-cross.scope { width: 76vmin; height: 76vmin; margin: -38vmin; background: radial-gradient(circle, #ff2436 0 3.5px, rgba(255, 36, 54, .35) 4px 6px, transparent 7px), linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,.75)) 50% 50% / 1px 100% no-repeat, linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,.75)) 50% 50% / 100% 1px no-repeat; border: 4px solid #0c0f14; box-shadow: 0 0 0 100vmax rgba(5, 8, 12, .82); }
 .ri-mark { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; opacity: 0; transform: rotate(45deg); background: linear-gradient(#fff, #fff) 50% 0/3px 8px no-repeat, linear-gradient(#fff, #fff) 50% 100%/3px 8px no-repeat, linear-gradient(#fff, #fff) 0 50%/8px 3px no-repeat, linear-gradient(#fff, #fff) 100% 50%/8px 3px no-repeat; }
 .ri-mark.on { animation: ri-mark .25s; } .ri-mark.head { filter: sepia(1) saturate(9) hue-rotate(-5deg); }
 @keyframes ri-mark { from { opacity: 1; } }
@@ -166,3 +164,9 @@
 .ri.touch .ri-track { border-width: 2px; } .ri.touch .ri-bar b { width: 36px; font-size: 17px; padding-left: 6px; } .ri.touch .ri-bar.sh b { font-size: 15px; } .ri.touch .ri-life { gap: 4px; }
 /* aim assist or the Aimbot mod has found someone */
 .ri-cross.lock:not(.scope), .ri-cross.lock:not(.scope) u { background: #ff3b4e; } .ri-cross.lock:not(.scope)::after { content: ''; position: absolute; inset: -17px; border: 2px solid #ff3b4e; border-radius: 50%; }
+/* something being dragged out of your slots */
+.ri-slot.lifted { opacity: .35; }
+.ri-dragged { --c: #fff; position: absolute; z-index: 3; width: 66px; height: 66px; margin: -33px; display: grid; place-content: center; justify-items: center; font-size: 30px; line-height: 1.1; border: 3px solid var(--c); border-radius: 13px; background: rgba(10, 12, 16, .8); box-shadow: 0 8px 18px rgba(0,0,0,.4); }
+.ri-dragged.out { border-color: #ff6a5a; } .ri-dragged small { font-size: 12px; font-weight: 800; color: #ff9a8c; }
+.ri:not(.touch) .ri-hint { white-space: normal; width: min(860px, 88vw); text-align: center; }
+.ri-cross.scope u { display: none; }

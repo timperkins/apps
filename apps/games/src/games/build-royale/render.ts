@@ -6,7 +6,7 @@ import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import { buildAmmo, buildBoard, buildChute, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
-import { PIECE_HP, TILE, partsOf, type Piece, type Spec } from './builds';
+import { KIND, PIECE_HP, TILE, cells, partsOf, topOf, type Piece, type Spec } from './builds';
 import { LOOT, LS, PR, RARITY, WEAPONS } from './sim';
 import { LOW, MODE, isLow, island, surfAt, waveY, type Surf, type World } from './world';
 
@@ -66,7 +66,19 @@ export class View {
   private pieceMats = ['#ffffff', '#d9b9a0', '#b98d78'].map((color) => toon({ vertexColors: true, color }));
   private ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }));
   private squares: THREE.Mesh[] = [];
-  private squareGeo = new THREE.BoxGeometry(1, 1, 1);
+  private gridOf = '';
+  private preview = { id: -1, m: 0 };
+  /** The edit grid's tiles: one that stays, one that's cut out, and each again with the crosshair on it. */
+  private tiles = [['rgba(40, 150, 255, .5)', '#d9f1ff', 7], ['rgba(95, 200, 255, .72)', '#ffffff', 13], ['rgba(10, 24, 50, .12)', 'rgba(255, 255, 255, .75)', 5], ['rgba(255, 255, 255, .28)', '#ffffff', 13]].map(([fill, line, w]) => {
+    const cv = document.createElement('canvas'), c = cv.getContext('2d')!;
+    cv.width = cv.height = 128;
+    c.beginPath(); c.roundRect(8, 8, 112, 112, 14);
+    c.fillStyle = fill as string; c.fill();
+    c.lineWidth = w as number; c.strokeStyle = line as string; c.stroke();
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  });
   private shadows: boolean;
   private quality = 0;
   private slowT = 0;
@@ -291,7 +303,7 @@ export class View {
         }
         if (p.hp < v.hp) v.shake = 0.15;
         v.rev = p.rev; v.hp = p.hp;
-        v.m.geometry = buildPiece(p.k, p.d, p.m);
+        v.m.geometry = this.shape(p);
         v.m.material = this.pieceMats[p.hp > PIECE_HP * 0.67 ? 0 : p.hp > PIECE_HP * 0.34 ? 1 : 2];
       }
     }
@@ -307,24 +319,49 @@ export class View {
     (this.ghost.material as THREE.MeshBasicMaterial).color.set(ok ? '#6fe3ff' : '#ff6a5a');
   }
 
-  /** The squares of the piece you're editing: blue stays, dark is cut out. */
+  /** While you edit a piece it's drawn the way it will end up (m: the holes, or a ramp's new direction). */
+  setPreview(id: number, m = 0) {
+    if (id === this.preview.id && m === this.preview.m) return;
+    const was = this.preview.id;
+    this.preview = { id, m };
+    for (const i of new Set([was, id])) { const p = this.world.builds.all.get(i), v = this.pieces.get(i); if (p && v) v.m.geometry = this.shape(p); }
+  }
+  private shape(p: Piece) {
+    const m = p.id === this.preview.id ? this.preview.m : -1;
+    return m < 0 ? buildPiece(p.k, p.d, p.m) : p.k === KIND.ramp ? buildPiece(p.k, m, 0) : buildPiece(p.k, p.d, m);
+  }
+
+  /** The grid you edit on: a blue tile for every square that stays, an empty outline for one that's cut out. It shows through you. */
   setSquares(p: Piece | null, m = 0, over = -1) {
-    const parts = p ? partsOf(p) : [];
-    while (this.squares.length < parts.length) {
-      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    const n = p ? cells(p.k) ** 2 : 0;
+    while (this.squares.length < n) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
       mat.userData.outlineParameters = { visible: false };
-      const q = new THREE.Mesh(this.squareGeo, mat);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+      const q = new THREE.Mesh(g, mat);
+      q.frustumCulled = false; q.renderOrder = 5;
       this.scene.add(q); this.squares.push(q);
     }
+    const key = p ? `${p.id},${p.y}` : '';
+    if (p && key !== this.gridOf) {
+      for (const c of partsOf(p)) {
+        const q = this.squares[c.cell], a = q.geometry.attributes.position, e = 0.05;
+        const x0 = c.x0 + e, x1 = c.x1 - e, z0 = c.z0 + e, z1 = c.z1 - e;
+        const at = p.k !== KIND.wall ? [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x, topOf(c, x, z) + 0.03, z])
+          : p.d === 0 ? [[x0, c.y0 + e, p.iz * TILE], [x1, c.y0 + e, p.iz * TILE], [x1, c.y1 - e, p.iz * TILE], [x0, c.y1 - e, p.iz * TILE]]
+          : [[p.ix * TILE, c.y0 + e, z0], [p.ix * TILE, c.y0 + e, z1], [p.ix * TILE, c.y1 - e, z1], [p.ix * TILE, c.y1 - e, z0]];
+        at.forEach(([x, y, z], i) => a.setXYZ(i, x, y, z));
+        a.needsUpdate = true;
+        // a cone's side folds along the line from its corner to the tip
+        q.geometry.setIndex(c.cell === 1 || c.cell === 2 ? [0, 1, 3, 1, 2, 3] : [0, 1, 2, 0, 2, 3]);
+      }
+    }
+    this.gridOf = key;
     this.squares.forEach((q, i) => {
-      const c = parts[i];
-      q.visible = !!c;
-      if (!c) return;
-      q.position.set((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2);
-      q.scale.set(Math.max(0.3, c.x1 - c.x0 - 0.08), Math.max(0.3, c.y1 - c.y0 - 0.08), Math.max(0.3, c.z1 - c.z0 - 0.08));
-      const cut = !!(m & (1 << c.cell)), mat = q.material as THREE.MeshBasicMaterial;
-      mat.color.set(cut ? '#1b2a4a' : '#4ab8ff');
-      mat.opacity = (cut ? 0.35 : 0.5) + (c.cell === over ? 0.25 : 0);
+      q.visible = i < n;
+      if (i < n) (q.material as THREE.MeshBasicMaterial).map = this.tiles[(m & (1 << i) ? 2 : 0) + (i === over ? 1 : 0)];
     });
   }
 
