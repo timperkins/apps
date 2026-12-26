@@ -1,6 +1,8 @@
-// Build Royale, from Tim's ask: a battle royale with all the guns and weapons, where you can't build, and where you
-// press 1, 2, 3, 4 or 5 (or click the slot) to switch to what's in it. Everyone starts on a surfboard, a huge
-// wave throws them over one big island, and they float down, find weapons and fight until one is left. You play as your own My Character.
+// Build Royale, from Tim's ask: a battle royale with all the guns and weapons, where you press 1, 2, 3, 4 or 5 (or
+// click the slot) to switch to what's in it. Z, X, C and V build a wall, floor, ramp or cone, F edits a piece, G is the
+// pickaxe, and jumping at a ledge climbs onto it. Shift sprints; Ctrl
+// slides if you're sprinting and crouches if you aren't. Everyone starts on a surfboard, a
+// huge wave throws them over one big island, and they float down, find weapons and fight until one is left. You play as your own My Character.
 //
 // Multiplayer is the hub's usual: auto-join an online game or host one (⚙️ Settings), a lobby otherwise, codes and
 // QR links, Party tickets, Shift+click to host. Bots fill the empty places.
@@ -14,20 +16,26 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS,
-  reloadTime, ringAt, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
+  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS,
+  grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
-import { EDGE, FLING_UP, GLIDE_AT, JUMP, MODE, PLACES, SURF_WIDE, chute, fall, island, step, surfOff, surfer, type Body, type Surf } from './world';
+import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, partsOf, rayPart, type Piece, type Spec } from './builds';
+import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { sound } from './audio';
 
 const GAME_ID = 'build-royale', TITLE = 'Build Royale';
-const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill';
+const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
+/** Little drawings of the four pieces, the edit tool and the pickaxe. */
+const ICONS = [
+  '<rect x="4" y="5" width="18" height="16"/><path d="M4 10h18M4 16h18M13 5v5M8 10v6M17 10v6M13 16v5"/>', '<path d="M2 15l11-6 11 6-11 6z"/><path d="M7.500 12l11 6"/>', '<path d="M3 21h20V6z"/>', '<path d="M13 5l10 14-10 3L3 19z"/><path d="M13 5v17"/>',
+].map((p) => `<svg viewBox="0 0 26 26" fill="#e6c98e" stroke="#fff" stroke-width="1.600" stroke-linejoin="round">${p}</svg>`);
+const PICK = wid('pickaxe');
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const game: GameModule = {
@@ -41,7 +49,7 @@ const game: GameModule = {
         <div class="ri-box ri-top"></div>
         <div class="ri-side"><canvas class="ri-mini" width="336" height="336"></canvas><div class="ri-box ri-count"></div>
           <div class="ri-btns"><button data-a="map" title="Map">🗺️</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div><div class="ri-feed"></div></div>
-        <div class="ri-life"><div class="sh"><i></i><span></span></div><div class="hp"><i></i><span></span></div></div>
+        <div class="ri-life">${[['sh', '<path d="M12 2l9 3v7c0 5.200-3.800 8.600-9 10.500C6.800 20.600 3 17.200 3 12V5z"/><path class="hi" d="M12 5l-6 2v5c0 1.200.2 2.200.7 3.200z"/>'], ['hp', '<path d="M12 21.500C5 16.500 2 13 2 8.700 2 5.400 4.500 3 7.400 3 9.300 3 11 4 12 5.700 13 4 14.700 3 16.600 3 19.500 3 22 5.400 22 8.700c0 4.300-3 7.800-10 12.800z"/><path class="hi" d="M7.300 5.500c-1.700 0-3 1.400-3 3.200 0 .8.2 1.500.5 2.200 1-2.300 2.200-3.800 4.200-4.900-.5-.3-1-.5-1.700-.5z"/>']].map(([k, p]) => `<div class="ri-bar ${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><div class="ri-track"><s></s><i></i><u></u></div><b></b></div>`).join('')}</div>
         <div class="ri-cross"><u></u><u></u><u></u><u></u></div><div class="ri-mark"></div>
         <div class="ri-toasts"></div>
         <div class="ri-banner" hidden></div>
@@ -49,7 +57,8 @@ const game: GameModule = {
         <div class="ri-busy" hidden><b></b><div><i></i></div></div>
         <div class="ri-prompt" hidden></div>
         <div class="ri-ammo ri-box"></div>
-        <div class="ri-touch"><div class="ri-stick"><i></i></div><button class="ri-tjump">⤒</button><button class="ri-tuse">✋</button><button class="ri-trel">🔄</button><button class="ri-tzoom">🔍</button><button class="ri-tatk">💥</button></div>
+        <div class="ri-touch"><div class="ri-stick"><i></i></div><button class="ri-tjump">⤒</button><button class="ri-tlow" title="Slide or crouch">🧎</button><button class="ri-tuse">✋</button><button class="ri-trel">🔄</button><button class="ri-tzoom">🔍</button><button class="ri-tatk">💥</button></div>
+        <div class="ri-build"></div>
         <div class="ri-slots"></div>
         <div class="ri-bagtip" hidden>Click a slot to use it · drag one onto another to swap them · Tab closes</div>
         <div class="ri-hint"></div>
@@ -63,7 +72,7 @@ const game: GameModule = {
     const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     const canvas = $<HTMLCanvasElement>('.ri-canvas'), mini = $<HTMLCanvasElement>('.ri-mini');
     const hud = $('.ri-hud'), screen = $('.ri-screen'), topEl = $('.ri-top'), countEl = $('.ri-count'), feedEl = $('.ri-feed'), lifeEl = $('.ri-life');
-    const toastsEl = $('.ri-toasts'), bannerEl = $('.ri-banner'), outEl = $('.ri-out'), slotsEl = $('.ri-slots'), hintEl = $('.ri-hint'), hurtEl = $('.ri-hurt');
+    const toastsEl = $('.ri-toasts'), bannerEl = $('.ri-banner'), outEl = $('.ri-out'), slotsEl = $('.ri-slots'), buildEl = $('.ri-build'), hintEl = $('.ri-hint'), hurtEl = $('.ri-hurt');
     const promptEl = $('.ri-prompt'), ammoEl = $('.ri-ammo'), inviteEl = $('.ri-invite'), menuEl = $('.ri-menu'), crossEl = $('.ri-cross'), markEl = $('.ri-mark'), busyEl = $('.ri-busy'), mapEl = $('.ri-map'), bagTip = $('.ri-bagtip');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
@@ -86,7 +95,9 @@ const game: GameModule = {
     let others: number[] = [], pr: number[] = [];
     const openChests = new Set<number>();
     let phase: Phase = 'start', endAt = 0, round = 0, tsunami: Tsunami = [], surf: Surf = [0, 0, 0, 1, 0], aliveN = 0, winner = '';
-    let slots: (Item | null)[] = Array(SLOTS).fill(null), ammo = 0, kills = 0;
+    let slots: (Item | null)[] = Array(SLOTS).fill(null), ammo = 0, kills = 0, mats = MATS_START;
+    /** What you're building (-1: nothing), and the piece you're cutting squares out of. */
+    let building = -1, editing: { id: number; m: number; over: number; cut: boolean } | null = null, gunSlot = 0, placeAt = 0, lastPlaced = '';
     let myHp = HP_MAX, myShield = 0, myDead = 0, watchId = -1;
     let drops: { x: number; z: number; until: number }[] = [];
     let clockOffset: number | null = null;
@@ -96,9 +107,11 @@ const game: GameModule = {
     let body: Body = { x: 0, y: 0, z: 0, vy: 0, ground: false }, mode: number = MODE.surf;
     /** On the wave: meters along it, how fast you're sliding, and a hop (height and speed). */
     let off = 0, slide = 0, hop = 0, hopV = 0;
-    let yaw = 0, pitch = -0.1, slot = 0, cdUntil = 0, swing = 0, zoom = false, slowUntil = 0, lastPlace = '';
+    let yaw = 0, pitch = -0.1, slot: number = PICK_SLOT, cdUntil = 0, swing = 0, zoom = false, slowUntil = 0, lastPlace = '';
     let busy: { kind: 'reload' | 'heal'; slot: number; from: number; until: number } | null = null;
     let kbx = 0, kbz = 0, bag = false;
+    /** Crouching or sliding, and how far the camera has come down with you. */
+    let low: number = LOW.stand, sliding: Slide | null = null, dip = 0, touchLow = false, seenY = 0;
 
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
@@ -107,8 +120,8 @@ const game: GameModule = {
 
     let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || `Islander ${Math.floor(Math.random() * 900 + 100)}`;
     const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(localStorage.getItem(k) ?? d); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
-    let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill;
-    const held = () => WEAPONS[slots[slot]?.w ?? 0];
+    let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill, aimbot = false;
+    const held = () => WEAPONS[slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
 
     const faceIsland = () => { yaw = surfer(surf, 0, 0).yaw; pitch = -0.22; };
 
@@ -119,8 +132,8 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasRound = round;
-          phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round;
-          if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = 0; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. No building here: find weapons and be the last one standing!', 5); }
+          phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round; aimbot = !!m.aimbot;
+          if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
           if (phase === 'fight' && was === 'start' && round === wasRound) { banner('🌊 WHOOSH!', touchMode ? 'Drag to steer your parachute · tap ⤒ to drop, tap again to open it' : 'W A S D steers your parachute · Space lets go to drop, Space again opens it', 5); sound('wave'); sound('go'); }
           break;
         }
@@ -146,13 +159,20 @@ const game: GameModule = {
           for (const id of m.gone) loot.delete(id);
           view.addLoot(m.ls); view.dropLoot(m.gone);
           break;
+        case 'builds': // the host's own screen shares its world, so it's already up to date
+          if (host) break;
+          if (m.all) world.builds.clear();
+          for (let i = 0; i < m.bs.length; i += BS) { const [id, k, ix, iz, d, y, cut, hp, owner] = m.bs.slice(i, i + BS); world.builds.put(id, { k, ix, iz, d, y: y / 100 }, cut, hp, owner); }
+          for (const id of m.gone) world.builds.remove(id);
+          break;
         case 'chests': openChests.clear(); for (const i of m.open) openChests.add(i); break;
         case 'me': {
           const count = slots.filter(Boolean).length;
           slots = Array.from({ length: SLOTS }, (_, i) => (m.slots[i * 3] < 0 ? null : { w: m.slots[i * 3], r: m.slots[i * 3 + 1], n: m.slots[i * 3 + 2] }));
           if (m.ammo > ammo || slots.filter(Boolean).length > count) sound('pick');
           ammo = m.ammo;
-          if (m.slot !== undefined) slot = m.slot;
+          mats = m.mats;
+          if (m.slot !== undefined) { gunSlot = m.slot; if (building < 0 && !editing) slot = m.slot; }
           if (m.kills > kills) { recordStat(GAME_ID, 'Knockouts', m.kills - kills); recordBest(GAME_ID, 'Most knockouts in a round', m.kills); }
           kills = m.kills;
           drawSlots();
@@ -166,8 +186,8 @@ const game: GameModule = {
           if (m.k === 'boom') { if (d < 200) view.boom(m.x, m.y, m.z, m.r ?? 4); if (d < 120) sound('boom'); }
           else if (m.k === 'hit') {
             const mine = m.by === myId && m.c !== myId, head = !!((m.w ?? 0) & 1);
-            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 0.8, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : head ? '#ffd23a' : (m.w ?? 0) & 2 ? '#7fd0ff' : '#ffffff', head);
-            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x7fd0ff : 0xffffff, 1.5, 0.09);
+            if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : (m.w ?? 0) & 2 ? '#4ab4ff' : head ? '#ffd91f' : '#5fe34a', head);
+            if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x4ab4ff : head ? 0xffd91f : 0x5fe34a, 1.5, 0.09);
             if (m.c === myId) sound('hurt');
             else if (mine) { sound(head ? 'head' : 'hit'); markEl.className = `ri-mark${head ? ' head' : ''}`; void markEl.offsetWidth; markEl.classList.add('on'); }
           } else if (m.k === 'shot' && m.a) {
@@ -183,6 +203,10 @@ const game: GameModule = {
           } else if (m.k === 'swing') { if (m.c !== myId && near) sound('swing'); }
           else if (m.k === 'heal') { view.sparkle(m.x, m.y + 0.4, m.z, m.r ? 0x5ab8ff : 0x6fe070, 14); if (m.c === myId) sound('heal'); }
           else if (m.k === 'boing') { if (near) sound('boing'); }
+          else if (m.k === 'build') { if (near) { sound('place'); for (let i = 0; i < 4; i++) view.puff(m.x, m.y, m.z, 0xf0d9a8, 1.6, 0.08); } }
+          else if (m.k === 'edit') { if (near) sound('edit'); }
+          else if (m.k === 'break') { if (d < 110) for (let i = 0; i < 9; i++) view.puff(m.x + Math.random() * 2 - 1, m.y + Math.random() * 1.5 - 0.7, m.z + Math.random() * 2 - 1, [0xf0d9a8, 0xdfc083, 0x2f8f8a][i % 3], 2.6, 0.15); if (near) sound('crack'); }
+          else if (m.k === 'chip') { if (near) { sound('whack'); for (let i = 0; i < 3; i++) view.puff(m.x, m.y, m.z, 0xe6c98e, 1.8, 0.07); } if (m.r && m.c === myId) view.text(m.x, m.y + 0.3, m.z, `+${m.r} 🪵`, '#ffe07a'); }
           else if (m.k === 'drop') { view.crate(m.x, m.y, m.z, m.r ?? 12); drops.push({ x: m.x, z: m.z, until: hostTime() + 60 }); sound('chest'); }
           break;
         }
@@ -192,7 +216,7 @@ const game: GameModule = {
           outEl.hidden = false;
           watchId = m.byId;
           outEl.innerHTML = `You placed #${m.place}!<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><button data-a="watch">👀 Watch someone else</button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
-          setBag(false); zoom = false; busy = null;
+          setBag(false); zoom = false; busy = null; building = -1; editing = null;
           recordStat(GAME_ID, 'Rounds played');
           break;
         }
@@ -223,7 +247,7 @@ const game: GameModule = {
     async function startHosting() {
       leaveSession();
       const mine = (host = new Host());
-      host.fill = fill; host.skill = skill;
+      host.fill = fill; host.skill = skill; host.aimbot = localStorage.getItem(AIMBOT_KEY) === '1';
       host.newRound();
       myId = host.join(savedName, getCharacter());
       flush();
@@ -306,7 +330,7 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear(); openChests.clear(); loot.clear(); view.clearLoot();
       others = []; pr = []; code = ''; myId = -1; clockOffset = null; drops = []; busy = null;
-      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = 0; round = 0; mode = MODE.surf;
+      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); round = 0; mode = MODE.surf;
       outEl.hidden = true;
     }
 
@@ -383,8 +407,8 @@ const game: GameModule = {
       hud.hidden = false;
       drawSlots();
       hintEl.textContent = touchMode
-        ? 'Left: move · drag right: look · 💥 use · ✋ open or swap · tap a slot to switch'
-        : 'Click to look around · 1 2 3 4 5 switch slots · R reload · E open or swap · Right-click zoom · M map · Tab click your slots';
+        ? 'Left: move · drag right: look · 💥 use or build · ⤒ at a ledge to climb'
+        : 'Z wall · X floor · C ramp · V cone · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Jump at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
       setTimeout(() => { hintEl.textContent = ''; }, 24000);
     }
     function toast(text: string) {
@@ -438,7 +462,7 @@ const game: GameModule = {
       let html = '';
       for (let i = 0; i < SLOTS; i++) {
         const it = slots[i], wp = it ? WEAPONS[it.w] : null, dry = !!wp?.mag && !it!.n && !spare(wp, ammo);
-        html += `<button class="ri-slot${i === slot ? ' on' : ''}${wp ? '' : ' empty'}${dry ? ' dry' : ''}" data-slot="${i}"${it ? ` style="--c:${RARITY[it.r].color}"` : ''}><b>${i + 1}</b>${wp ? wp.icon : '✊'}<small>${wp ? esc(wp.name) : 'Empty'}</small>${wp && (wp.mag || wp.stack > 1) ? `<em>${wp.mag ? it!.n : `×${it!.n}`}</em>` : ''}</button>`;
+        html += `<button class="ri-slot${i === slot && building < 0 && !editing ? ' on' : ''}${wp ? '' : ' empty'}${dry ? ' dry' : ''}" data-slot="${i}"${it ? ` style="--c:${RARITY[it.r].color}"` : ''}><b>${i + 1}</b>${wp ? wp.icon : '✊'}<small>${wp ? esc(wp.name) : 'Empty'}</small>${wp && (wp.mag || wp.stack > 1) ? `<em>${wp.mag ? it!.n : `×${it!.n}`}</em>` : ''}</button>`;
       }
       if (slotsEl.innerHTML !== html) slotsEl.innerHTML = html;
       const it = slots[slot], wp = held(), boxes = `📦 ${Math.round((ammo / AMMO_BOX) * 10) / 10} / ${AMMO_MAX / AMMO_BOX}`;
@@ -446,6 +470,12 @@ const game: GameModule = {
       if (ammoEl.innerHTML !== a) ammoEl.innerHTML = a;
       crossEl.classList.toggle('dot', wp.kind === 'melee' || wp.kind === 'heal');
       crossEl.querySelectorAll<HTMLElement>('u').forEach((u) => u.style.setProperty('--g', `${Math.round(4 + wp.spread * 190)}px`));
+    }
+
+    function drawBuild() {
+      const b = (id: string, key: string, name: string, icon: string, on: boolean) => `<button data-b="${id}" title="${name}"${on ? ' class="on"' : ''}><b>${key}</b>${icon}</button>`;
+      const html = PIECES.map((p, i) => b(String(i), p.key, p.name, ICONS[i], building === i && !editing)).join('') + b('edit', 'F', 'Edit', '✏️', !!editing) + b('pick', 'G', 'Pickaxe', '⛏️', slot === PICK_SLOT && building < 0 && !editing) + `<span class="${mats < COST ? 'low' : ''}">🪵 ${mats}</span>`;
+      if (buildEl.dataset.h !== html) { buildEl.dataset.h = html; buildEl.innerHTML = html; }
     }
 
     // the map: the island painted once from above, then the tsunami and you on top
@@ -471,6 +501,8 @@ const game: GameModule = {
       const c = cv.getContext('2d')!, S = cv.width, k = S / span, X = (x: number) => (x - cx) * k + S / 2, Z = (z: number) => (z - cz) * k + S / 2;
       c.fillStyle = '#2b8fca'; c.fillRect(0, 0, S, S);
       c.drawImage(painted, X(-EDGE), Z(-EDGE), EDGE * 2 * k, EDGE * 2 * k);
+      c.fillStyle = '#2f8f8a';
+      for (const p of world.builds.all.values()) if (p.k !== KIND.wall) c.fillRect(X(p.ix * TILE), Z(p.iz * TILE), TILE * k, TILE * k);
       const ring = ringAt(tsunami, hostTime()), circ = (x: number, z: number, r: number) => c.arc(X(x), Z(z), Math.max(0, r * k), 0, 7);
       if (phase !== 'start') {
         c.fillStyle = 'rgba(16,92,190,.5)'; c.beginPath(); c.rect(0, 0, S, S); circ(ring.x, ring.z, ring.r); c.fill('evenodd');
@@ -511,8 +543,10 @@ const game: GameModule = {
         <label class="ri-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="ri-go" data-a="close-menu">Keep playing</button>
         ${host ? `<div class="ri-set"><b>👥 Players (bots fill the empty places)</b><span><button data-a="fill-" class="ri-mini-btn">−</button> <b>${fill}</b> <button data-a="fill+" class="ri-mini-btn">+</button></span>
-        <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small></div>
-        <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : ''}
+        <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small>
+        <b>🎯 Aimbot mod (for everyone in your game)</b><span><button data-a="aimbot" class="ri-mini-btn${host.aimbot ? '' : ' off'}">${host.aimbot ? 'On' : 'Off'}</button></span></div>
+        <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : `<p class="ri-small">🎯 Aimbot mod: ${aimbot ? 'on' : 'off'} (the host picks)</p>`}
+        ${touchMode ? '' : '<button class="ri-ghost" data-a="full">⛶ Full screen (best for Ctrl to crouch: Ctrl+W can’t close the game)</button>'}
         <button class="ri-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="ri-ghost" data-a="host-own">Host my own game</button>' : '<button class="ri-ghost" data-a="find">Look for another game</button>'}
         ${autoJoinOn() ? '' : '<button class="ri-ghost" data-a="lobby">Back to the lobby</button>'}
@@ -533,6 +567,8 @@ const game: GameModule = {
       else if (a === 'map') mapEl.hidden = !mapEl.hidden;
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'aimbot') { if (host) { host.setAimbot(!host.aimbot); localStorage.setItem(AIMBOT_KEY, host.aimbot ? '1' : '0'); flush(); showMenu(); } }
+      else if (a === 'full') void fullScreen();
       else if (a === 'watch') nextWatch();
       else if (a === 'fill-' || a === 'fill+') {
         fill = Math.max(2, Math.min(32, fill + (a === 'fill+' ? 2 : -2)));
@@ -563,6 +599,11 @@ const game: GameModule = {
       else if (to === from && bag) { setBag(false); if (!touchMode) canvas.requestPointerLock?.(); }
     };
     addEventListener('pointerup', onDrop);
+    buildEl.addEventListener('pointerdown', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-b]')?.dataset.b;
+      e.preventDefault();
+      if (b === 'edit') edit(); else if (b === 'pick') setSlot(PICK_SLOT); else if (b) build(Number(b));
+    });
 
     /** Tab: lets go of the mouse so the slots can be clicked. */
     function setBag(on: boolean) {
@@ -577,8 +618,21 @@ const game: GameModule = {
     let atkHeld = false, atkFresh = false, jumpFresh = false;
     const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
     const popOpen = () => !inviteEl.hidden || !menuEl.hidden;
+    /** Ctrl+W closes a tab and Ctrl+1 changes it, and a page can't stop that. In full screen it can, in browsers that let it. */
+    const guard = (e: BeforeUnloadEvent) => { if (keys.has('control') && !hud.hidden && !myDead) { keys.clear(); e.preventDefault(); } };
+    addEventListener('beforeunload', guard);
+    async function fullScreen() {
+      menuEl.hidden = true;
+      try {
+        if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+        await document.documentElement.requestFullscreen();
+        await (navigator as unknown as { keyboard?: { lock?: (k: string[]) => Promise<void> } }).keyboard?.lock?.(['KeyW', 'KeyT', 'KeyN', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Tab']);
+      } catch { toast('Full screen isn’t available here'); }
+    }
     const onKey = (e: KeyboardEvent) => {
       if (typing(e)) return;
+      // Ctrl is crouch here, so Ctrl+S, D, R, F and so on are just moving and building
+      if (e.ctrlKey && !hud.hidden && !popOpen()) e.preventDefault();
       const k = e.key.toLowerCase();
       if (e.type === 'keyup') { keys.delete(k); if (k === 'f') atkHeld = false; return; }
       if (hud.hidden) return;
@@ -596,12 +650,16 @@ const game: GameModule = {
       // 1 to 5 switch slots, on the number row or the number pad, with Shift held or not
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? (/^[1-5]$/.test(k) ? k : null);
       if (digit) { setSlot(Number(digit) - 1); return; }
-      if (k === 'q') setSlot((slot + 1) % SLOTS);
+      if (k === 'q') cycle(1);
+      else if (k === 'z') build(KIND.wall);
+      else if (k === 'x') build(KIND.floor);
+      else if (k === 'c') build(KIND.ramp);
+      else if (k === 'v') build(KIND.cone);
+      else if (k === 'f') edit();
+      else if (k === 'g') setSlot(PICK_SLOT);
       else if (k === 'e') use();
       else if (k === 'r') reload();
-      else if (k === 'g') { if (slots[slot]) send({ t: 'drop', slot }); }
-      else if (k === 'f') atkHeld = atkFresh = true;
-      else if (k === 'z') zoom = !zoom;
+      else if (k === 'h') { if (slots[slot] && building < 0 && !editing) send({ t: 'drop', slot }); }
       else if (k === 'm') mapEl.hidden = !mapEl.hidden;
       else if (k === 'tab') setBag(!bag);
       else if (k === ' ') jumpFresh = true;
@@ -616,7 +674,7 @@ const game: GameModule = {
       if (touchMode || popOpen()) return;
       if (document.pointerLockElement !== canvas) { setBag(false); canvas.requestPointerLock?.(); return; }
       if (e.button === 0) { atkHeld = atkFresh = true; if (myDead) nextWatch(); }
-      if (e.button === 2) zoom = true;
+      if (e.button === 2) { if (editing) editing.m = startMask(editing.id); else if (building < 0) zoom = true; }
     });
     const onUp = (e: MouseEvent) => { if (touchMode) return; if (e.button === 0) atkHeld = false; if (e.button === 2) zoom = false; };
     addEventListener('mouseup', onUp);
@@ -624,7 +682,7 @@ const game: GameModule = {
     const onMouse = (e: MouseEvent) => { if (document.pointerLockElement === canvas) look(e.movementX, e.movementY, 0.0026 * (view.fov / 70)); };
     addEventListener('mousemove', onMouse);
     let wheelAt = 0;
-    const onWheel = (e: WheelEvent) => { if (popOpen() || hud.hidden || Math.abs(e.deltaY) < 2 || now() - wheelAt < 0.07) return; wheelAt = now(); setSlot((slot + (e.deltaY > 0 ? 1 : SLOTS - 1)) % SLOTS); };
+    const onWheel = (e: WheelEvent) => { if (popOpen() || hud.hidden || Math.abs(e.deltaY) < 2 || now() - wheelAt < 0.07) return; wheelAt = now(); cycle(e.deltaY > 0 ? 1 : -1); };
     canvas.addEventListener('wheel', onWheel, { passive: true });
 
     const stickEl = $('.ri-stick'), knob = stickEl.querySelector('i')!;
@@ -662,19 +720,79 @@ const game: GameModule = {
     };
     hold('.ri-tatk', () => { atkHeld = atkFresh = true; if (myDead) nextWatch(); }, () => { atkHeld = false; });
     hold('.ri-tjump', () => { touchJump = jumpFresh = true; }, () => { touchJump = false; });
+    hold('.ri-tlow', () => { touchLow = !touchLow; }, () => {});
     hold('.ri-tuse', () => use(), () => {});
     hold('.ri-trel', () => reload(), () => {});
     hold('.ri-tzoom', () => { zoom = !zoom; }, () => {});
 
     // ---------- actions ----------
-    function setSlot(n: number) { if (slot !== n) { slot = n; zoom = false; busy = null; cdUntil = Math.max(cdUntil, now() + 0.15); drawSlots(); sound('tick2'); } }
+    /** The next slot along; from the pickaxe or building, back to the weapon you had. */
+    function cycle(by: number) { setSlot(slot === PICK_SLOT || building >= 0 || editing ? gunSlot : (slot + by + SLOTS) % SLOTS); }
+
+    const canBuild = () => !myDead && phase === 'fight' && mode === MODE.foot;
+    function build(k: number) {
+      if (!canBuild()) return;
+      editing = null; zoom = false; busy = null;
+      if (building !== k) { building = k; lastPlaced = ''; sound('tick2'); }
+      drawSlots(); drawBuild();
+    }
+    /** The piece you'd put up now. */
+    const spec = (): Spec => aim(world.builds, building, body.x, body.y, body.z, yaw, pitch, (x, z) => world.height(x, z));
+    const fits = (s: Spec) => grounded(world, s) || world.builds.neighbours(s).length > 0;
+    let lastPoor = 0;
+    function place() {
+      const t = now();
+      if (t < placeAt || !canBuild()) return;
+      const s = spec(), key = `${s.k},${s.ix},${s.iz},${s.d},${s.y}`;
+      if (world.builds.taken(s) || (key === lastPlaced && t < placeAt + 0.4) || !fits(s)) return;
+      if (mats < COST) { if (t - lastPoor > 2) { lastPoor = t; sound('empty'); toast('Out of planks! Hit trees and rocks with your pickaxe (G)'); } return; }
+      placeAt = t + 0.08; lastPlaced = key;
+      send({ t: 'build', ...s });
+    }
+
+    // editing: aim at squares and click to cut them out (or a ramp to turn it), then F again
+    const eyeSkip = () => view.camera.position.distanceTo(view.camera.position.clone().set(body.x, body.y + 1.6, body.z)) * 0.8;
+    const startMask = (id: number) => { const p = world.builds.all.get(id); return p?.k === KIND.ramp ? p.d : 0; };
+    function edit() {
+      if (!canBuild()) return;
+      if (editing) {
+        const p = world.builds.all.get(editing.id), m = editing.m;
+        editing = null;
+        if (p && m !== (p.k === KIND.ramp ? p.d : p.m)) send({ t: 'edit', id: p.id, m });
+      } else {
+        const { o, d } = view.lookRay(eyeSkip()), hit = world.builds.ray(o.x, o.y, o.z, d.x, d.y, d.z, REACH, (p) => p.owner === myId).p;
+        if (!hit) { toast('Aim at something you built to edit it'); return; }
+        editing = { id: hit.id, m: hit.k === KIND.ramp ? hit.d : hit.m, over: -1, cut: true };
+        zoom = false; busy = null; sound('tick2');
+      }
+      drawSlots(); drawBuild();
+    }
+    /** Which square of the piece is in the middle of the screen? */
+    function squareAt(p: Piece) {
+      const { o, d } = view.lookRay(eyeSkip());
+      let best: number = Infinity, cell = -1;
+      for (const q of partsOf(p)) { const t = rayPart(q, [o.x, o.y, o.z], [d.x, d.y, d.z], REACH + 4); if (t < best) { best = t; cell = q.cell; } }
+      return cell;
+    }
+    function editClick(p: Piece) {
+      const e = editing!;
+      if (e.over < 0) return;
+      if (p.k === KIND.ramp) { if (atkFresh) { e.m = (e.m + 1) % 4; sound('tick2'); } atkFresh = false; return; }
+      const bit = 1 << e.over;
+      if (atkFresh) e.cut = !(e.m & bit); // then dragging does the same to every square you cross
+      atkFresh = false;
+      const m = e.cut ? e.m | bit : e.m & ~bit;
+      if (m !== e.m && m !== FULL(p.k)) { e.m = m; sound('tick2'); }
+    }
+
+    function setSlot(n: number) { const was = building >= 0 || !!editing; building = -1; editing = null; if (n < SLOTS) gunSlot = n; if (was) { drawSlots(); drawBuild(); } if (slot !== n) { slot = n; zoom = false; busy = null; cdUntil = Math.max(cdUntil, now() + 0.15); drawSlots(); sound('tick2'); } }
 
     /** E: open the chest in front of you, or swap for what's at your feet. */
     function use() {
       if (myDead || phase !== 'fight' || mode !== MODE.foot) return;
       const near = nearThing();
       if (near?.k === 'chest') send({ t: 'open' });
-      else if (near) { busy = null; send({ t: 'grab', slot }); }
+      else if (near) { busy = null; send({ t: 'grab', slot: gunSlot }); }
     }
 
     function nearThing(): { k: 'chest' } | { k: 'item'; w: number; r: number; swap: boolean } | null {
@@ -702,6 +820,39 @@ const game: GameModule = {
       send({ t: 'reload', slot });
     }
 
+    // aim assist: finds the person closest to the crosshair that you could hit from here. The Aimbot mod looks much wider.
+    const moving = new Map<number, { x: number; z: number; vx: number; vz: number; t: number }>();
+    let locked = -1;
+    /** How fast everyone is going, to aim where they'll be. */
+    function trackPeople(t: number) {
+      for (let i = 0; i < others.length; i += PS) {
+        const id = others[i], x = others[i + 1] / 100, z = others[i + 3] / 100, m = moving.get(id);
+        if (!m) { moving.set(id, { x, z, vx: 0, vz: 0, t }); continue; }
+        const dt = t - m.t;
+        if (dt < 0.12) continue;
+        const k = Math.hypot(x - m.x, z - m.z) > 15 * dt ? 0 : 1 / dt; // thrown or moved to another place
+        m.vx += ((x - m.x) * k - m.vx) * 0.6; m.vz += ((z - m.z) * k - m.vz) * 0.6; m.x = x; m.z = z; m.t = t;
+      }
+    }
+    function findTarget(): { id: number; x: number; y: number; z: number; d: number } | null {
+      const wp = held();
+      if (myDead || mode !== MODE.foot || phase !== 'fight' || building >= 0 || editing || wp.kind === 'melee' || wp.kind === 'heal') { locked = -1; return null; }
+      const cam = view.camera.position, ox = body.x, oy = body.y + (low ? 0.9 : 1.4), oz = body.z, lx = Math.sin(yaw) * Math.cos(pitch), ly = Math.sin(pitch), lz = Math.cos(yaw) * Math.cos(pitch);
+      let best: ReturnType<typeof findTarget> = null, score = aimbot ? 0.72 : 0.982; // about 45 degrees round the crosshair, or 11
+      for (let i = 0; i < others.length; i += PS) {
+        const id = others[i], air = others[i + 12] !== MODE.foot, down = isLow(others[i + 13]);
+        if (id === myId || others[i + 11] || others[i + 12] === MODE.surf) continue;
+        const x = others[i + 1] / 100, y = others[i + 2] / 100 + (air ? 0.9 : down ? 0.85 : 1.3), z = others[i + 3] / 100;
+        const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+        if (d < 0.5 || d > wp.range * 0.98) continue;
+        const cx = x - cam.x, cy = y - cam.y, cz = z - cam.z, s = (cx * lx + cy * ly + cz * lz) / Math.hypot(cx, cy, cz) + (id === locked ? (aimbot ? 0.03 : 0.002) : 0); // stay on the same person
+        if (s < score || world.ray(ox, oy, oz, dx / d, dy / d, dz / d, d) < d - 0.4) continue;
+        score = s; best = { id, x, y, z, d };
+      }
+      locked = best?.id ?? -1;
+      return best;
+    }
+
     let lastDry = 0;
     function attack() {
       const t = now(), wp = held(), it = slots[slot];
@@ -709,8 +860,8 @@ const game: GameModule = {
       if (busy?.kind === 'heal') return;
       if (!wp.auto && !atkFresh && wp.kind !== 'melee') return;
       atkFresh = false;
-      const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + 1.4, oz = body.z + Math.sin(yaw) * 0.25;
-      let dx = Math.sin(yaw), dy = 0, dz = Math.cos(yaw);
+      const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + (low ? 0.9 : 1.4), oz = body.z + Math.sin(yaw) * 0.25;
+      let dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
       if (wp.kind === 'heal') {
         if ((wp.hp && myHp < HP_MAX) || (wp.shield && myShield < SHIELD_MAX)) busy = { kind: 'heal', slot, from: t, until: t + wp.cd };
         cdUntil = t + 0.4;
@@ -724,9 +875,16 @@ const game: GameModule = {
       }
       cdUntil = t + wp.cd;
       swing++;
-      if (wp.kind !== 'melee') {
-        const p = view.aimPoint(myId, touchMode ? 1.1 : 0.42, view.camera.position.distanceTo(view.camera.position.clone().set(body.x, body.y + 1.6, body.z)) * 0.8);
+      if (wp.kind !== 'melee' || slot === PICK_SLOT) {
+        const p = view.aimPoint(myId, touchMode ? 2.2 : 1.6, eyeSkip());
         dx = p.x - ox; dy = p.y - oy; dz = p.z - oz;
+        const at = aimbot ? findTarget() : null;
+        if (at) {
+          // straight at them, or for things that fly: at where they'll be, and high enough to drop onto them
+          const v = moving.get(at.id), fly = wp.speed ? at.d / wp.speed : 0;
+          dx = at.x + (v?.vx ?? 0) * fly - ox; dz = at.z + (v?.vz ?? 0) * fly - oz;
+          dy = at.y - oy + (wp.id === 'crossbow' ? 3.5 * fly * fly : wp.id === 'rocket' ? -0.6 : wp.speed ? 10 * fly * fly - 0.22 * at.d : 0);
+        }
       }
       sound(soundOf(it?.w ?? 0));
       send({ t: 'atk', slot, ox, oy, oz, dx, dy, dz });
@@ -743,7 +901,7 @@ const game: GameModule = {
       const r = roster.get(others[i]);
       return r ? {
         id: others[i], me: false, name: r.name, look: r.look, x: others[i + 1] / 100, y: others[i + 2] / 100, z: others[i + 3] / 100, yaw: others[i + 4] / 100, pitch: others[i + 5] / 100,
-        hp: others[i + 6], shield: others[i + 7], weapon: others[i + 8], swing: others[i + 10], dead: !!others[i + 11], mode: others[i + 12],
+        hp: others[i + 6], shield: others[i + 7], weapon: others[i + 8], swing: others[i + 10], dead: !!others[i + 11], mode: others[i + 12], low: others[i + 13],
       } : null;
     }
     function nextWatch() {
@@ -810,24 +968,55 @@ const game: GameModule = {
           if (was !== mode) sound(mode === MODE.glide ? 'pop' : mode === MODE.dive ? 'jump' : 'thump');
         } else {
           const sprint = keys.has('shift') && fwd > 0 && !zoom || (stickId >= 0 && fwd > 0.95);
-          const sp = PLAYER_SPEED * (sprint ? 1.38 : zoom ? 0.6 : 1) * (t < slowUntil ? 0.45 : 1) * (busy?.kind === 'heal' ? 0.6 : 1);
-          if (step(world, body, mx, mz, jump, sp, dt)) sound('boing');
+          // Ctrl: slide out of a sprint, or crouch. You stay down while there's no room to stand up.
+          const down = !blocked && (keys.has('control') || touchLow);
+          if (body.climb) { low = LOW.stand; sliding = null; }
+          else if (!down) { if (sliding || !low || !world.blocked(body.x, body.z, body.y)) { sliding = null; low = world.blocked(body.x, body.z, body.y) && low ? LOW.crouch : LOW.stand; } }
+          else if (!low && body.ground) {
+            if (sprint && t >= slowUntil) { sliding = { dx: mx, dz: mz, v: SLIDE_V }; low = LOW.slide; sound('slide'); }
+            else low = LOW.crouch;
+          }
+          body.low = low > 0;
+          const sp = PLAYER_SPEED * (low ? 0.5 : sprint ? 1.38 : zoom ? 0.6 : 1) * (t < slowUntil ? 0.45 : 1) * (busy?.kind === 'heal' ? 0.6 : 1);
+          const climbing = !!body.climb;
+          if (sliding) { if (!slideOn(world, body, sliding, mx, mz, jump, dt)) { sliding = null; low = LOW.crouch; if (jump) { low = LOW.stand; touchLow = false; } } }
+          else if (step(world, body, mx, mz, jump, sp, dt)) sound('boing');
+          if (body.climb && !climbing) sound('climb');
           if (Math.abs(kbx) + Math.abs(kbz) > 0.05) {
             const nx = body.x + kbx * dt, nz = body.z + kbz * dt;
-            if (!world.blocked(nx, nz, body.y)) { body.x = nx; body.z = nz; } else kbx = kbz = 0;
+            if (!world.blocked(nx, nz, body.y, undefined, low ? LOW_H : undefined)) { body.x = nx; body.z = nz; } else kbx = kbz = 0;
             const k = Math.exp(-dt * (body.ground ? 9 : 1.5));
             kbx *= k; kbz *= k;
           }
         }
       }
+      if (mode !== MODE.foot || myDead) { low = LOW.stand; sliding = null; touchLow = false; body.low = false; }
+      dip += ((low === LOW.slide ? 0.75 : low ? 0.55 : 0) - dip) * Math.min(1, dt * 14);
+      // steps are half a meter each: glide up them instead of hopping
+      seenY = mode === MODE.foot && body.ground && Math.abs(body.y - seenY) < 1.2 ? seenY + (body.y - seenY) * Math.min(1, dt * 15) : body.y;
       jumpFresh = false;
       if (busy && t >= busy.until) busy = null;
+      if (!canBuild()) { building = -1; editing = null; }
+      // while you shoot or zoom, the camera is pulled toward them; with the Aimbot mod it swings right onto them
+      trackPeople(t);
+      const target = !blocked ? findTarget() : null;
+      if (target && (atkHeld || atkFresh || zoom)) {
+        const c = view.camera.position, x = target.x - c.x, y = target.y - c.y, z = target.z - c.z, k = Math.min(1, dt * (aimbot ? 14 : 6)), turn = Math.atan2(x, z) - yaw;
+        yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+        pitch += (Math.max(-1.35, Math.min(1.15, Math.atan2(y, Math.hypot(x, z)))) - pitch) * k;
+      }
+      crossEl.classList.toggle('lock', !!target);
+      const cutting = editing ? world.builds.all.get(editing.id) ?? null : null;
+      if (editing && (!cutting || Math.hypot((cutting.ix + 0.5) * TILE - body.x, (cutting.iz + 0.5) * TILE - body.z) > REACH + 2)) editing = null;
+      if (editing && cutting) editing.over = squareAt(cutting);
+      if (!blocked && (atkHeld || atkFresh) && editing && cutting) editClick(cutting);
+      else if (!blocked && (atkHeld || atkFresh) && building >= 0) place();
       // a quick press right after switching slots still counts
-      if (!blocked && (atkHeld || atkFresh)) attack();
+      else if (!blocked && (atkHeld || atkFresh)) attack();
       if (!atkHeld && (blocked || t >= cdUntil || cdUntil - t > 0.2)) atkFresh = false;
       // an empty gun reloads by itself
-      if (!busy && t > cdUntil + 0.1 && held().mag && slots[slot]!.n === 0) reload();
-      if (t - lastSend > 0.05) { lastSend = t; send({ t: 'p', x: body.x, y: body.y, z: body.z, yaw, pitch, slot, m: mode }, true); }
+      if (!busy && building < 0 && !editing && t > cdUntil + 0.1 && held().mag && slots[slot]!.n === 0) reload();
+      if (t - lastSend > 0.05) { lastSend = t; send({ t: 'p', x: body.x, y: body.y, z: body.z, yaw, pitch, slot: building >= 0 || editing ? PICK_SLOT : slot, m: mode, low: body.climb ? LOW.climb : low }, true); }
 
       const list: ShownP[] = [];
       let watched: ShownP | null = null;
@@ -839,32 +1028,50 @@ const game: GameModule = {
         if (s.id === watchId && !s.dead) watched = s;
       }
       const scoped = zoom && !myDead && mode === MODE.foot && held().zoom <= 28;
-      const it = slots[slot];
-      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: it?.w ?? 0, swing, dead: !!myDead, mode });
+      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, mode, low: body.climb ? LOW.climb : low });
       if (myDead && !watched) nextWatch();
       view.setPeople(list, dt);
+      view.setBuilds(dt);
+      if (editing && cutting) {
+        const turn = cutting.k === KIND.ramp;
+        view.setSquares(turn ? null : cutting, editing.m, editing.over);
+        view.setGhost(turn ? { ...cutting, d: editing.m } : null);
+      } else {
+        view.setSquares(null);
+        const s = building >= 0 ? spec() : null;
+        view.setGhost(s && !world.builds.taken(s) ? s : null, !!s && mats >= COST && fits(s));
+      }
       view.setChests(openChests);
       view.setProjectiles(pr);
-      view.fov = zoom && !myDead && mode === MODE.foot ? held().zoom : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : 70;
+      view.fov = zoom && !myDead && mode === MODE.foot ? held().zoom : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : sliding ? 78 : 70;
       crossEl.classList.toggle('scope', scoped);
       crossEl.hidden = mode !== MODE.foot || !!myDead;
       if (watched) {
         let d = watched.yaw - watchYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); watchYaw += d * Math.min(1, dt * 6);
         view.frame(dt, { x: watched.x, y: watched.y, z: watched.z, yaw: watchYaw, pitch: -0.12, dist: watched.mode === MODE.foot ? 4.6 : 9 });
-      } else view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: mode === MODE.foot && !scoped ? 0.75 : 0, wave: mode === MODE.surf });
+      } else view.frame(dt, { x: body.x, y: seenY, z: body.z, yaw, pitch, dist: mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: mode === MODE.foot && !scoped ? 0.75 : 0, up: 1.6 - dip, wave: mode === MODE.surf });
 
       busyEl.hidden = !busy || !!myDead;
       if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
       if (t - lastHud < 0.1) return;
       lastHud = t;
-      drawTop(); drawSlots();
-      const near = phase === 'fight' ? nearThing() : null, E = `<b>${touchMode ? '✋' : 'E'}</b>`;
-      const say = !near ? '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(held().name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
+      drawTop(); drawSlots(); drawBuild();
+      const near = phase === 'fight' ? nearThing() : null, E = `<b>${touchMode ? '✋' : 'E'}</b>`, F = touchMode ? '✏️' : 'F';
+      const climbable = canBuild() && body.ground && building < 0 && !low && !!ledgeAhead(world, body, Math.sin(yaw), Math.cos(yaw));
+      const say = editing ? `<b>${F}</b>${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : 'Click squares to cut them out'}, then ${F} to finish${touchMode ? '' : ' · right-click resets'}` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
       promptEl.hidden = !say;
       if (promptEl.dataset.t !== say) { promptEl.dataset.t = say; promptEl.innerHTML = say; }
-      const [shB, hpB] = [lifeEl.children[0], lifeEl.children[1]];
-      shB.querySelector<HTMLElement>('i')!.style.width = `${(myShield / SHIELD_MAX) * 100}%`; shB.querySelector('span')!.textContent = `🛡️ ${myShield}`;
-      hpB.querySelector<HTMLElement>('i')!.style.width = `${(myHp / HP_MAX) * 100}%`; hpB.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)}`;
+      for (const [k, v, max] of [['sh', myShield, SHIELD_MAX], ['hp', Math.max(0, myHp), HP_MAX]] as const) {
+        const bar = lifeEl.querySelector<HTMLElement>(`.${k}`)!, was = Number(bar.dataset.v ?? v);
+        if (bar.dataset.v === String(v)) continue;
+        bar.dataset.v = String(v);
+        bar.style.setProperty('--v', `${(v / max) * 100}%`); // the pale strip behind catches up later, so you see what you lost
+        bar.querySelector('b')!.textContent = String(v);
+        bar.classList.toggle('none', !v);
+        bar.classList.remove('up', 'down');
+        void bar.offsetWidth;
+        if (v !== was) bar.classList.add(v > was ? 'up' : 'down');
+      }
       lifeEl.classList.toggle('low', myHp < 30);
       const gap = ring.r - Math.hypot(body.x - ring.x, body.z - ring.z), wet = phase === 'fight' && !myDead && mode === MODE.foot && gap < 0;
       el.classList.toggle('in-water', wet);
@@ -880,7 +1087,7 @@ const game: GameModule = {
     // for testing by hand and in scripts
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('ritest')) {
       (window as unknown as { __ri: unknown }).__ri = {
-        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
+        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
         go: (x: number, z: number, y?: number, ya = yaw, pi = pitch) => { mode = MODE.foot; yaw = ya; pitch = pi; body = { x, y: y ?? world.floorAt(x, z, 60), z, vy: 0, ground: true }; },
         stop: () => cancelAnimationFrame(raf), frame,
       };
@@ -908,6 +1115,8 @@ const game: GameModule = {
       removeEventListener('keydown', onKey);
       removeEventListener('keyup', onKey);
       removeEventListener('blur', onBlur);
+      removeEventListener('beforeunload', guard);
+      (navigator as unknown as { keyboard?: { unlock?: () => void } }).keyboard?.unlock?.();
       removeEventListener('mouseup', onUp);
       removeEventListener('pointerup', onDrop);
       removeEventListener('mousemove', onMouse);

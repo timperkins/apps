@@ -59,6 +59,11 @@ export function sound(name: string) {
     case 'go': tone(990, 0.4, 'sine', 0.16); break;
     case 'swing': noise(0.14, 0.16, 2200); break;
     case 'whack': tone(160, 0.1, 'triangle', 0.25, 0.5); noise(0.08, 0.2, 900); break;
+    case 'place': tone(240, 0.07, 'triangle', 0.2, 1.5); noise(0.05, 0.12, 1800); break;
+    case 'crack': noise(0.28, 0.3, 1500); tone(130, 0.14, 'square', 0.07, 0.5); break;
+    case 'edit': tone(700, 0.05, 'triangle', 0.1); tone(930, 0.07, 'triangle', 0.1, 1, 0.05); break;
+    case 'slide': noise(0.55, 0.2, 1100); break;
+    case 'climb': noise(0.16, 0.12, 1000); break;
     case 'twang': tone(320, 0.18, 'triangle', 0.14, 0.55); noise(0.05, 0.08, 3500); break;
     case 'rocket': noise(0.45, 0.22, 900); break;
     case 'boom': noise(0.9, 0.7, 380); tone(60, 0.7, 'sine', 0.45, 0.5); break;

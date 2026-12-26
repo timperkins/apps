@@ -1,14 +1,17 @@
-// Build Royale's rules: a battle royale with no building. Everyone starts on a surfboard, a huge wave throws
-// them over one big island, they float down, find weapons, and the last one standing wins while a tsunami closes in. Nobody can build
-// anything: cover is whatever is already there.
+// Build Royale's rules: a battle royale with building. Everyone starts on a surfboard, a huge wave throws
+// them over one big island, they float down, find weapons, and the last one standing wins while a tsunami closes in.
+// Walls, floors, ramps and cones cost planks, which the pickaxe knocks out of trees, rocks and other things (builds.ts).
 //
 // Five slots hold weapons, throwables and healing. Guns have a magazine; reloading takes from one shared ammo pool
 // counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
-import { EDGE, GLIDE_AT, FLING_UP, MODE, PLACES, PLAYER_H, chute, fall, island, step, surfOff, surfer, type Body, type Surf, type World } from './world';
+import { COST, FULL, KIND, MATS_MAX, MATS_START, MAX_PIECES, REACH, TILE, WALL_H, aim, type Piece, type Spec } from './builds';
+import { EDGE, GLIDE_AT, FLING_UP, LOW, LOW_H, MODE, PLACES, PLAYER_H, chute, fall, island, isLow, step, surfOff, surfer, type Body, type Surf, type World } from './world';
 
 export const MAX_PLAYERS = 12;
 export const SLOTS = 5;
+/** The pickaxe is always with you, after the five slots. */
+export const PICK_SLOT = SLOTS;
 export const AMMO_BOX = 600, AMMO_MAX = 6 * AMMO_BOX, HP_MAX = 100, SHIELD_MAX = 100;
 export const PLAYER_SPEED = 5.8;
 
@@ -54,9 +57,10 @@ export const WEAPONS: Weapon[] = [
   w({ id: 'bomb', name: 'Boom Bomb', icon: '💣', kind: 'throw', dmg: 85, cd: 0.8, range: 32, speed: 19, splash: 5, stack: 6, luck: 8 }),
   w({ id: 'juice', name: 'Shield Juice', icon: '🧃', kind: 'heal', cd: 2.2, stack: 4, shield: 50, luck: 13 }),
   w({ id: 'medkit', name: 'Med Kit', icon: '🩹', kind: 'heal', cd: 3, stack: 3, hp: 75, luck: 11 }),
+  w({ id: 'pickaxe', name: 'Pickaxe', icon: '⛏️', kind: 'melee', dmg: 20, cd: 0.42, range: 2.6 }),
 ];
 export const wid = (id: string) => WEAPONS.findIndex((x) => x.id === id);
-const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), FIST = 0;
+const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), PICK = wid('pickaxe'), FIST = 0;
 
 export const RARITY = [
   { name: 'Common', color: '#b8c0c8' }, { name: 'Uncommon', color: '#58cf54' }, { name: 'Rare', color: '#3f9dff' }, { name: 'Epic', color: '#b45cff' }, { name: 'Legendary', color: '#ffb02e' },
@@ -97,20 +101,23 @@ export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
 
 // ---------- messages ----------
-export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing';
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'edit';
 export type ToHost =
   | { t: 'hi'; name: string; look?: Character }
-  | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number }
+  | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number; low?: number }
   | { t: 'atk'; slot: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
   | { t: 'reload'; slot: number }
   | { t: 'open' }
   | { t: 'grab'; slot: number }
   | { t: 'swap'; a: number; b: number }
-  | { t: 'drop'; slot: number };
+  | { t: 'drop'; slot: number }
+  | ({ t: 'build' } & Spec)
+  /** m: the squares to cut out, or for a ramp which way is up. */
+  | { t: 'edit'; id: number; m: number };
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string }
+  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string; aimbot: boolean }
   | { t: 'roster'; ps: [number, string, Character, number][] }
   /** Snapshot. ps: see PS. pr: kind, x, y, z, yaw, pitch (x100). */
   | { t: 's'; time: number; ps: number[]; pr: number[] }
@@ -118,7 +125,9 @@ export type ToFriend =
   | { t: 'loot'; all?: boolean; ls: number[]; gone: number[] }
   | { t: 'chests'; open: number[] }
   /** Your slots: weapon (-1 empty), rarity, count for each. */
-  | { t: 'me'; slots: number[]; ammo: number; kills: number; slot?: number }
+  | { t: 'me'; slots: number[]; ammo: number; kills: number; mats: number; slot?: number }
+  /** Built pieces: see BS. all: replace everything. */
+  | { t: 'builds'; all?: boolean; bs: number[]; gone: number[] }
   /** off: how far along the wave you are, while surfing. */
   | { t: 'tp'; x: number; y: number; z: number; m: number; off?: number }
   | { t: 'kb'; vx: number; vy: number; vz: number }
@@ -128,26 +137,41 @@ export type ToFriend =
   | { t: 'feed'; text: string }
   | { t: 'out'; place: number; by: string; byId: number }
   | { t: 'over'; winner: string; id: number };
-/** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode. */
-export const PS = 13, PR = 6, LS = 8;
+/** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode, low (see LOW). */
+export const PS = 14, PR = 6, LS = 8;
+/** Piece row: id, kind, ix, iz, d, y (x100), cut-out squares, hp, owner. */
+export const BS = 9;
 
 // ---------- the host ----------
+/** Does it rest on the ground, a roof or anything else of the island's? */
+export function grounded(w: World, s: Spec) {
+  const wall = s.k === KIND.wall;
+  for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+    if (wall && (s.d ? i : j)) continue;
+    const x = (s.ix + i / 4) * TILE, z = (s.iz + j / 4) * TILE;
+    if (w.height(x, z) > s.y - 0.7) return true;
+    for (const b of w.boxesAt(x, z)) if (b.y1 > s.y - 0.5 && b.y0 < s.y + (wall ? WALL_H : 0.3)) return true;
+  }
+  return false;
+}
+
 interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
 export interface P {
   id: number; name: string; look: Character; bot: boolean;
   x: number; y: number; z: number; yaw: number; pitch: number; slot: number; mode: number;
   hp: number; shield: number; dead: number; swing: number; cd: number;
-  slots: (Item | null)[]; ammo: number; kills: number; slowT: number;
+  slots: (Item | null)[]; ammo: number; kills: number; slowT: number; mats: number; low: number;
   /** Meters along the big wave, while surfing. */
   off: number;
   /** Reloading or healing: when it finishes, and which slot. */
   busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal';
-  body: Body; ai: Bot | null; msgT: number;
+  body: Body; ai: Bot | null; msgT: number; wallT: number;
 }
 interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number; done?: boolean }
 
 const BOT_NAMES = ['Biscuit', 'Noodle', 'Captain Sock', 'Waffles', 'Pickle', 'Sir Hops', 'Bonkers', 'Mango', 'Turbo Tim', 'Gravy', 'Zippy', 'Dr. Moo', 'Pebble', 'Flapjack', 'Ninja Nan', 'Beans', 'Comet', 'Wobble', 'Tofu', 'Rascal', 'Muffin', 'Yeti Betty', 'Sprocket', 'Kiwi', 'Bandit', 'Peanut', 'Doodle', 'Crumbs', 'Olive', 'Tank Tina', 'Jellybean', 'Socks'];
+const tall = (p: P) => (isLow(p.low) ? LOW_H : PLAYER_H);
 const DEAD = { alive: 0, out: 1, watching: 2 } as const;
 const rollRarity = (odds: number[]) => { let r = Math.random() * odds.reduce((a, b) => a + b, 0); for (let i = 0; i < odds.length; i++) { r -= odds[i]; if (r <= 0) return i; } return 0; };
 const LUCK = WEAPONS.reduce((s, x) => s + x.luck, 0);
@@ -163,6 +187,8 @@ export class Host {
   world: World = island();
   fill = 24;
   skill: Skill = 1;
+  /** The Aimbot mod: everyone's (but not the bots') shots find the closest person to their crosshair. */
+  aimbot = false;
   phase: Phase = 'start';
   round = 0;
   endAt = START_SECS;
@@ -188,9 +214,14 @@ export class Host {
   private rosterDirty = false;
   private chestsDirty = true;
   private lastState = 0;
+  private nextPiece = 1;
+  private newPieces = new Set<number>();
+  private gonePieces: number[] = [];
+  private buildsAll = false;
 
   now() { return (performance.now() - this.start) / 1000; }
   private send(to: number, m: ToFriend) { if (to >= 1000) return; this.out.push({ to, m }); }
+  setAimbot(on: boolean) { if (this.aimbot !== on) { this.aimbot = on; this.stateDirty = true; this.toast(on ? '🎯 Aimbot mod is on for everyone!' : '🎯 Aimbot mod is off'); } }
   toast(text: string) { this.send(-1, { t: 'msg', text }); }
   private fx(m: Omit<Extract<ToFriend, { t: 'fx' }>, 't'>) { this.send(-1, { t: 'fx', ...m }); }
   humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
@@ -211,7 +242,7 @@ export class Host {
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: p.mode, off: p.off });
-    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = true;
+    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = true;
     this.dirtyMe.add(id);
     if (id !== 0) this.toast(`${p.name} joined`);
     return id;
@@ -227,10 +258,10 @@ export class Host {
   }
 
   private makePlayer(id: number, name: string, look: Character, bot: boolean): P {
-    const err = [0.085, 0.055, 0.032][this.skill];
+    const err = [0.16, 0.11, 0.07][this.skill];
     return {
       id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
-      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, mats: MATS_START,
       ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
     };
   }
@@ -243,6 +274,7 @@ export class Host {
     this.endAt = t0;
     this.winner = '';
     this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
+    this.world.builds.clear(); this.newPieces.clear(); this.gonePieces = []; this.buildsAll = true;
     this.stage = -1;
     // the wave comes in from any side, heading for somewhere near the middle
     const a = Math.random() * Math.PI * 2, aim = a + (Math.random() - 0.5) * 0.3, L = EDGE + 14;
@@ -352,6 +384,7 @@ export class Host {
     items.push(Math.random() < 0.6 ? this.one('juice', 2) : this.one('medkit'));
     if (Math.random() < 0.3) items.push(this.one('bomb'));
     this.pop(items, x, y, z, Math.atan2(p.x - x, p.z - z), 0.75);
+    this.gainMats(p, 30);
     this.fx({ k: 'open', x, y, z, c: best });
   }
 
@@ -367,7 +400,7 @@ export class Host {
     if (i < 0) return false;
     const first = p.slots.every((s) => !s);
     p.slots[i] = { w: l.w, r: l.r, n: l.n };
-    if (first && !p.bot) this.send(p.id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills, slot: i });
+    if (first && !p.bot) this.send(p.id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills, mats: p.mats, slot: i });
     return true;
   }
 
@@ -418,23 +451,26 @@ export class Host {
     const p = this.players.get(id);
     if (!p || p.bot) return;
     const sl = (n: number) => Math.max(0, Math.min(SLOTS - 1, Math.floor(n) || 0));
+    const any = (n: number) => (Math.floor(n) === PICK_SLOT ? PICK_SLOT : sl(n));
     switch (m.t) {
       case 'p':
         if (p.dead) return;
         p.yaw = m.yaw; p.pitch = m.pitch;
-        this.setSlot(p, sl(m.slot));
+        this.setSlot(p, any(m.slot));
         if (!Number.isFinite(m.x + m.y + m.z)) return;
         // on the wave you can only slide along it
         if (this.phase === 'start') { p.off = surfOff(this.surf, m.x, m.z); return; }
-        p.x = m.x; p.y = m.y; p.z = m.z; p.mode = m.m;
+        p.x = m.x; p.y = m.y; p.z = m.z; p.mode = m.m; p.low = m.low === LOW.crouch || m.low === LOW.slide || m.low === LOW.climb ? m.low : LOW.stand;
         break;
       case 'atk': {
-        this.setSlot(p, sl(m.slot));
+        this.setSlot(p, any(m.slot));
         const l = Math.hypot(m.dx, m.dy, m.dz) || 1;
         this.attack(p, m.ox, m.oy, m.oz, m.dx / l, m.dy / l, m.dz / l);
         break;
       }
-      case 'reload': this.setSlot(p, sl(m.slot)); this.reload(p); break;
+      case 'build': this.build(p, { k: m.k, ix: m.ix, iz: m.iz, d: m.d, y: m.y }); break;
+      case 'edit': this.edit(p, m.id, m.m); break;
+      case 'reload': this.setSlot(p, any(m.slot)); this.reload(p); break;
       case 'open': this.openChest(p); break;
       case 'grab': this.grab(p, sl(m.slot)); break;
       case 'swap': { const a = sl(m.a), b = sl(m.b); [p.slots[a], p.slots[b]] = [p.slots[b], p.slots[a]]; p.busyKind = ''; this.dirtyMe.add(id); break; }
@@ -452,7 +488,7 @@ export class Host {
   private setSlot(p: P, s: number) { if (p.slot !== s) { p.slot = s; p.busyKind = ''; } }
 
   // ---------- fighting ----------
-  held(p: P) { return p.slots[p.slot]?.w ?? FIST; }
+  held(p: P) { return p.slot === PICK_SLOT ? PICK : p.slots[p.slot]?.w ?? FIST; }
 
   reload(p: P) {
     const it = p.slots[p.slot];
@@ -480,7 +516,7 @@ export class Host {
 
   attack(p: P, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot) return;
-    const t = this.now(), it = p.slots[p.slot], wi = it?.w ?? FIST, wp = WEAPONS[wi];
+    const t = this.now(), it = p.slots[p.slot] ?? null, wi = this.held(p), wp = WEAPONS[wi];
     if (t < p.cd - 0.05) return;
     if (p.busyKind === 'heal') return;
     if (p.busyKind === 'reload') { if (t < p.busyAt - 0.12) { if (!it || it.n < 1) return; p.busyKind = ''; } else this.finishBusy(p); }
@@ -506,7 +542,7 @@ export class Host {
     p.swing++;
     const pw = power(wp.stack > 1 ? 0 : it?.r ?? 0);
     if (Math.hypot(ox - p.x, oz - p.z) > 2.5 || Math.abs(oy - p.y - 1.4) > 1.8) { ox = p.x; oy = p.y + 1.4; oz = p.z; }
-    if (wp.kind === 'melee') this.melee(p, wp, pw, dx, dz);
+    if (wp.kind === 'melee') this.melee(p, wp, pw, ox, oy, oz, dx, dy, dz);
     else if (wp.kind === 'hit') this.hitscan(p, wi, pw, ox, oy, oz, dx, dy, dz);
     else if (wp.kind === 'flame') this.flame(p, wp, pw, ox, oy, oz, dx, dy, dz);
     else {
@@ -520,7 +556,8 @@ export class Host {
   /** Where a ray first meets a person (not `skip`), as [distance, person]. */
   private rayPeople(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, skip: number): [number, P | null] {
     let best = max, who: P | null = null;
-    const R = 0.48, a = dx * dx + dz * dz;
+    // a shot from a person counts if it only just misses, so hitting things is easier
+    const R = this.players.get(skip)?.bot ? 0.48 : 0.8, a = dx * dx + dz * dz;
     for (const q of this.players.values()) {
       if (q.id === skip || q.dead || q.mode === MODE.surf) continue;
       const fx = ox - q.x, fz = oz - q.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
@@ -531,7 +568,7 @@ export class Host {
       for (const t of [(-b - s) / (2 * a), (-b + s) / (2 * a)]) {
         if (t < 0) continue;
         const y = oy + dy * t;
-        if (y > q.y && y < q.y + PLAYER_H + 0.1) { if (t < best) { best = t; who = q; } break; }
+        if (y > q.y && y < q.y + tall(q) + 0.1) { if (t < best) { best = t; who = q; } break; }
       }
     }
     return [best, who];
@@ -540,17 +577,18 @@ export class Host {
   private hitscan(p: P, wi: number, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     const wp = WEAPONS[wi], ends: number[] = [], sum = new Map<P, [number, boolean]>();
     for (let i = 0; i < wp.pellets; i++) {
-      const j = () => (Math.random() + Math.random() - 1) * wp.spread;
+      const j = () => (Math.random() + Math.random() - 1) * wp.spread * (p.low === LOW.crouch ? 0.65 : 1) * (p.bot ? 1 : 0.6); // people's shots fly straighter than bots', and crouching steadies your aim
       let ex = dx + j(), ey = dy + j(), ez = dz + j();
       const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l;
-      const wall = this.world.ray(ox, oy, oz, ex, ey, ez, wp.range);
+      const wall = this.world.ray(ox, oy, oz, ex, ey, ez, wp.range), piece = this.world.lastHit;
       const [t, who] = this.rayPeople(ox, oy, oz, ex, ey, ez, wall, p.id);
       if (who) {
-        const head = oy + ey * t > who.y + 1.0; // big heads!
+        const head = oy + ey * t > who.y + (isLow(who.low) ? 0.65 : 1); // big heads!
         const far = wp.range < 100 ? 1 - 0.5 * Math.max(0, (t / wp.range - 0.5) / 0.5) : 1;
         const s = sum.get(who) ?? [0, false];
         sum.set(who, [s[0] + wp.dmg * pw * far * (head ? wp.head : 1), s[1] || head]);
       }
+      else if (piece) this.damage(piece, wp.dmg * pw, ox + ex * t, oy + ey * t, oz + ez * t);
       ends.push(ox + ex * t, oy + ey * t, oz + ez * t);
     }
     this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: ends.map((v) => Math.round(v * 100) / 100), c: p.id, w: wi });
@@ -560,7 +598,7 @@ export class Host {
     }
   }
 
-  private melee(p: P, wp: Weapon, pw: number, dx: number, dz: number) {
+  private melee(p: P, wp: Weapon, pw: number, ox0: number, oy0: number, oz0: number, dx: number, dy: number, dz: number) {
     const l = Math.hypot(dx, dz) || 1;
     const hits: [number, P][] = [];
     for (const q of this.players.values()) {
@@ -568,11 +606,90 @@ export class Host {
       const ox = q.x - p.x, oz = q.z - p.z, d = Math.hypot(ox, oz);
       if (d > wp.range + 0.35 || Math.abs(q.y - p.y) > 1.8) continue;
       if (d > 0.6 && (ox * dx + oz * dz) / d / l < 0.35) continue;
+      if (this.wallBetween(p, q)) continue;
       hits.push([d, q]);
     }
     hits.sort((a, b) => a[0] - b[0]);
     this.fx({ k: 'swing', x: p.x, y: p.y, z: p.z, c: p.id });
     for (const [d, q] of hits.slice(0, 2)) { this.push(q, ((q.x - p.x) / (d || 1)) * (wp.id === 'hammer' ? 9 : 3), wp.id === 'hammer' ? 5 : 0, ((q.z - p.z) / (d || 1)) * (wp.id === 'hammer' ? 9 : 3)); this.hurt(q, wp.dmg * pw, p, wp); }
+    if (!hits.length) this.whack(p, wp, pw, ox0, oy0, oz0, dx, dy, dz);
+  }
+
+  /** Is something built between two people? */
+  private wallBetween(p: P, q: P) {
+    const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, d = Math.hypot(dx, dy, dz);
+    return d > 0.1 && !!this.world.builds.ray(p.x, p.y + 1.2, p.z, dx / d, dy / d, dz / d, d).p;
+  }
+
+  /** A swing that met no one: chip a built piece, or with the pickaxe knock planks out of whatever is there. */
+  private whack(p: P, wp: Weapon, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
+    const far = wp.range + 0.5, t = this.world.ray(ox, oy, oz, dx, dy, dz, far), pick = wp.id === 'pickaxe';
+    if (t >= far) return;
+    const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t, b = this.world.lastHit;
+    if (b) { this.damage(b, pick ? 50 : wp.dmg * pw, x, y, z); if (pick) this.gainMats(p, 2); return; }
+    if (!pick || y - this.world.height(x, z) < 0.12) return; // just the ground
+    this.gainMats(p, 12);
+    this.fx({ k: 'chip', x, y, z, c: p.id, r: 12 });
+  }
+
+  // ---------- building ----------
+  private gainMats(p: P, n: number) { if (p.mats < MATS_MAX) { p.mats = Math.min(MATS_MAX, p.mats + n); this.dirtyMe.add(p.id); } }
+
+  /** Puts up a piece if it's close, paid for, free and has something to stand on. */
+  build(p: P, s: Spec): boolean {
+    const wd = this.world, b = wd.builds;
+    if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot || p.mats < COST || b.all.size >= MAX_PIECES) return false;
+    if (![s.k, s.ix, s.iz, s.d].every(Number.isInteger) || !Number.isFinite(s.y) || s.k < 0 || s.k > 3 || s.d < 0 || s.d > 3) return false;
+    s.y = Math.round(s.y * 100) / 100;
+    if (s.k === KIND.wall) s.d &= 1; else if (s.k !== KIND.ramp) s.d = 0;
+    const x = s.ix * TILE + (s.k === KIND.wall && s.d ? 0 : TILE / 2), z = s.iz * TILE + (s.k === KIND.wall && !s.d ? 0 : TILE / 2);
+    if (Math.hypot(x - p.x, z - p.z) > REACH || Math.abs(s.y - p.y) > WALL_H * 2.2 || x * x + z * z > EDGE * EDGE || b.taken(s)) return false;
+    const ground = grounded(wd, s);
+    if (!ground && !b.neighbours(s).length) return false;
+    p.mats -= COST;
+    p.busyKind = '';
+    this.dirtyMe.add(p.id);
+    const id = this.nextPiece++;
+    b.put(id, s, 0, undefined, p.id, ground);
+    this.newPieces.add(id);
+    this.fx({ k: 'build', x, y: s.y + 1, z, c: p.id });
+    return true;
+  }
+
+  /** Cuts squares out of your own wall, floor or cone, or turns your ramp. */
+  edit(p: P, id: number, m: number) {
+    const b = this.world.builds, q = b.all.get(id);
+    if (!q || q.owner !== p.id || p.dead || this.phase !== 'fight' || !Number.isInteger(m)) return;
+    if (Math.hypot((q.ix + 0.5) * TILE - p.x, (q.iz + 0.5) * TILE - p.z) > REACH + 3) return;
+    if (q.k === KIND.ramp) { if (m < 0 || m > 3) return; b.put(id, { ...q, d: m }, 0, q.hp, q.owner, q.ground); }
+    else { if (m < 0 || m >= FULL(q.k)) return; b.put(id, q, m, q.hp, q.owner, q.ground); } // at least one square has to stay
+    this.newPieces.add(id);
+    this.fx({ k: 'edit', x: p.x, y: p.y + 1, z: p.z, c: p.id });
+  }
+
+  damage(q: Piece, n: number, x: number, y: number, z: number) {
+    const b = this.world.builds;
+    if (b.all.get(q.id) !== q) return;
+    q.hp -= Math.round(n);
+    if (q.hp > 0) { q.rev = ++b.version; this.newPieces.add(q.id); this.fx({ k: 'chip', x, y, z }); return; }
+    this.smash(q);
+    // whatever it was holding up comes down too
+    for (const l of b.loose()) this.smash(l);
+  }
+
+  private smash(q: Piece) {
+    this.world.builds.remove(q.id);
+    this.newPieces.delete(q.id);
+    this.gonePieces.push(q.id);
+    this.fx({ k: 'break', x: (q.ix + (q.k === KIND.wall && q.d ? 0 : 0.5)) * TILE, y: q.y + (q.k === KIND.wall || q.k === KIND.ramp ? 1.6 : 0.2), z: (q.iz + (q.k === KIND.wall && !q.d ? 0 : 0.5)) * TILE });
+  }
+
+  /** A bot under fire throws up a wall between itself and whoever is shooting. */
+  private panicWall(q: P, by: P) {
+    const t = this.now();
+    if (t < q.wallT || q.mode !== MODE.foot || Math.random() > [0.08, 0.22, 0.4][this.skill]) return;
+    q.wallT = t + 7;
+    this.build(q, aim(this.world.builds, KIND.wall, q.x, q.y, q.z, Math.atan2(by.x - q.x, by.z - q.z), 0, (x, z) => this.world.height(x, z)));
   }
 
   private flame(p: P, wp: Weapon, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
@@ -583,6 +700,8 @@ export class Host {
       if (this.world.ray(ox, oy, oz, vx / d, vy / d, vz / d, d) < d - 0.4) continue;
       this.hurt(q, wp.dmg * pw, p, wp);
     }
+    const t = this.world.ray(ox, oy, oz, dx, dy, dz, wp.range);
+    if (this.world.lastHit) this.damage(this.world.lastHit, wp.dmg * pw, ox + dx * t, oy + dy * t, oz + dz * t);
     this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: [], c: p.id, w: wid('flame') });
   }
 
@@ -594,13 +713,13 @@ export class Host {
 
   private hurt(q: P, dmg: number, by: P | null, wp: Weapon | null, head = false, cause = '') {
     if (q.dead || this.phase !== 'fight') return;
-    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.4, 0.62, 0.9][this.skill];
+    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.26, 0.42, 0.65][this.skill];
     dmg = Math.max(1, Math.round(dmg));
     if (by || wp) {
       const s = Math.min(q.shield, dmg);
       q.shield -= s; q.hp -= dmg - s;
       this.fx({ k: 'hit', x: q.x, y: q.y + 1.2, z: q.z, r: dmg, c: q.id, by: by?.id ?? -1, w: (head ? 1 : 0) + (s > 0 ? 2 : 0) });
-      if (by && q.bot && q.ai && by.id !== q.id) { if (q.ai.target < 0) q.ai.seenAt = this.now(); q.ai.target = by.id; } // bots fight back
+      if (by && q.bot && q.ai && by.id !== q.id) { if (q.ai.target < 0) q.ai.seenAt = this.now(); q.ai.target = by.id; if (q.hp > 0) this.panicWall(q, by); } // bots fight back
     } else q.hp -= dmg;
     if (q.hp > 0) return;
     q.hp = 0; q.shield = 0; q.dead = DEAD.out; q.busyKind = '';
@@ -631,6 +750,11 @@ export class Host {
       this.push(p, (vx / Math.max(0.6, d)) * 9 * k, 7 * k, (vz / Math.max(0.6, d)) * 9 * k);
       this.hurt(p, q.dmg * k * (p.id === q.owner ? 0.35 : 1), by, WEAPONS[q.w]);
     }
+    for (const b of [...this.world.builds.all.values()]) {
+      let d = Infinity;
+      for (const c of b.parts) d = Math.min(d, Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.y0 - y, 0, y - c.y1), Math.max(c.z0 - z, 0, z - c.z1)));
+      if (d < r * 0.8) this.damage(b, q.dmg * 1.7 * (1 - (d / r) * 0.6), x, y, z);
+    }
   }
 
   private projTick(dt: number) {
@@ -652,13 +776,13 @@ export class Host {
             if (hx) q.vx *= -0.5;
             if (hz) q.vz *= -0.5;
             q.vx *= 0.75; q.vz *= 0.75;
-          } else { if (q.splash) { q.x = ox; q.y = oy; q.z = oz; this.explode(q); } q.life = 0; break; }
+          } else { const b = wd.lastHit; if (q.splash) { q.x = ox; q.y = oy; q.z = oz; this.explode(q); } else if (b) this.damage(b, q.dmg, q.x, q.y, q.z); q.life = 0; break; }
         }
         for (const p of this.players.values()) {
           if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.surf) continue;
-          if (Math.hypot(p.x - q.x, p.z - q.z) < 0.55 && q.y > p.y && q.y < p.y + PLAYER_H + 0.1) {
+          if (Math.hypot(p.x - q.x, p.z - q.z) < 0.55 && q.y > p.y && q.y < p.y + tall(p) + 0.1) {
             if (q.splash) this.explode(q);
-            else { const head = q.y > p.y + 1.0; this.hurt(p, q.dmg * (head ? 1.5 : 1), this.players.get(q.owner) ?? null, WEAPONS[q.w], head); q.life = 0; }
+            else { const head = q.y > p.y + (isLow(p.low) ? 0.65 : 1); this.hurt(p, q.dmg * (head ? 1.5 : 1), this.players.get(q.owner) ?? null, WEAPONS[q.w], head); q.life = 0; }
             break;
           }
         }
@@ -746,7 +870,7 @@ export class Host {
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner });
+      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner, aimbot: this.aimbot });
     }
     if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0]) }); }
     if (this.lootAll || this.newLoot.length || this.goneLoot.length) {
@@ -755,14 +879,20 @@ export class Host {
       this.send(-1, { t: 'loot', all: this.lootAll || undefined, ls, gone: this.lootAll ? [] : this.goneLoot });
       this.lootAll = false; this.newLoot = []; this.goneLoot = [];
     }
+    if (this.buildsAll || this.newPieces.size || this.gonePieces.length) {
+      const bs: number[] = [], all = this.world.builds.all;
+      for (const id of this.buildsAll ? all.keys() : this.newPieces) { const q = all.get(id); if (q) bs.push(q.id, q.k, q.ix, q.iz, q.d, Math.round(q.y * 100), q.m, q.hp, q.owner); }
+      this.send(-1, { t: 'builds', all: this.buildsAll || undefined, bs, gone: this.buildsAll ? [] : this.gonePieces });
+      this.buildsAll = false; this.newPieces.clear(); this.gonePieces = [];
+    }
     if (this.chestsDirty) { this.chestsDirty = false; this.send(-1, { t: 'chests', open: [...this.opened] }); }
-    for (const id of this.dirtyMe) { const p = this.players.get(id); if (p && !p.bot) this.send(id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills }); }
+    for (const id of this.dirtyMe) { const p = this.players.get(id); if (p && !p.bot) this.send(id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills, mats: p.mats }); }
     this.dirtyMe.clear();
   }
 
   // ---------- bots ----------
   private sees(a: P, b: P) {
-    const ox = a.x, oy = a.y + 1.4, oz = a.z, dx = b.x - ox, dy = b.y + 1.1 - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
+    const ox = a.x, oy = a.y + 1.4, oz = a.z, dx = b.x - ox, dy = b.y + (isLow(b.low) ? 0.7 : 1.1) - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
     return d < 0.01 || this.world.ray(ox, oy, oz, dx / d, dy / d, dz / d, d) >= d - 0.3;
   }
 
@@ -849,6 +979,11 @@ export class Host {
     if (Math.hypot(p.x - ai.lastX, p.z - ai.lastZ) < 0.2 && Math.hypot(ai.gx - p.x, ai.gz - p.z) > 1) ai.stuckT += 0.3; else ai.stuckT = 0;
     ai.lastX = p.x; ai.lastZ = p.z;
     if (ai.stuckT > 0.8) { ai.detour = Math.random() * Math.PI * 2; ai.detourT = t + 0.8 + Math.random() * 1.2; ai.stuckT = 0; }
+    // someone's wall in the way: knock it down
+    if (!target && t >= p.cd) {
+      const dx = ai.gx - p.x, dz = ai.gz - p.z, d = Math.hypot(dx, dz) || 1;
+      if (this.world.builds.ray(p.x, p.y + 1.2, p.z, dx / d, 0, dz / d, 1.6).p) { this.setSlot(p, PICK_SLOT); ai.detourT = 0; this.attack(p, p.x, p.y + 1.2, p.z, dx / d, 0, dz / d); }
+    }
     if (ai.chest >= 0) { const [cx, cy, cz] = this.world.chests[ai.chest]; if (Math.hypot(cx - p.x, cz - p.z) < 2.2 && Math.abs(cy - p.y) < 1.6) this.openChest(p); }
   }
 
@@ -873,7 +1008,7 @@ export class Host {
     if (mx || mz) {
       const y = p.body.y, open = (vx: number, vz: number) => !wd.blocked(p.body.x + vx * 0.8, p.body.z + vz * 0.8, y);
       if (!open(mx, mz)) {
-        if (!wd.blocked(p.body.x + mx * 0.8, p.body.z + mz * 0.8, y + 1.15)) jump = true;
+        if (!wd.blocked(p.body.x + mx * 0.8, p.body.z + mz * 0.8, y + 1.5)) jump = true;
         else {
           let ok = false;
           for (const a of [0.6, -0.6, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4]) {
@@ -888,11 +1023,11 @@ export class Host {
     p.x = p.body.x; p.y = p.body.y; p.z = p.body.z;
     const target = this.players.get(ai.target);
     if (!target || target.dead) { if (mx || mz) p.yaw = Math.atan2(mx, mz); p.pitch = 0; return; }
-    const dx = target.x - p.x, dy = target.y + 0.95 - (p.y + 1.4), dz = target.z - p.z, d = Math.hypot(dx, dz);
+    const dx = target.x - p.x, dy = target.y + (isLow(target.low) ? 0.6 : 0.95) - (p.y + 1.4), dz = target.z - p.z, d = Math.hypot(dx, dz);
     p.yaw = Math.atan2(dx, dz);
     p.pitch = Math.atan2(dy, d);
     const wp = WEAPONS[this.held(p)];
-    const wait = [1.1, 0.75, 0.45][this.skill];
+    const wait = [1.7, 1.25, 0.85][this.skill];
     if (t < p.cd || t - ai.seenAt < wait || p.busyKind || d > wp.range + (wp.kind === 'melee' ? 0.3 : 0) || !this.sees(p, target)) return;
     ai.seenAt = Math.max(ai.seenAt, t - wait - 0.01);
     const e = wp.kind === 'melee' ? 0 : ai.err, l = Math.hypot(dx, dy, dz) || 1, j = () => (Math.random() + Math.random() - 1) * e;
@@ -904,7 +1039,7 @@ export class Host {
 
   snapshot(): ToFriend {
     const c = (v: number) => Math.round(v * 100), ps: number[] = [], pr: number[] = [];
-    for (const p of this.players.values()) ps.push(p.id, c(p.x), c(p.y), c(p.z), c(p.yaw), c(p.pitch), Math.ceil(p.hp), Math.ceil(p.shield), this.held(p), p.slots[p.slot]?.r ?? 0, p.swing, p.dead, p.mode);
+    for (const p of this.players.values()) ps.push(p.id, c(p.x), c(p.y), c(p.z), c(p.yaw), c(p.pitch), Math.ceil(p.hp), Math.ceil(p.shield), this.held(p), p.slots[p.slot]?.r ?? 0, p.swing, p.dead, p.mode, p.low);
     for (const q of this.projs) pr.push(q.kind, c(q.x), c(q.y), c(q.z), c(Math.atan2(q.vx, q.vz)), c(Math.atan2(q.vy, Math.hypot(q.vx, q.vz))));
     return { t: 's', time: this.now(), ps, pr };
   }

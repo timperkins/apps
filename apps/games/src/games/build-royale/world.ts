@@ -4,6 +4,8 @@
 // The ground is a height map. Everything on it is a list of boxes you can't walk through but can stand on. Units are
 // meters, y is up, and the sea is at y = 0.
 
+import { Builds, bottomOf, topOf, type Piece } from './builds';
+
 export type Shape = 'box' | 'crate' | 'rock' | 'trunk' | 'car' | 'barrel' | 'cap' | 'glow' | 'hay';
 export type Tree = 'round' | 'pine' | 'palm' | 'cactus' | 'mush' | 'dead';
 export interface Box { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; k: Shape; c: string }
@@ -12,8 +14,10 @@ export type Biome = 'grass' | 'snow' | 'desert' | 'sand' | 'mush' | 'farm' | 'ci
 export interface Place { name: string; icon: string; x: number; z: number; r: number; biome: Biome; y: number }
 
 export const ISLAND_R = 185, EDGE = 214, SWIM_Y = -0.9;
-export const PLAYER_R = 0.35, PLAYER_H = 1.75, STEP_UP = 0.55;
+export const PLAYER_R = 0.35, PLAYER_H = 1.75, LOW_H = 1.15, STEP_UP = 0.7;
 export const GRAV = 22, JUMP = 8;
+/** How far above your feet a ledge can be for you to climb onto it. A jump plus this is just under one wall. */
+export const MANTLE = 1.6, MANTLE_SECS = 0.32;
 
 /** The named places. y is how high the flat ground of each one is. */
 export const PLACES: Place[] = [
@@ -96,6 +100,8 @@ class Builder {
   chests: [number, number, number][] = [];
   spots: [number, number, number][] = [];
   pads: [number, number, number][] = [];
+  /** Every staircase, for the checks: where it starts, which way it goes, how many steps, how wide, and its ground. */
+  flights: { x: number; z: number; dx: number; dz: number; n: number; w: number; y: number }[] = [];
   y = 0;
   constructor(public h: (x: number, z: number) => number, public r: () => number) {}
 
@@ -118,6 +124,7 @@ class Builder {
   }
 
   stairs(x: number, z: number, dx: number, dz: number, n: number, w: number, c: string) {
+    this.flights.push({ x, z, dx, dz, n, w, y: this.y });
     for (let i = 0; i < n; i++) this.box(x + dx * (i + 0.5) * 0.75, z + dz * (i + 0.5) * 0.75, dx ? 0.75 : w, dz ? 0.75 : w, (i + 1) * 0.5, c);
   }
 
@@ -283,14 +290,19 @@ const cellKey = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
 
 export class World {
   boxes: Box[]; deco: Box[]; trees: TreeAt[]; chests: [number, number, number][]; spots: [number, number, number][]; pads: [number, number, number][];
+  flights: Builder['flights'];
   heights = new Float32Array((GN + 1) * (GN + 1));
   private grid = new Map<number, number[]>();
+  /** What people have built this round. */
+  builds = new Builds();
+  /** The built piece the last ray() or solid() ended at, if it was one. */
+  lastHit: Piece | null = null;
 
   constructor() {
     for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) this.heights[j * (GN + 1) + i] = shape(i * GRID - GHALF, j * GRID - GHALF);
     const b = new Builder((x, z) => this.height(x, z), rng(4242));
     build(b);
-    this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads;
+    this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads; this.flights = b.flights;
     this.boxes.forEach((bx, i) => {
       for (let cx = Math.floor((bx.x0 - 1) / CELL); cx <= Math.floor((bx.x1 + 1) / CELL); cx++) for (let cz = Math.floor((bx.z0 - 1) / CELL); cz <= Math.floor((bx.z1 + 1) / CELL); cz++) {
         const k = cellKey(cx, cz), l = this.grid.get(k);
@@ -303,6 +315,8 @@ export class World {
   }
 
   private near(x: number, z: number) { return this.grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE; }
+
+  boxesAt(x: number, z: number) { return this.near(x, z).map((i) => this.boxes[i]).filter((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); }
 
   /** The height of the ground, not counting boxes (below 0 is under the sea). Matches the drawn triangles. */
   height(x: number, z: number) {
@@ -319,19 +333,43 @@ export class World {
       const b = this.boxes[i];
       if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 <= y + STEP_UP && b.y1 > f) f = b.y1;
     }
+    for (const p of this.builds.near(x, z)) for (const q of p.parts) {
+      if (x < q.x0 - r || x > q.x1 + r || z < q.z0 - r || z > q.z1 + r) continue;
+      const t = topOf(q, x, z);
+      if (t <= y + STEP_UP && t > f) f = t;
+    }
     return f;
   }
 
   inWater(x: number, z: number, y: number) { return y < -0.35 && this.height(x, z) < -0.35; }
 
   /** Would a person with feet at y bump into something at (x, z)? */
-  blocked(x: number, z: number, y: number, r = PLAYER_R) {
+  blocked(x: number, z: number, y: number, r = PLAYER_R, h = PLAYER_H) {
     if (x * x + z * z > EDGE * EDGE) return true;
     for (const i of this.near(x, z)) {
       const b = this.boxes[i];
-      if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 > y + STEP_UP && b.y0 < y + PLAYER_H) return true;
+      if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 > y + STEP_UP && b.y0 < y + h) return true;
     }
-    return false;
+    return this.stuckIn(x, z, y, r, h) !== null;
+  }
+
+  /** The built piece someone with feet at y would bump into at (x, z). */
+  stuckIn(x: number, z: number, y: number, r = PLAYER_R, h = PLAYER_H): Piece | null {
+    for (const p of this.builds.near(x, z)) for (const q of p.parts) {
+      if (x < q.x0 - r || x > q.x1 + r || z < q.z0 - r || z > q.z1 + r) continue;
+      const t = topOf(q, x, z);
+      if (t > y + STEP_UP && bottomOf(q, t) < y + h) return p;
+    }
+    return null;
+  }
+
+  /** The top of something you could climb onto at (x, z), or null. */
+  ledge(x: number, z: number, y: number): number | null {
+    const tops: number[] = [], add = (t: number) => { if (t > y + STEP_UP && t <= y + MANTLE) tops.push(t); };
+    for (const i of this.near(x, z)) { const b = this.boxes[i]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) add(b.y1); }
+    for (const p of this.builds.near(x, z)) for (const q of p.parts) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) add(topOf(q, x, z));
+    tops.sort((a, b) => b - a);
+    return tops.find((t) => !this.blocked(x, z, t)) ?? null;
   }
 
   ceiling(x: number, z: number, y: number) {
@@ -339,14 +377,25 @@ export class World {
       const b = this.boxes[i];
       if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && b.y0 >= y + 0.5 && b.y0 < y + PLAYER_H + 0.1) return true;
     }
+    for (const p of this.builds.near(x, z)) for (const q of p.parts) {
+      if (x < q.x0 - 0.2 || x > q.x1 + 0.2 || z < q.z0 - 0.2 || z > q.z1 + 0.2) continue;
+      const lo = bottomOf(q, topOf(q, x, z));
+      if (lo >= y + 0.5 && lo < y + PLAYER_H + 0.1) return true;
+    }
     return false;
   }
 
   solid(x: number, y: number, z: number) {
+    this.lastHit = null;
     if (y < this.height(x, z)) return true;
     for (const i of this.near(x, z)) {
       const b = this.boxes[i];
       if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1) return true;
+    }
+    for (const p of this.builds.near(x, z)) for (const q of p.parts) {
+      if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue;
+      const t = topOf(q, x, z);
+      if (y < t && y > bottomOf(q, t)) { this.lastHit = p; return true; }
     }
     return false;
   }
@@ -387,7 +436,9 @@ export class World {
       if (tx < tz) { from = tx; tx += ddx; cx += sx; } else { from = tz; tz += ddz; cz += sz; }
       if (from === Infinity) break;
     }
-    return best;
+    const hit = this.builds.ray(ox, oy, oz, dx, dy, dz, best);
+    this.lastHit = hit.p;
+    return hit.t;
   }
 
   /** The name of the place at (x, z), or ''. */
@@ -399,17 +450,75 @@ let shared: World | null = null;
 /** The island never changes, so the host and the screen share one. */
 export const island = () => (shared ??= new World());
 
-export interface Body { x: number; y: number; z: number; vy: number; ground: boolean }
+export interface Body { x: number; y: number; z: number; vy: number; ground: boolean; climb?: { x0: number; y0: number; z0: number; x: number; y: number; z: number; t: number } | null; /** Crouching or sliding. */ low?: boolean }
+const tall = (b: Body) => (b.low ? LOW_H : PLAYER_H);
+
+/** Something was built where you're standing: up onto it if it's close, else out to the side. */
+function unstick(w: World, b: Body) {
+  const p = w.stuckIn(b.x, b.z, b.y, PLAYER_R, tall(b));
+  if (!p) return;
+  const f = w.floorAt(b.x, b.z, b.y + 2.6, 0);
+  if (p.k !== 0 && f > b.y && !w.blocked(b.x, b.z, f)) { b.y = f; b.vy = 0; b.ground = true; return; }
+  for (let r = 0.1; r < 2.6; r += 0.15) for (let i = 0; i < 12; i++) {
+    const x = b.x + Math.cos((i / 12) * Math.PI * 2) * r, z = b.z + Math.sin((i / 12) * Math.PI * 2) * r;
+    if (!w.blocked(x, z, b.y, PLAYER_R, tall(b))) { b.x = x; b.z = z; return; }
+  }
+}
+
+/** The ledge you could climb onto by going (mx, mz), if there's one in reach with room to get up there. */
+export function ledgeAhead(w: World, b: Body, mx: number, mz: number): { x: number; y: number; z: number } | null {
+  const l = Math.hypot(mx, mz);
+  if (!l) return null;
+  for (let d = 0.4; d < 1; d += 0.1) {
+    const x = b.x + (mx / l) * d, z = b.z + (mz / l) * d, y = w.ledge(x, z, b.y);
+    if (y !== null && !w.blocked(b.x, b.z, y) && !w.ceiling(b.x, b.z, b.y)) return { x, y, z };
+  }
+  return null;
+}
+
+/** Jumping at a ledge you can reach: start climbing onto it. */
+function mantle(w: World, b: Body, mx: number, mz: number) {
+  const to = ledgeAhead(w, b, mx, mz);
+  if (!to) return false;
+  b.climb = { x0: b.x, y0: b.y, z0: b.z, ...to, t: 0 };
+  b.vy = 0; b.ground = false;
+  return true;
+}
+
+/** Caught on a corner or the edge of a roof overhead: shuffle sideways round it, whichever way is shorter. */
+function sidestep(w: World, b: Body, dx: number, dz: number) {
+  const l = Math.hypot(dx, dz), px = -dz / l, pz = dx / l, h = tall(b), caught = w.blocked(b.x, b.z, b.y, PLAYER_R, h);
+  for (let s = 0.08; s < 0.7; s += 0.08) for (const g of [1, -1]) {
+    if (w.blocked(b.x + dx + px * s * g, b.z + dz + pz * s * g, b.y, PLAYER_R, h)) continue;
+    const m = Math.min(s, l) * g, x = b.x + px * m, z = b.z + pz * m;
+    if (!caught && w.blocked(x, z, b.y, PLAYER_R, h)) continue;
+    b.x = x; b.z = z;
+    return;
+  }
+}
 
 /** Moves someone on foot: walk (mx, mz is a direction up to length 1), jump, swim, fall, and slide along walls. */
 export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, speed: number, dt: number) {
+  if (b.climb) {
+    // up first, then over
+    const c = b.climb;
+    c.t += dt / MANTLE_SECS;
+    const up = Math.min(1, c.t / 0.65), over = Math.max(0, Math.min(1, (c.t - 0.5) / 0.5));
+    b.y = c.y0 + (c.y - c.y0) * up * (2 - up); b.x = c.x0 + (c.x - c.x0) * over; b.z = c.z0 + (c.z - c.z0) * over;
+    b.vy = 0;
+    if (c.t < 1) return false;
+    b.y = c.y; b.climb = null; b.ground = true;
+  }
+  if (w.builds.all.size) unstick(w, b);
   const wet = w.inWater(b.x, b.z, b.y);
   if (wet) speed *= 0.6;
   const dx = mx * speed * dt, dz = mz * speed * dt;
   if (dx || dz) {
-    if (!w.blocked(b.x + dx, b.z + dz, b.y)) { b.x += dx; b.z += dz; }
-    else if (dx && !w.blocked(b.x + dx, b.z, b.y)) b.x += dx;
-    else if (dz && !w.blocked(b.x, b.z + dz, b.y)) b.z += dz;
+    if (!w.blocked(b.x + dx, b.z + dz, b.y, PLAYER_R, tall(b))) { b.x += dx; b.z += dz; }
+    else if ((jump || !b.ground) && mantle(w, b, mx, mz)) return false;
+    else if (dx && !w.blocked(b.x + dx, b.z, b.y, PLAYER_R, tall(b)) && Math.abs(dx) > Math.abs(dz) * 0.3) b.x += dx;
+    else if (dz && !w.blocked(b.x, b.z + dz, b.y, PLAYER_R, tall(b)) && Math.abs(dz) > Math.abs(dx) * 0.3) b.z += dz;
+    else sidestep(w, b, dx, dz);
   }
   const f = w.floorAt(b.x, b.z, b.y);
   let pad = false;
@@ -421,6 +530,23 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; } else b.ground = false;
   return pad;
+}
+
+/** How low you are (or climbing onto something, which is standing up). */
+export const LOW = { stand: 0, crouch: 1, slide: 2, climb: 3 } as const;
+export const isLow = (low: number) => low === LOW.crouch || low === LOW.slide;
+export interface Slide { dx: number; dz: number; v: number }
+export const SLIDE_V = 11.5;
+/** One moment of a slide: it slows down, except downhill. Returns false when it's over. */
+export function slide(w: World, b: Body, s: Slide, mx: number, mz: number, jump: boolean, dt: number) {
+  // you can lean it a little to the side
+  s.dx += mx * dt * 1.2; s.dz += mz * dt * 1.2;
+  const l = Math.hypot(s.dx, s.dz) || 1, x = b.x, y = b.y, z = b.z;
+  s.dx /= l; s.dz /= l;
+  step(w, b, s.dx, s.dz, jump, s.v, dt);
+  const went = Math.hypot(b.x - x, b.z - z);
+  s.v = Math.min(15, s.v - 8.5 * dt + (b.ground ? (y - b.y) * 2.6 : 0));
+  return !jump && s.v > 3.4 && went > s.v * dt * 0.25;
 }
 
 /** How you're getting about: on a surfboard, dropping, under a parachute, on foot, or thrown up by the big wave. */

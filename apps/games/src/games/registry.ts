@@ -440,7 +440,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'build-royale',
     title: 'Build Royale',
-    tagline: 'A battle royale with no building! Surf until a huge wave throws you over a big island, parachute down, and find guns, swords, bombs and rockets. Press 1 to 5 to switch what you\'re holding. Stay ahead of the tsunami and be the last one standing against friends and bots.',
+    tagline: 'Surf until a huge wave throws you over a big island, parachute down, and find guns, swords, bombs and rockets. Build walls, floors, ramps and cones, cut doors in them, slide, and climb ledges. Press 1 to 5 to switch what you\'re holding. Stay ahead of the tsunami and be the last one standing against friends and bots.',
     art: `<svg viewBox="0 0 120 80" aria-hidden="true">
       <defs><linearGradient id="ri-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b8fe0"/><stop offset="1" stop-color="#d5f0fb"/></linearGradient></defs>
       <rect width="120" height="80" fill="url(#ri-sky)"/>

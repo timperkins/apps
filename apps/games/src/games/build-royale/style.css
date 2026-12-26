@@ -72,14 +72,26 @@
 .ri-feed { display: grid; gap: 4px; justify-items: end; font-size: 13px; font-weight: 700; }
 .ri-feed div { background: rgba(10, 12, 16, .62); padding: 4px 10px; border-radius: 10px; animation: ri-in .25s ease-out; }
 .ri-feed div.me { background: rgba(190, 130, 10, .85); }
-.ri-life { position: absolute; left: 14px; bottom: max(14px, env(safe-area-inset-bottom)); width: min(270px, 26vw); display: grid; gap: 5px; }
-.ri-life div { position: relative; height: 22px; border-radius: 8px; background: rgba(10, 12, 16, .66); overflow: hidden; }
-.ri-life i { position: absolute; inset: 0 auto 0 0; transition: width .15s; }
-.ri-life .sh i { background: linear-gradient(#6cc6ff, #2f8be8); }
-.ri-life .hp i { background: linear-gradient(#7fe070, #37ae42); }
-.ri-life.low .hp i { background: linear-gradient(#ff7a66, #d8352a); animation: ri-blink .6s infinite; }
-@keyframes ri-blink { 50% { opacity: .45; } }
-.ri-life span { position: relative; display: block; padding-left: 9px; font-size: 13px; line-height: 22px; font-weight: 800; text-shadow: 0 1px 2px #000; }
+/* health and shield: slanted bars with an icon at one end and the number at the other */
+.ri-life { position: absolute; left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); width: min(330px, 28vw); display: grid; gap: 7px; }
+.ri-bar { --v: 100%; display: flex; align-items: center; gap: 0; height: 30px; filter: drop-shadow(0 3px 0 rgba(8, 14, 30, .55)); }
+.ri-bar.sh { --a: #8fe0ff; --b: #2f93ff; --d: #1557c8; height: 25px; } .ri-bar.hp { --a: #a8f56a; --b: #3fcb4a; --d: #178a3c; }
+.ri-bar svg { flex: none; width: 38px; height: 38px; margin: 0 -11px 0 0; z-index: 1; fill: var(--b); stroke: #fff; stroke-width: 2; stroke-linejoin: round; overflow: visible; }
+.ri-bar.sh svg { width: 34px; height: 34px; margin: 0 -9px 0 2px; } .ri-bar.hp svg { fill: #ff4f64; } .ri-bar svg .hi { fill: rgba(255,255,255,.55); stroke: none; }
+.ri-track { position: relative; flex: 1; min-width: 0; height: 100%; transform: skewX(-14deg); border: 3px solid #fff; border-radius: 7px; background: linear-gradient(#0d1730, #1c2b50); overflow: hidden; box-sizing: border-box; }
+.ri-track s, .ri-track i { position: absolute; inset: 0 auto 0 0; width: var(--v); }
+.ri-track s { background: #fff3c4; transition: width .5s ease-in .35s; }
+.ri-track i { background: linear-gradient(rgba(255,255,255,.5) 0 28%, transparent 28%), linear-gradient(var(--a), var(--b) 45%, var(--d)); box-shadow: 2px 0 0 rgba(255,255,255,.85); transition: width .12s ease-out; }
+.ri-track u { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), rgba(8, 16, 36, .5) calc(25% - 2px) 25%); }
+.ri-bar b { flex: none; width: 50px; padding-left: 9px; font-size: 24px; line-height: 1; font-weight: 900; font-style: italic; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 0 rgba(8, 14, 30, .8), 0 0 4px rgba(8, 14, 30, .7); }
+.ri-bar.sh b { font-size: 20px; color: #a9e6ff; }
+.ri-bar.none { opacity: .62; } .ri-bar.none .ri-track i { box-shadow: none; } .ri-bar.none svg { fill: #6d7c9c; }
+.ri-bar.down { animation: ri-knock .22s; } .ri-bar.up .ri-track i { animation: ri-glow .5s; } .ri-bar.up svg { animation: ri-beat .35s; }
+.ri-life.low .hp { --a: #ffb09a; --b: #ff4a3d; --d: #b3161f; } .ri-life.low .hp svg { animation: ri-beat .6s infinite; } .ri-life.low .hp b { color: #ff8a7a; }
+@keyframes ri-knock { 25% { transform: translate(-5px, 2px); } 60% { transform: translate(4px, -1px); } }
+@keyframes ri-glow { from { filter: brightness(2) saturate(.6); } }
+@keyframes ri-beat { 35% { transform: scale(1.22); } }
+@media (prefers-reduced-motion: reduce) { .ri-bar, .ri-bar * { animation: none !important; } }
 .ri-slots { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: flex-end; }
 .ri-slot { --c: rgba(255,255,255,.25); position: relative; width: 76px; height: 76px; padding: 0; color: #fff; background: linear-gradient(rgba(10, 12, 16, .72), rgba(10, 12, 16, .72)), var(--c); border: 3px solid var(--c); border-radius: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 29px; transition: transform .1s; touch-action: none; }
 .ri-slot small { font-size: 10px; font-weight: 700; line-height: 1.05; max-width: 68px; text-align: center; }
@@ -133,9 +145,24 @@
 .ri.touch .ri-tzoom { right: 176px; bottom: 98px; } .ri.touch .ri-trel { right: 112px; bottom: 98px; } .ri.touch .ri-tuse { right: 112px; bottom: 164px; } .ri.touch .ri-tjump { right: 32px; bottom: 188px; }
 .ri.touch .ri-touch button:not(.ri-tatk) { width: 52px; height: 52px; } .ri.touch .ri-hint { white-space: normal; width: 44vw; text-align: center; font-size: 12px; }
 
+/* building: the bar over the slots */
+.ri-build { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 98px); transform: translateX(-50%); display: flex; gap: 6px; align-items: center; }
+.ri-build button { position: relative; width: 48px; height: 44px; padding: 0; border: 2px solid rgba(255,255,255,.22); border-radius: 11px; background: rgba(10, 12, 16, .66); color: #fff; font-size: 20px; touch-action: none; }
+.ri-build button b { position: absolute; left: -5px; top: -7px; min-width: 18px; height: 18px; line-height: 18px; border-radius: 6px; background: #fff; color: #14202e; font-size: 11px; text-align: center; }
+.ri-build button.on { border-color: #6fe3ff; background: rgba(30, 110, 150, .85); } .ri-build button.on b { background: #6fe3ff; }
+.ri-build span { background: rgba(10, 12, 16, .66); border-radius: 11px; padding: 10px 12px; font-weight: 800; font-size: 15px; white-space: nowrap; } .ri-build span.low { color: #ff8a7a; }
+.ri-build button svg { display: block; margin: auto; width: 26px; height: 26px; }
+.ri-hint { bottom: 172px; } .ri-bag .ri-build { display: none; }
+.ri.touch .ri-build { left: 12px; top: 43%; bottom: auto; transform: translateY(-50%); flex-direction: column; gap: 5px; } .ri.touch .ri-build button { width: 44px; height: 38px; } .ri.touch .ri-build button b { display: none; } .ri.touch .ri-build span { order: -1; padding: 5px 7px; font-size: 12px; } .ri.touch .ri-hint { bottom: 118px; }
+.ri.touch .ri-tlow { right: 176px; bottom: 162px; }
 /* Phones: nothing covers anything else, and nothing is off the screen. */
 @media (max-width: 760px) {
   .ri.touch .ri-top { top: calc(max(12px, env(safe-area-inset-top)) + 112px); }
   .ri.touch .ri-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 166px); }
   .ri.touch .ri-hint { left: 12px; transform: none; bottom: 260px; }
 }
+/* the bars on phones */
+.ri.touch .ri-bar { height: 21px; } .ri.touch .ri-bar.sh { height: 18px; } .ri.touch .ri-bar svg { width: 28px; height: 28px; margin-right: -8px; } .ri.touch .ri-bar.sh svg { width: 25px; height: 25px; }
+.ri.touch .ri-track { border-width: 2px; } .ri.touch .ri-bar b { width: 36px; font-size: 17px; padding-left: 6px; } .ri.touch .ri-bar.sh b { font-size: 15px; } .ri.touch .ri-life { gap: 4px; }
+/* aim assist or the Aimbot mod has found someone */
+.ri-cross.lock:not(.scope), .ri-cross.lock:not(.scope) u { background: #ff3b4e; } .ri-cross.lock:not(.scope)::after { content: ''; position: absolute; inset: -17px; border: 2px solid #ff3b4e; border-radius: 50%; }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../zombie-invasion/models';
+import { CONE_H, KIND, TILE, THICK, WALL_H, partsOf } from './builds';
 import { WEAPONS } from './sim';
 import { GHALF, GN, GRID, LAND, WAVE_HALF, biomeAt, noise, rng, waveY, type Box, type TreeAt, type World } from './world';
 
@@ -40,6 +41,7 @@ const K = '#23262b', D = '#3a3f47', S = '#c3ccd6', O = '#8a5a34', G = '#f2b93a';
 const GUNS: Record<string, () => Geo[]> = {
   sword: () => [tube(0.03, 0.03, 0.01, 0, 0, 0, O), paint(new THREE.CylinderGeometry(0.025, 0.028, 0.2, 8).translate(0, 0.04, 0), '#5b2f8a'), bx(0.3, 0.05, 0.06, 0, 0.16, 0, G), bx(0.085, 0.72, 0.025, 0, 0.54, 0, '#dcecf6'), paint(new THREE.ConeGeometry(0.06, 0.14, 4).rotateY(Math.PI / 4).scale(1, 1, 0.3).translate(0, 0.97, 0), '#dcecf6'), ball(0.04, 0, -0.07, 0, G)],
   hammer: () => [paint(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 8).translate(0, 0.4, 0), O), tube(0.17, 0.17, 0.5, 0, 0.86, 0, '#e8574a', 14), tube(0.19, 0.19, 0.07, 0, 0.86, 0.25, G, 14), tube(0.19, 0.19, 0.07, 0, 0.86, -0.25, G, 14)],
+  pickaxe: () => [paint(new THREE.CylinderGeometry(0.028, 0.034, 0.9, 8).translate(0, 0.36, 0), O), bx(0.13, 0.13, 0.15, 0, 0.78, 0, '#2f8f8a'), ...[-1, 1].flatMap((d) => [paint(new THREE.BoxGeometry(0.075, 0.085, 0.24).rotateX(d * 0.25).translate(0, 0.77, d * 0.17), S), paint(new THREE.ConeGeometry(0.052, 0.22, 4).rotateX(d * 1.95).translate(0, 0.7, d * 0.37), '#dcecf6')]), bx(0.05, 0.07, 0.05, 0, 0.02, 0, G)],
   pistol: () => [bx(0.065, 0.08, 0.28, 0, 0.05, 0.09, '#5d7fa8'), bx(0.055, 0.15, 0.07, 0, -0.05, 0, K, -0.25), tube(0.018, 0.018, 0.06, 0, 0.06, 0.25, K)],
   revolver: () => [tube(0.022, 0.022, 0.32, 0, 0.07, 0.24, S), tube(0.05, 0.05, 0.12, 0, 0.05, 0.05, D, 8), bx(0.05, 0.16, 0.07, 0, -0.06, -0.03, O, -0.35), bx(0.02, 0.05, 0.03, 0, 0.11, -0.03, K), bx(0.045, 0.05, 0.2, 0, 0.03, 0.02, S)],
   smg: () => [bx(0.075, 0.12, 0.34, 0, 0.04, 0.1, '#f5c93b'), bx(0.08, 0.125, 0.05, 0, 0.04, 0.06, K), bx(0.08, 0.125, 0.05, 0, 0.04, 0.18, K), bx(0.05, 0.22, 0.06, 0, -0.1, 0.13, K), bx(0.05, 0.13, 0.06, 0, -0.06, -0.03, K, -0.2), tube(0.02, 0.02, 0.12, 0, 0.05, 0.32, K)],
@@ -70,6 +72,51 @@ export function buildWeapon(wi: number): THREE.Group {
   m.castShadow = true;
   g.add(m);
   return g;
+}
+
+// ---------- what people build: cream planks in a teal frame ----------
+const PLANKS = ['#f0d9a8', '#e6c98e', '#f5e2b8', '#dfc083'], FRAME = '#2f8f8a';
+/** A flat triangle facing up or down. */
+function tri(p: number[][], c: string, up: boolean) {
+  const n = (p[1][2] - p[0][2]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][2] - p[0][2]);
+  const v = n > 0 === up ? p : [p[0], p[2], p[1]], g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+  g.computeVertexNormals();
+  return paint(g, c);
+}
+const pieceGeo = new Map<string, Geo>();
+/** The shape of a built piece, measured from its tile's corner. */
+export function buildPiece(k: number, d: number, m: number): Geo {
+  const key = `${k},${d},${m}`;
+  let geo = pieceGeo.get(key);
+  if (geo) return geo;
+  const out: Geo[] = [];
+  for (const p of partsOf({ k, ix: 0, iz: 0, d, y: 0 }, m)) {
+    const w = p.x1 - p.x0, h = p.y1 - p.y0, l = p.z1 - p.z0, x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2, z = (p.z0 + p.z1) / 2, c = p.cell;
+    if (k === KIND.wall) {
+      const along = d === 0;
+      out.push(bx(along ? w : 0.12, h, along ? 0.12 : l, x, y, z, FRAME));
+      for (const s of [-1, 1]) out.push(bx(along ? w - 0.1 : THICK, h / 2 - 0.07, along ? THICK : l - 0.1, x, y + (s * h) / 4, z, PLANKS[(c + (s > 0 ? 1 : 3)) % 4]));
+    } else if (k === KIND.floor) {
+      out.push(bx(w, 0.14, l, x, p.y0 + 0.07, z, FRAME));
+      for (const s of [-1, 0, 1]) out.push(bx(w / 3 - 0.06, THICK, l - 0.1, x + (s * w) / 3, y, z, PLANKS[(c + s + 4) % 4]));
+    } else if (k === KIND.ramp) {
+      // planks across, each a box pushed into a slope
+      const N = 7, dx = d % 2 === 1, up = d < 2;
+      const slope = (g: THREE.BufferGeometry, drop: number) => { const a = g.attributes.position; for (let i = 0; i < a.count; i++) { const v = dx ? a.getX(i) : a.getZ(i); a.setY(i, a.getY(i) - drop + ((up ? v : TILE - v) * WALL_H) / TILE); } g.computeVertexNormals(); return g; };
+      for (let i = 0; i < N; i++) { const e = TILE / N, at = (i + 0.5) * e; out.push(paint(slope(new THREE.BoxGeometry(dx ? e - 0.05 : TILE - 0.12, 0.16, dx ? TILE - 0.12 : e - 0.05).translate(dx ? at : TILE / 2, 0, dx ? TILE / 2 : at), 0.08), PLANKS[(i * 3) % 4])); }
+      for (const s of [0.09, TILE - 0.09]) out.push(paint(slope(new THREE.BoxGeometry(dx ? TILE : 0.18, 0.2, dx ? 0.18 : TILE).translate(dx ? TILE / 2 : s, 0, dx ? s : TILE / 2), 0.13), FRAME));
+    } else {
+      const i = c % 2, j = Math.floor(c / 2), H = TILE / 2, ox = i ? TILE : 0, oz = j ? TILE : 0;
+      const at = (lift: number) => [[ox, lift, oz], [H, lift, oz], [ox, lift, H], [H, CONE_H + lift, H]];
+      for (const [lift, up] of [[0, true], [-0.03, false]] as const) { const [a, b, e, t] = at(lift); out.push(tri([a, b, t], up ? PLANKS[c] : FRAME, up), tri([a, t, e], up ? PLANKS[(c + 1) % 4] : FRAME, up)); }
+      out.push(bx(H, 0.09, 0.1, x, 0.03, oz ? TILE - 0.05 : 0.05, FRAME), bx(0.1, 0.09, H, ox ? TILE - 0.05 : 0.05, 0.03, z, FRAME));
+    }
+  }
+  geo = mergeGeometries(out)!;
+  geo.userData.keep = true;
+  pieceGeo.set(key, geo);
+  return geo;
 }
 
 let ammoGeo: Geo | null = null;
