@@ -1,6 +1,6 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
 import { drawBlocky, gait } from '../../hub/blocky';
-import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
+import { EMBLEMS, MOUNTS, THEMES, UNITS, short } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
@@ -201,9 +201,9 @@ export class Renderer {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
-      const n = Math.max(1, u.flags >> 4), r = unitR(u.k, n);
+      const n = Math.max(1, Math.floor(u.flags / 16)), r = unitR(u.k, n);
       items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
-      if (n > (d.pack ?? 1)) counts.push({ t: `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
+      if (n > (d.pack ?? 1)) counts.push({ t: `×${short(n)}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;

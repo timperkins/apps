@@ -116,7 +116,7 @@ export const RULES: Record<string, GameRules> = {
       '📈 **Comeback gold**: after the first minute, anyone digging far less gold than the leader earns **40% more** until they catch up.',
       'Tap a castle on the left list to send your army there, or let them attack the nearest one.',
       '🚩 **Raids**: pick a castle, pick which soldiers go and how many, and send them. Everyone else stays home on Hold (press 🛡️ again to go back to charging). Raiders come home when that castle falls, or when you call them back.',
-      'Events: 💰 gold rush, 🎁 treasure chests, ☄️ meteors and the 👹 **Ogre King**. After 12 minutes it\'s **Overtime**: no repairs, and soldiers hit harder every minute.',
+      'Events: 💰 gold rush, 🎁 treasure chests, ☄️ meteors and the 👹 **Ogre King**. After **12 hours** it\'s **Overtime**: castles crack and crumble, no repairs, and soldiers hit harder every minute.',
       'Win wars to earn **XP** and **War Ranks**, which unlock **banners** (small boosts) and medals.',
     ],
     keys: ['WASD or arrows walk, or click the ground', 'C charge, R raid, Q war cry, E buy an extractor', '1-4 shop tabs, Space follow your hero, H look at your castle', 'Drag to look around, mouse wheel to zoom', 'Phones: tap to walk, drag to look, pinch to zoom'],
