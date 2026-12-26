@@ -174,4 +174,25 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   check(t < 12, `dropping from 110 m takes ${t.toFixed(0)}s, and the parachute opens near the ground`);
   run(50); check(me.mode === MODE.foot, 'someone whose screen is asleep still comes down');
 }
+// Once you're out: a fast cloud, and zaps for 0.1.
+{
+  const { fly, SKY_SPEED, SKY_LOW, SKY_TOP } = await import('../src/games/build-royale/world');
+  const h = new Host(); h.fill = 3;
+  const id = h.join('Cloud');
+  for (let i = 0; i < 300; i++) { fake += 1000 / 30; h.tick(1 / 30); }
+  const p = h.players.get(id)!, q = [...h.players.values()].find((x) => x.bot)!;
+  for (const b of h.players.values()) if (b.bot) { b.mode = 3; b.ai!.think = 1e9; b.x = b.body.x = 100; b.z = b.body.z = 100; }
+  q.x = 0; q.z = 60; q.y = 40; q.hp = 100; q.shield = 0; p.dead = 1;
+  const c = { x: 0, y: w.height(0, 40), z: 40, vy: 0, ground: false };
+  for (let i = 0; i < 90; i++) fly(w, c, 0, 0, 0, 0, 0, SKY_SPEED, 1 / 30);
+  check(c.y >= w.height(c.x, c.z) + SKY_LOW - 0.1, 'a cloud floats up into the sky');
+  const z0 = c.z; for (let i = 0; i < 30; i++) fly(w, c, 0, 0, 1, 0, 1, SKY_SPEED, 1 / 30);
+  check(c.z - z0 > 18 && c.y <= SKY_TOP, 'and it is fast');
+  const zap = (hy: number) => { fake += 200; const oy = 61.4, oz = 40, dy = 40 + hy - oy; h.handle(id, { t: 'p', x: 0, y: 60, z: 40, yaw: 0, pitch: 0, slot: 0, m: 3 }); h.handle(id, { t: 'atk', slot: 0, ox: 0, oy, oz, dx: 0, dy, dz: 20 }); };
+  zap(0.6); check(Math.abs(q.hp - 99.9) < 1e-6, `a zap does 0.1 damage (${q.hp.toFixed(1)} left)`);
+  zap(1.4); check(Math.abs(q.hp - 99.8) < 1e-6, 'a headshot too');
+  h.handle(id, { t: 'p', x: 0, y: w.height(0, 40), z: 40, yaw: 0, pitch: 0, slot: 0, m: 3 }); fake += 200; h.handle(id, { t: 'atk', slot: 0, ox: 0, oy: w.height(0, 40) + 1.4, oz: 40, dx: 0, dy: 40.6 - w.height(0, 40) - 1.4, dz: 20 });
+  check(Math.abs(q.hp - 99.8) < 1e-6, 'but only from the sky');
+  h.newRound(); check(!p.dead && h.held(p) !== WEAPONS.findIndex((x) => x.id === 'zap'), 'the next round puts you back in the game');
+}
 if (bad) { console.error(`${bad} check(s) failed`); process.exit(1); }

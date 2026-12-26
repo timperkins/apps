@@ -166,3 +166,8 @@
 .ri.touch .ri-track { border-width: 2px; } .ri.touch .ri-bar b { width: 36px; font-size: 17px; padding-left: 6px; } .ri.touch .ri-bar.sh b { font-size: 15px; } .ri.touch .ri-life { gap: 4px; }
 /* aim assist or the Aimbot mod has found someone */
 .ri-cross.lock:not(.scope), .ri-cross.lock:not(.scope) u { background: #ff3b4e; } .ri-cross.lock:not(.scope)::after { content: ''; position: absolute; inset: -17px; border: 2px solid #ff3b4e; border-radius: 50%; }
+/* out: the card shrinks to its buttons so you can see from your cloud */
+.ri-out.mini { padding: 6px 8px; background: rgba(20, 30, 60, .6); top: 86px; } .ri-out.mini .big { display: none; }
+.ri-gone .ri-slots, .ri-gone .ri-build, .ri-gone .ri-life, .ri-gone .ri-hint, .ri-gone .ri-tuse, .ri-gone .ri-trel, .ri-gone .ri-tlow { display: none !important; }
+.ri-out { width: max-content; max-width: min(92vw, 560px); box-sizing: border-box; } .ri-out .keys { color: #bfe6ff; } .ri-out.mini button { font-size: 15px; padding: 6px 12px; }
+.ri.touch .ri-out { top: 72px; font-size: 17px; padding: 8px 12px; max-width: 300px; } .ri.touch .ri-out small { font-size: 12px; margin: 2px 0 5px; }

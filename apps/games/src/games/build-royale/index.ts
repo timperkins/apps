@@ -20,7 +20,7 @@ import {
   grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
 import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, partsOf, rayPart, type Piece, type Spec } from './builds';
-import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, type Body, type Slide, type Surf } from './world';
+import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SKY_FAST, SKY_SPEED, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, fly, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
@@ -29,13 +29,13 @@ import { sound } from './audio';
 const GAME_ID = 'build-royale', TITLE = 'Build Royale';
 const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing' };
+const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing', zap: 'laser' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
 /** Little drawings of the four pieces, the edit tool and the pickaxe. */
 const ICONS = [
   '<rect x="4" y="5" width="18" height="16"/><path d="M4 10h18M4 16h18M13 5v5M8 10v6M17 10v6M13 16v5"/>', '<path d="M2 15l11-6 11 6-11 6z"/><path d="M7.500 12l11 6"/>', '<path d="M3 21h20V6z"/>', '<path d="M13 5l10 14-10 3L3 19z"/><path d="M13 5v17"/>',
 ].map((p) => `<svg viewBox="0 0 26 26" fill="#e6c98e" stroke="#fff" stroke-width="1.600" stroke-linejoin="round">${p}</svg>`);
-const PICK = wid('pickaxe');
+const PICK = wid('pickaxe'), ZAP = wid('zap');
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const game: GameModule = {
@@ -121,9 +121,17 @@ const game: GameModule = {
     let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || `Islander ${Math.floor(Math.random() * 900 + 100)}`;
     const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(localStorage.getItem(k) ?? d); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
     let fill = num(FILL_KEY, 24, 2, 32), skill = num(SKILL_KEY, 1, 0, 2) as Skill, aimbot = false;
-    const held = () => WEAPONS[slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
+    /** Out of the round: on a cloud, or watching someone instead. */
+    let watching = false, wasDead = false, aloft = false;
+    const flying = () => !!myDead && !watching;
+    const held = () => WEAPONS[myDead ? ZAP : slot === PICK_SLOT || building >= 0 || editing ? PICK : slots[slot]?.w ?? 0];
 
     const faceIsland = () => { yaw = surfer(surf, 0, 0).yaw; pitch = -0.22; };
+
+    let outTimer = 0;
+    const cloudKeys = touchMode ? 'Fly your cloud and zap people with 💥' : 'W A S D fly · Space up · Ctrl down · Shift faster · Click to zap';
+    function drawOut() { const b = outEl.querySelector('[data-a="watch"]'); if (b) b.textContent = `${watching ? '☁️ Back to my cloud' : '👀 Watch someone'}${touchMode ? '' : ' (E)'}`; }
+    function toggleWatch() { watching = !watching; if (watching) { watchId = -1; nextWatch(); } drawOut(); }
 
     // ---------- messages from the host ----------
     function apply(m: ToFriend) {
@@ -133,7 +141,7 @@ const game: GameModule = {
         case 'state': {
           const was = phase, wasRound = round;
           phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round; aimbot = !!m.aimbot;
-          if (round !== wasRound) { kills = 0; watchId = -1; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
+          if (round !== wasRound) { kills = 0; watchId = -1; watching = false; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
           if (phase === 'fight' && was === 'start' && round === wasRound) { banner('🌊 WHOOSH!', touchMode ? 'Drag to steer your parachute · tap ⤒ to drop, tap again to open it' : 'W A S D steers your parachute · Space lets go to drop, Space again opens it', 5); sound('wave'); sound('go'); }
           break;
         }
@@ -188,7 +196,7 @@ const game: GameModule = {
             const mine = m.by === myId && m.c !== myId, head = !!((m.w ?? 0) & 1);
             if (mine || m.c === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, `${m.r}`, m.c === myId ? '#ff6a5a' : (m.w ?? 0) & 2 ? '#4ab4ff' : head ? '#ffd91f' : '#5fe34a', head);
             if (near) view.puff(m.x, m.y, m.z, (m.w ?? 0) & 2 ? 0x4ab4ff : head ? 0xffd91f : 0x5fe34a, 1.5, 0.09);
-            if (m.c === myId) sound('hurt');
+            if (m.c === myId) { if ((m.r ?? 1) >= 1) sound('hurt'); }
             else if (mine) { sound(head ? 'head' : 'hit'); markEl.className = `ri-mark${head ? ' head' : ''}`; void markEl.offsetWidth; markEl.classList.add('on'); }
           } else if (m.k === 'shot' && m.a) {
             if (d > 220) break;
@@ -215,7 +223,9 @@ const game: GameModule = {
         case 'out': {
           outEl.hidden = false;
           watchId = m.byId;
-          outEl.innerHTML = `You placed #${m.place}!<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><button data-a="watch">👀 Watch someone else</button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
+          outEl.innerHTML = `<div class="big">You placed #${m.place}!<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><small class="keys">☁️ ${cloudKeys}</small></div><button data-a="watch"></button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
+          outEl.classList.remove('mini'); clearTimeout(outTimer); outTimer = window.setTimeout(() => outEl.classList.add('mini'), 6000);
+          watching = false; drawOut();
           setBag(false); zoom = false; busy = null; building = -1; editing = null;
           recordStat(GAME_ID, 'Rounds played');
           break;
@@ -521,7 +531,7 @@ const game: GameModule = {
         c.save(); c.translate(X(s.x), Z(s.z)); c.rotate(-s.yaw); c.strokeStyle = '#fff'; c.lineWidth = big ? 7 : 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-half, -icon * 0.6); c.quadraticCurveTo(0, -icon * 0.2, half, -icon * 0.6); c.stroke(); c.restore();
         c.setLineDash([10, 8]); c.lineWidth = big ? 4 : 3; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(s.x), Z(s.z)); c.lineTo(X(surf[0] + surf[2] * 73), Z(surf[1] + surf[3] * 73)); c.stroke(); c.setLineDash([]);
       }
-      const w = myDead ? shown(watchId) : null, mx = w ? w.x : body.x, mz = w ? w.z : body.z;
+      const w = myDead && watching ? shown(watchId) : null, mx = w ? w.x : body.x, mz = w ? w.z : body.z;
       c.save(); c.translate(X(mx), Z(mz)); c.rotate(Math.PI - (w ? w.yaw : yaw)); c.scale(big ? 1.5 : 1.35, big ? 1.5 : 1.35);
       c.fillStyle = '#ffe14a'; c.strokeStyle = '#1b2433'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
     }
@@ -569,7 +579,7 @@ const game: GameModule = {
       else if (a === 'close-menu') menuEl.hidden = true;
       else if (a === 'aimbot') { if (host) { host.setAimbot(!host.aimbot); localStorage.setItem(AIMBOT_KEY, host.aimbot ? '1' : '0'); flush(); showMenu(); } }
       else if (a === 'full') void fullScreen();
-      else if (a === 'watch') nextWatch();
+      else if (a === 'watch') toggleWatch();
       else if (a === 'fill-' || a === 'fill+') {
         fill = Math.max(2, Math.min(32, fill + (a === 'fill+' ? 2 : -2)));
         localStorage.setItem(FILL_KEY, String(fill));
@@ -619,7 +629,7 @@ const game: GameModule = {
     const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
     const popOpen = () => !inviteEl.hidden || !menuEl.hidden;
     /** Ctrl+W closes a tab and Ctrl+1 changes it, and a page can't stop that. In full screen it can, in browsers that let it. */
-    const guard = (e: BeforeUnloadEvent) => { if (keys.has('control') && !hud.hidden && !myDead) { keys.clear(); e.preventDefault(); } };
+    const guard = (e: BeforeUnloadEvent) => { if (keys.has('control') && !hud.hidden) { keys.clear(); e.preventDefault(); } };
     addEventListener('beforeunload', guard);
     async function fullScreen() {
       menuEl.hidden = true;
@@ -657,13 +667,13 @@ const game: GameModule = {
       else if (k === 'v') build(KIND.cone);
       else if (k === 'f') edit();
       else if (k === 'g') setSlot(PICK_SLOT);
-      else if (k === 'e') use();
+      else if (k === 'e') { if (myDead) toggleWatch(); else use(); }
       else if (k === 'r') reload();
       else if (k === 'h') { if (slots[slot] && building < 0 && !editing) send({ t: 'drop', slot }); }
       else if (k === 'm') mapEl.hidden = !mapEl.hidden;
       else if (k === 'tab') setBag(!bag);
       else if (k === ' ') jumpFresh = true;
-      if (myDead && (k === ' ' || k === 'arrowright')) nextWatch();
+      if (watching && myDead && (k === ' ' || k === 'arrowright')) nextWatch();
     };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKey);
@@ -673,7 +683,7 @@ const game: GameModule = {
     canvas.addEventListener('mousedown', (e) => {
       if (touchMode || popOpen()) return;
       if (document.pointerLockElement !== canvas) { setBag(false); canvas.requestPointerLock?.(); return; }
-      if (e.button === 0) { atkHeld = atkFresh = true; if (myDead) nextWatch(); }
+      if (e.button === 0) { atkHeld = atkFresh = true; if (myDead && watching) nextWatch(); }
       if (e.button === 2) { if (editing) editing.m = startMask(editing.id); else if (building < 0) zoom = true; }
     });
     const onUp = (e: MouseEvent) => { if (touchMode) return; if (e.button === 0) atkHeld = false; if (e.button === 2) zoom = false; };
@@ -718,7 +728,7 @@ const game: GameModule = {
       b.addEventListener('touchend', (e) => { e.preventDefault(); off(); });
       b.addEventListener('touchcancel', off);
     };
-    hold('.ri-tatk', () => { atkHeld = atkFresh = true; if (myDead) nextWatch(); }, () => { atkHeld = false; });
+    hold('.ri-tatk', () => { atkHeld = atkFresh = true; if (myDead && watching) nextWatch(); }, () => { atkHeld = false; });
     hold('.ri-tjump', () => { touchJump = jumpFresh = true; }, () => { touchJump = false; });
     hold('.ri-tlow', () => { touchLow = !touchLow; }, () => {});
     hold('.ri-tuse', () => use(), () => {});
@@ -836,7 +846,7 @@ const game: GameModule = {
     }
     function findTarget(): { id: number; x: number; y: number; z: number; d: number } | null {
       const wp = held();
-      if (myDead || mode !== MODE.foot || phase !== 'fight' || building >= 0 || editing || wp.kind === 'melee' || wp.kind === 'heal') { locked = -1; return null; }
+      if (myDead ? !flying() || !aloft : mode !== MODE.foot || phase !== 'fight' || building >= 0 || editing || wp.kind === 'melee' || wp.kind === 'heal') { locked = -1; return null; }
       const cam = view.camera.position, ox = body.x, oy = body.y + (low ? 0.9 : 1.4), oz = body.z, lx = Math.sin(yaw) * Math.cos(pitch), ly = Math.sin(pitch), lz = Math.cos(yaw) * Math.cos(pitch);
       let best: ReturnType<typeof findTarget> = null, score = aimbot ? 0.72 : 0.982; // about 45 degrees round the crosshair, or 11
       for (let i = 0; i < others.length; i += PS) {
@@ -892,16 +902,26 @@ const game: GameModule = {
       if (wp.kind === 'hit') pitch = Math.min(1.15, pitch + Math.min(0.022, wp.dmg * wp.pellets * 0.00022) * (view.fov / 70)); // a little kick
     }
 
+    /** From your cloud: tiny zaps at whoever is under the crosshair. */
+    function zap() {
+      const t = now();
+      if (t < cdUntil || phase !== 'fight' || !aloft) return;
+      const ox = body.x, oy = body.y + 1.4, oz = body.z, at = aimbot ? findTarget() : null, p = at ?? view.aimPoint(myId, touchMode ? 2.2 : 1.6, eyeSkip());
+      cdUntil = t + WEAPONS[ZAP].cd; swing++;
+      sound(soundOf(ZAP));
+      send({ t: 'atk', slot, ox, oy, oz, dx: p.x - ox, dy: p.y - oy, dz: p.z - oz });
+    }
+
     // who to watch while you're out
     function shown(id: number): ShownP | null {
       for (let i = 0; i < others.length; i += PS) if (others[i] === id) return row(i);
       return null;
     }
     function row(i: number): ShownP | null {
-      const r = roster.get(others[i]);
+      const r = roster.get(others[i]), ghost = !!r && !r.bot && !!others[i + 11];
       return r ? {
         id: others[i], me: false, name: r.name, look: r.look, x: others[i + 1] / 100, y: others[i + 2] / 100, z: others[i + 3] / 100, yaw: others[i + 4] / 100, pitch: others[i + 5] / 100,
-        hp: others[i + 6], shield: others[i + 7], weapon: others[i + 8], swing: others[i + 10], dead: !!others[i + 11], mode: others[i + 12], low: others[i + 13],
+        hp: others[i + 6], shield: others[i + 7], weapon: others[i + 8], swing: others[i + 10], dead: !!others[i + 11], mode: ghost ? MODE.foot : others[i + 12], low: ghost ? 0 : others[i + 13], ghost,
       } : null;
     }
     function nextWatch() {
@@ -935,7 +955,7 @@ const game: GameModule = {
       }
       const blocked = popOpen();
       let fwd = 0, side = 0, jump = false;
-      if (!blocked && !myDead) {
+      if (!blocked && (!myDead || flying())) {
         if (keys.has('w') || keys.has('arrowup')) fwd += 1;
         if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
         // only the mouse turns the camera: the arrow keys walk, like W A S D
@@ -990,6 +1010,10 @@ const game: GameModule = {
           }
         }
       }
+      if (myDead && !wasDead) { body = { ...body, vy: 0, ground: false }; kbx = kbz = 0; if (outEl.hidden) banner('☁️ Up you go!', cloudKeys, 5); sound('pop'); }
+      wasDead = !!myDead;
+      hud.classList.toggle('ri-gone', !!myDead);
+      if (flying()) aloft = fly(world, body, yaw, pitch, fwd, side, blocked ? 0 : (jump ? 1 : 0) - (keys.has('control') ? 1 : 0), keys.has('shift') || stickId >= 0 && fwd > 0.95 ? SKY_FAST : SKY_SPEED, dt);
       if (mode !== MODE.foot || myDead) { low = LOW.stand; sliding = null; touchLow = false; body.low = false; }
       dip += ((low === LOW.slide ? 0.75 : low ? 0.55 : 0) - dip) * Math.min(1, dt * 14);
       // steps are half a meter each: glide up them instead of hopping
@@ -1012,7 +1036,7 @@ const game: GameModule = {
       if (!blocked && (atkHeld || atkFresh) && editing && cutting) editClick(cutting);
       else if (!blocked && (atkHeld || atkFresh) && building >= 0) place();
       // a quick press right after switching slots still counts
-      else if (!blocked && (atkHeld || atkFresh)) attack();
+      else if (!blocked && (atkHeld || atkFresh)) { if (flying()) zap(); else attack(); }
       if (!atkHeld && (blocked || t >= cdUntil || cdUntil - t > 0.2)) atkFresh = false;
       // an empty gun reloads by itself
       if (!busy && building < 0 && !editing && t > cdUntil + 0.1 && held().mag && slots[slot]!.n === 0) reload();
@@ -1025,11 +1049,12 @@ const game: GameModule = {
         const s = row(i);
         if (!s) continue;
         list.push(s);
-        if (s.id === watchId && !s.dead) watched = s;
+        if (watching && myDead && s.id === watchId && !s.dead) watched = s;
       }
+      const zooming = zoom && (myDead ? flying() : mode === MODE.foot);
       const scoped = zoom && !myDead && mode === MODE.foot && held().zoom <= 28;
-      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, mode, low: body.climb ? LOW.climb : low });
-      if (myDead && !watched) nextWatch();
+      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, ghost: flying(), mode: myDead ? MODE.foot : mode, low: body.climb ? LOW.climb : low });
+      if (myDead && watching && !watched) nextWatch();
       view.setPeople(list, dt);
       view.setBuilds(dt);
       if (editing && cutting) {
@@ -1043,13 +1068,13 @@ const game: GameModule = {
       }
       view.setChests(openChests);
       view.setProjectiles(pr);
-      view.fov = zoom && !myDead && mode === MODE.foot ? held().zoom : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : sliding ? 78 : 70;
+      view.fov = zooming ? held().zoom : flying() ? 76 : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : sliding ? 78 : 70;
       crossEl.classList.toggle('scope', scoped);
-      crossEl.hidden = mode !== MODE.foot || !!myDead;
+      crossEl.hidden = myDead ? !flying() : mode !== MODE.foot;
       if (watched) {
         let d = watched.yaw - watchYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); watchYaw += d * Math.min(1, dt * 6);
         view.frame(dt, { x: watched.x, y: watched.y, z: watched.z, yaw: watchYaw, pitch: -0.12, dist: watched.mode === MODE.foot ? 4.6 : 9 });
-      } else view.frame(dt, { x: body.x, y: seenY, z: body.z, yaw, pitch, dist: mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: mode === MODE.foot && !scoped ? 0.75 : 0, up: 1.6 - dip, wave: mode === MODE.surf });
+      } else view.frame(dt, { x: body.x, y: seenY, z: body.z, yaw, pitch, dist: flying() ? (zoom ? 2 : 5) : mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: (mode === MODE.foot || flying()) && !scoped ? 0.75 : 0, up: 1.6 - dip, wave: !myDead && mode === MODE.surf });
 
       busyEl.hidden = !busy || !!myDead;
       if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
@@ -1087,7 +1112,7 @@ const game: GameModule = {
     // for testing by hand and in scripts
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('ritest')) {
       (window as unknown as { __ri: unknown }).__ri = {
-        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
+        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, aloft, watching, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
         go: (x: number, z: number, y?: number, ya = yaw, pi = pitch) => { mode = MODE.foot; yaw = ya; pitch = pi; body = { x, y: y ?? world.floorAt(x, z, 60), z, vy: 0, ground: true }; },
         stop: () => cancelAnimationFrame(raf), frame,
       };
