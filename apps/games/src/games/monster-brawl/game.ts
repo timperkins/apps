@@ -400,7 +400,7 @@ export class Game {
     f.hitstun -= dt;
     f.frozen -= dt;
     if (this.mine(f, 'giant')) f.giant = Math.max(f.giant, 1);
-    const speed = d.speed * (1 + this.card(f, 'speed') * 0.08) * (this.mine(f, 'fast') ? 1.5 : 1) * (!f.human && modOn('sleepy') ? 0.5 : 1) * (f.fast > 0 ? 1.45 : 1) * (f.giant > 0 ? 0.9 : 1);
+    const speed = d.speed * (1 + this.card(f, 'speed') * 0.08) * (this.mine(f, 'fast') ? 1.5 : 1) * (this.mine(f, 'tiny') ? 1.25 : 1) * (!f.human && modOn('sleepy') ? 0.5 : 1) * (f.fast > 0 ? 1.45 : 1) * (f.giant > 0 ? 0.9 : 1);
     const ice = this.theme === 'ice';
 
     if (f.specialT > 0) {

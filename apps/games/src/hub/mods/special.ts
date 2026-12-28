@@ -19,7 +19,7 @@ const rich = p('rich', '💰', 'Rich', 'You get five times the money.');
 const magnet = p('magnet', '🧲', 'Magnet', 'Everything you can pick up flies to you.');
 const moon = p('moon', '🌙', 'Moon jumps', 'Jump much higher and float down.');
 const sleepy = (who: string) => p('sleepy', '😴', `Sleepy ${who}`, `The ${who} are half as fast.`);
-const bigheads: Own = { id: 'bigheads', icon: '🎈', name: 'Big heads', note: 'Everyone else has a giant head.' };
+const bigheads = p('bigheads', '🎈', 'Big heads', 'Everyone else has a giant head, so they’re much easier to hit.');
 
 const tankExtras: GameExtras = {
   mods: [
@@ -165,7 +165,7 @@ export const EXTRAS: Record<string, GameExtras> = {
       p('god', '😇', 'Can’t be hurt', 'Hits do nothing and falling costs no lives.'),
       mega, quick, moon, sleepy('bots'),
       p('giant', '🦖', 'Always giant', 'Your monster is giant the whole fight.'),
-      p('tiny', '🐜', 'Tiny', 'Your monster is really small.'),
+      p('tiny', '🐜', 'Small and speedy', 'Your monster is small, fast and hard to hit, and hits just as hard.'),
       p('fast', '👟', 'Fast feet', 'Your monster runs much faster.'),
       p('crates', '📦', 'Crate rain', 'Power-up crates fall all the time.'),
     ],
@@ -272,7 +272,8 @@ export const EXTRAS: Record<string, GameExtras> = {
   'haunted-house': CLICKER,
   'big-little-life': {
     mods: [
-      p('lucky', '🍀', 'Always lucky', 'Every 🎲 choice goes well.'), rich, moon, bigheads,
+      p('lucky', '🍀', 'Always lucky', 'Every 🎲 choice goes well.'), rich, moon,
+      p('kind', '💖', 'Soft landings', 'No choice ever makes you less happy, smart, brave or kind.'),
       p('turbo', '💨', 'Super speed', 'They walk nearly twice as fast.'),
     ],
   },

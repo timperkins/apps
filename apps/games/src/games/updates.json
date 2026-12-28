@@ -4,7 +4,8 @@
   "updates": [
    {
     "d": "2026-12-23",
-    "t": "Snowball Town: a new game where you roll up a whole town, then fight as snowmen"
+    "t": "Snowball Town, a new game",
+    "pr": 670
    }
   ]
  },
@@ -31,6 +32,11 @@
  "zero-to-king": {
   "out": "2026-12-23",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
    {
     "d": "2026-12-23",
     "t": "Zero to King: people really walk now, with legs that step and arms that swing",
@@ -87,6 +93,10 @@
   "out": "2026-12-23",
   "updates": [
    {
+    "d": "2026-12-28",
+    "t": "Every mod helps now"
+   },
+   {
     "d": "2026-12-23",
     "t": "Add Big Little Life, a game where you watch over somebody's whole life",
     "pr": 626
@@ -116,6 +126,11 @@
  "stack-siege": {
   "out": "2026-12-19",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
    {
     "d": "2026-12-23",
     "t": "The blocky characters in School Life, Castle Wars, Leviathan Lure and Party",
@@ -312,6 +327,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
+   {
+    "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
     "pr": 600
    },
@@ -426,15 +446,18 @@
   "updates": [
    {
     "d": "2026-12-26",
-    "t": "When you're knocked out, you fly a fast cloud over the island and zap people for 1 damage"
+    "t": "Build Royale: zap from a cloud once you're out",
+    "pr": 677
    },
    {
     "d": "2026-12-26",
-    "t": "Edits are much cleaner and finish by themselves when you let go, drag things out of your slots to drop them, press Ctrl in the air to land in a slide, see how many planks each hit gives, white hit numbers when there's no shield, crossbow bolts that fly straight, and a red dot in the sniper scope"
+    "t": "Build Royale: cleaner edits with auto confirm, drag out to drop, slide out of the air",
+    "pr": 676
    },
    {
     "d": "2026-12-26",
-    "t": "Build walls, floors, ramps and cones and edit them, climb ledges, slide and crouch, use a pickaxe; aiming is easier, there's an aimbot mod in the menu, bots are a little worse, stairs don't catch you, damage numbers show shield, head and body hits in their own colors, and the health and shield bars have a new look"
+    "t": "Build Royale: building, editing, mantling, slide and crouch, aimbot mod, new bars",
+    "pr": 597
    },
    {
     "d": "2026-12-23",
@@ -451,6 +474,10 @@
  "battle": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2026-12-28",
+    "t": "Every mod helps now"
+   },
    {
     "d": "2026-12-23",
     "t": "Fix what might ruin 9 more games (batch 2)",
@@ -492,6 +519,11 @@
   "out": "2026-12-15",
   "updates": [
    {
+    "d": "2026-12-26",
+    "t": "Room for a gigantic army, and castles only crack after 12 hours",
+    "pr": 675
+   },
+   {
     "d": "2026-12-23",
     "t": "Fix what might ruin 9 more games (batch 2)",
     "pr": 662
@@ -531,6 +563,10 @@
  "zombie-invasion": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-28",
+    "t": "Every mod helps now"
+   },
    {
     "d": "2026-12-23",
     "t": "Fix what might ruin 9 more games (batch 2)",
@@ -636,6 +672,11 @@
  "zomby-defender": {
   "out": "2026-12-14",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
    {
     "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
@@ -748,6 +789,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
+   {
+    "d": "2026-12-23",
     "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
     "pr": 640
    },
@@ -798,6 +844,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for five more games (batch 6)",
     "pr": 613
    },
@@ -846,6 +897,11 @@
  "school-life": {
   "out": "2026-12-11",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
    {
     "d": "2026-12-23",
     "t": "The blocky characters in School Life, Castle Wars, Leviathan Lure and Party",
@@ -932,6 +988,11 @@
   "out": "2026-12-06",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
+   {
     "d": "2026-12-09",
     "t": "Break rival bakeries, they repair in 1-2 minutes",
     "pr": 419
@@ -993,6 +1054,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
+   {
+    "d": "2026-12-23",
     "t": "CTF flags are alive and scream when you run",
     "pr": 635
    },
@@ -1016,6 +1082,11 @@
  "tanks": {
   "out": "2026-12-08",
   "updates": [
+   {
+    "d": "2026-12-26",
+    "t": "Driving again after a knockout keeps half your levels",
+    "pr": 674
+   },
    {
     "d": "2026-12-23",
     "t": "Power towers to capture, gadgets, and smarter bots",
@@ -1113,6 +1184,11 @@
  "tower-defence": {
   "out": "2026-12-01",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
    {
     "d": "2026-12-23",
     "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
@@ -1385,6 +1461,11 @@
   "out": "2026-11-17",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
+   {
     "d": "2026-11-24",
     "t": "Jobville, play together with up to 4 players in the same village",
     "pr": 193
@@ -1539,6 +1620,11 @@
   "out": "2026-11-26",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
+   {
     "d": "2026-11-26",
     "t": "Enchantment pictures and 10 new effect enchantments",
     "pr": 227
@@ -1558,6 +1644,11 @@
  "tiny-kingdoms": {
   "out": "2026-11-26",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
    {
     "d": "2026-12-23",
     "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
@@ -1640,6 +1731,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
+   {
+    "d": "2026-12-23",
     "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",
     "pr": 640
    },
@@ -1705,6 +1801,11 @@
  "shadowpaw": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
    {
     "d": "2026-12-02",
     "t": "Add Shadowpaw, a raccoon heist sneaking game",
@@ -1816,6 +1917,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
     "pr": 607
    },
@@ -1834,6 +1940,11 @@
  "a-new-island": {
   "out": "2026-11-28",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
    {
     "d": "2026-11-28",
     "t": "A New Island: maze, Champion's Armor and a tougher Gloom Dragon",
@@ -1876,6 +1987,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
+   {
+    "d": "2026-12-23",
     "t": "Play together in 5 more games, up to 8 players",
     "pr": 621
    },
@@ -1889,6 +2005,11 @@
  "lava-leap": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
    {
     "d": "2026-12-23",
     "t": "Play together in 5 more games, up to 8 players",
@@ -1911,6 +2032,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
+   {
+    "d": "2026-12-23",
     "t": "Clicker music, half-second song change, and fix games that stayed silent",
     "pr": 631
    },
@@ -1924,6 +2050,15 @@
  "monster-brawl": {
   "out": "2026-11-29",
   "updates": [
+   {
+    "d": "2026-12-28",
+    "t": "Every mod helps now"
+   },
+   {
+    "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
    {
     "d": "2026-12-23",
     "t": "Power cards and a bigger Advanced mode for eight arcade games",
@@ -1995,6 +2130,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Jarlings, a creature-catching turn-based battle game",
     "pr": 316
@@ -2004,6 +2144,11 @@
  "skystitch": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for five more games (batch 6)",
@@ -2020,6 +2165,11 @@
   "out": "2026-12-02",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
+   {
     "d": "2026-12-02",
     "t": "Add Breezy Isle, a chill tiny island builder",
     "pr": 318
@@ -2029,6 +2179,11 @@
  "puttpocalypse": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin eight more games",
+    "pr": 668
+   },
    {
     "d": "2026-12-23",
     "t": "Advanced mode for six more games (batch 5)",
@@ -2194,6 +2349,11 @@
  "fold-and-float": {
   "out": "2026-12-02",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin seven more games",
+    "pr": 669
+   },
    {
     "d": "2026-12-23",
     "t": "Clicker music, half-second song change, and fix games that stayed silent",
@@ -2419,6 +2579,11 @@
   "out": "2026-12-05",
   "updates": [
    {
+    "d": "2026-12-23",
+    "t": "Fix what might ruin ten more games",
+    "pr": 672
+   },
+   {
     "d": "2026-12-05",
     "t": "Add Catch it! pet-catching game"
    }
@@ -2441,6 +2606,11 @@
  "beat-bop": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
    {
     "d": "2026-12-23",
     "t": "Clicker music, half-second song change, and fix games that stayed silent",
@@ -2476,6 +2646,11 @@
   "updates": [
    {
     "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
+   {
+    "d": "2026-12-23",
     "t": "Advanced mode for nine more games",
     "pr": 601
    },
@@ -2488,6 +2663,11 @@
  "waddle-road": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2026-12-23",
+    "t": "Fix ten more things that could ruin a game",
+    "pr": 667
+   },
    {
     "d": "2026-12-23",
     "t": "Play together in 5 more games, up to 8 players",

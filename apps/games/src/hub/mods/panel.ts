@@ -3,7 +3,9 @@ import type { GameEntry } from '../../games/types';
 import { holdGame, releaseGame } from '../escmenu';
 import { hasAim } from './aim';
 import { advSave, levelOf, setAdvanced, titleOf } from './advanced';
-import { GROUPS, MODS, type Mod } from './list';
+import { controlsOf } from './know';
+import { GROUPS, LOOKS, MODS, type Mod } from './list';
+import { bigCanvas } from './effects';
 import { EXTRAS } from './special';
 import { isTouch, onTap } from './tap';
 import { isPower, modPicked, modsOn, setMod, setMods, setSetting, settings, withOthers, type Quality } from './state';
@@ -14,15 +16,26 @@ export const setRestart = (f: () => void) => { restart = f; };
 export const modsPanelOpen = () => !!box;
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** Can this one help in this game, on this device? */
+function fits(m: Mod, id: string) {
+  if (m.needs === 'keyboard') return !isTouch();
+  if (m.needs === 'controls') return controlsOf(id).length > 0;
+  if (m.needs === 'cards') return !!EXTRAS[id]?.advanced?.some((l) => /power card/.test(l));
+  if (m.needs === 'picture') {
+    try { return [document, ...Array.from(document.querySelectorAll('iframe'), (f) => f.contentDocument)].some((d) => d && bigCanvas(d)); } catch { return false; }
+  }
+  return true;
+}
+
 /** Every mod this game has: its own first, then the ones all games share. */
 export function modsFor(id: string): Mod[] {
   const own = (EXTRAS[id]?.mods ?? []).map((m) => ({ ...m, group: 'game' as const }));
-  return [...own, ...MODS.map((m) => (m.id === 'aim' && !hasAim() ? { ...m, name: 'Aim assist for taps', note: 'A tap that just misses a button still presses it.' } : m))];
+  return [...own, ...MODS.filter((m) => fits(m, id)).map((m) => (m.id === 'aim' && !hasAim() ? { ...m, name: 'Aim assist for taps', note: 'A tap that just misses a button still presses it.' } : m))];
 }
 
-function pick(list: Mod[], m: Mod) {
+function pick(m: Mod) {
   const v = !modPicked(m.id);
-  if (v && m.one) for (const o of list) if (o.one === m.one && o.id !== m.id && modPicked(o.id)) setMod(o.id, false);
+  if (v && m.one) for (const o of [...MODS, ...LOOKS]) if (o.one === m.one && o.id !== m.id && modPicked(o.id)) setMod(o.id, false);
   setMod(m.id, v);
 }
 
@@ -54,12 +67,12 @@ export function openModsPanel(entry: GameEntry) {
       <h3>Settings</h3>
       <div class="mods-row"><span>Graphics</span>${q('basic', 'Basic')}${q('pretty', 'Pretty')}${q('ultra', 'Ultra glow')}</div>
       ${range('bright', 'Brightness', 50, 150)}${range('color', 'Colors', 0, 200)}${range('volume', 'Game sound', 0, 100)}
-      <div class="mods-bar"><span>${list.length} mods, ${modsOn().filter((i) => list.some((m) => m.id === i)).length} on</span>
+      <div class="mods-bar"><span>${list.length} helpful mods, ${modsOn().filter((i) => list.some((m) => m.id === i)).length} on</span>
         <button data-a="random">🎲 Surprise me</button><button data-a="none">🧹 All off</button></div>
       ${withOthers() ? '<p class="rules-goal">👥 Someone is playing with you, so mods that make you stronger or faster are resting.</p>' : ''}
       ${(Object.keys(GROUPS) as Mod['group'][]).map((g) => {
-        const l = list.filter((m) => m.group === g);
-        return l.length ? `<h3>${GROUPS[g]}</h3><div class="mods-list">${l.map((m) => `<button data-mod="${m.id}" aria-pressed="${modPicked(m.id)}" class="${modPicked(m.id) ? (withOthers() && isPower(m.id) ? 'rest' : 'on') : ''}"><i>${m.icon}</i><span><b>${esc(m.name)}</b><small>${esc(m.note)}</small></span></button>`).join('')}</div>` : '';
+        const l = [...list, ...LOOKS].filter((m) => m.group === g);
+        return l.length ? `<h3>${GROUPS[g]}</h3><div class="mods-list${g === 'look' ? ' show' : ''}">${l.map((m) => `<button data-mod="${m.id}" aria-pressed="${modPicked(m.id)}" class="${modPicked(m.id) ? (withOthers() && isPower(m.id) ? 'rest' : 'on') : ''}"><i>${m.icon}</i><span><b>${esc(m.name)}</b><small>${esc(m.note)}</small></span></button>`).join('')}</div>` : '';
       }).join('')}
       ${isTouch() ? '<p class="rules-foot"><button class="hub-btn small" data-a="close">▶ Keep playing</button></p>' : '<p class="rules-foot">Press <kbd>Esc</kbd> to keep playing</p>'}</div>`;
     box.querySelector('.rules-card')!.scrollTop = top;
@@ -73,14 +86,16 @@ export function openModsPanel(entry: GameEntry) {
     if (d.a === 'restart') { closeModsPanel(); restart(); return; }
     if (d.adv) setAdvanced(d.adv === '1');
     if (d.q) setSetting('quality', d.q as Quality);
+    const s0 = settings();
     if (d.a === 'none') setMods([]);
     if (d.a === 'random') {
-      const bag = list.filter((m) => m.id !== 'autoclick').sort(() => Math.random() - 0.5), got: Mod[] = [];
+      const looks = LOOKS.filter((m) => modPicked(m.id)).map((m) => m.id);
+      const bag = list.filter((m) => m.id !== 'autoclick' && m.id !== 'snail' && (m.group !== 'adv' || s0.advanced)).sort(() => Math.random() - 0.5), got: Mod[] = [];
       for (const m of bag) if (got.length < 4 && !got.some((o) => o.one && o.one === m.one)) got.push(m);
-      setMods(got.map((m) => m.id));
+      setMods([...got.map((m) => m.id), ...looks]);
     }
-    const m = d.mod && list.find((x) => x.id === d.mod);
-    if (m) pick(list, m);
+    const m = d.mod && [...list, ...LOOKS].find((x) => x.id === d.mod);
+    if (m) pick(m);
     draw();
   });
   box.addEventListener('input', (e) => {

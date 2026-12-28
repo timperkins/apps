@@ -81,7 +81,8 @@ export function canPick(L: Life, op: Opt) {
 export const chanceOf = (L: Life, op: Opt, lucky = false) => (!op.risk ? 1 : lucky ? 1 : clamp(0.6 + (L.st[op.risk.stat] - op.risk.hard) / 60, 0.25, 0.95));
 
 export interface Change { k: Stat | 'm'; n: number }
-export function apply(L: Life, e: string, rich = false): Change[] {
+/** kind: nothing goes down but money. */
+export function apply(L: Life, e: string, rich = false, kind = false): Change[] {
   const out: Change[] = [];
   for (const p of e.split(' ')) {
     const m = /^([hsbkm])([+-]\d+)$/.exec(p);
@@ -89,6 +90,7 @@ export function apply(L: Life, e: string, rich = false): Change[] {
     const k = m[1] as Change['k'];
     let n = Number(m[2]);
     if (k === 'm') { if (rich && n > 0) n *= 5; const before = L.money; L.money = Math.max(0, L.money + n); n = L.money - before; }
+    else if (kind && n < 0) continue;
     else { const before = L.st[k]; L.st[k] = clamp(before + (n > 0 ? n * 0.95 * (1 - before / 125) : n), 0, 100); n = Math.round(L.st[k]) - Math.round(before); }
     if (n) out.push({ k, n });
   }
@@ -125,10 +127,10 @@ export function befriend(L: Life, who: string, n: number) { L.pals[who] = Math.m
 export const palCount = (L: Life) => Object.values(L.pals).filter((v) => v >= 3).length;
 
 /** Runs a choice's effects: what it does to them, its flags and whether a risky one went well. */
-export function take(L: Life, op: Opt, opts: { lucky?: boolean; rich?: boolean } = {}): { out: Out; changes: Change[]; won: boolean | null } {
+export function take(L: Life, op: Opt, opts: { lucky?: boolean; rich?: boolean; kind?: boolean } = {}): { out: Out; changes: Change[]; won: boolean | null } {
   const won = op.risk ? Math.random() < chanceOf(L, op, opts.lucky) : null;
   const out: Out = won === false ? op.risk!.lose : op;
-  const changes = apply(L, out.e, opts.rich);
+  const changes = apply(L, out.e, opts.rich, opts.kind);
   const flags = won === false ? op.risk!.lose.f : op.f;
   for (const f of flags?.split(' ') ?? []) L.flags[f] = 1;
   if (won !== false) for (const c of op.do?.split(' ') ?? []) special(L, c);
@@ -136,7 +138,7 @@ export function take(L: Life, op: Opt, opts: { lucky?: boolean; rich?: boolean }
 }
 
 /** Picks choice `i` of an event and moves life on: a few years pass, and maybe a whole new stage starts. */
-export function choose(L: Life, id: string, i: number, opts: { lucky?: boolean; rich?: boolean } = {}): Result {
+export function choose(L: Life, id: string, i: number, opts: { lucky?: boolean; rich?: boolean; kind?: boolean } = {}): Result {
   const e = event(id), op = e.opts[i];
   const r = take(L, op, opts);
   const S = STAGES[L.stage];
@@ -179,13 +181,13 @@ export function ending(L: Life, have: readonly string[] = []): Ending {
 }
 
 /** A little thing around town: the first time it goes in the collection and pays a bit; after that it's just fun. */
-export function tryFun(L: Life, id: string, op?: Opt, opts: { rich?: boolean } = {}): { text: string; fx: string; changes: Change[]; fresh: boolean } {
+export function tryFun(L: Life, id: string, op?: Opt, opts: { rich?: boolean; kind?: boolean } = {}): { text: string; fx: string; changes: Change[]; fresh: boolean } {
   const f = FUNS.find((q) => q.id === id)!;
   const fresh = !L.funs.includes(id);
   if (fresh) L.funs.push(id);
   if (op) {
     for (const c of op.do?.split(' ') ?? []) special(L, c);
-    return { text: op.out, fx: op.fx, changes: fresh ? apply(L, op.e, opts.rich) : [], fresh };
+    return { text: op.out, fx: op.fx, changes: fresh ? apply(L, op.e, opts.rich, opts.kind) : [], fresh };
   }
-  return { text: pick(f.out!), fx: f.fx!, changes: fresh ? apply(L, f.e!, opts.rich) : [], fresh };
+  return { text: pick(f.out!), fx: f.fx!, changes: fresh ? apply(L, f.e!, opts.rich, opts.kind) : [], fresh };
 }

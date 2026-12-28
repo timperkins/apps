@@ -4,7 +4,6 @@ import { modOn } from './state';
 import { closest, hasAim } from './aim';
 import { hookFingers } from './fingers';
 import { onFrame, isPaused } from './clock';
-import { bigCanvas } from './effects';
 
 type W = Window & typeof globalThis;
 const hooked = new WeakSet<Window>();
@@ -35,22 +34,14 @@ const inGame = (t: EventTarget | null) => {
 };
 const isControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a, input, select, textarea, label');
 
-/** Bends a point the way the mods say. Returns null when nothing changes. */
+/** Pulls a point toward the closest target. Returns null when nothing changes. */
 function bend(x: number, y: number, w: W, target: EventTarget | null) {
-  let nx = x, ny = y;
-  if (modOn('mirror') || modOn('upside')) {
-    // a flipped page still says where its picture is, so flip inside the picture the game draws on
-    const el = (target as Element).tagName === 'CANVAS' ? (target as Element) : bigCanvas(w.document) ?? w.document.documentElement;
-    const r = el.getBoundingClientRect();
-    if (modOn('mirror')) nx = r.left + r.right - nx;
-    if (modOn('upside')) { nx = r.left + r.right - nx; ny = r.top + r.bottom - ny; }
-  }
   let ax = 0, ay = 0;
   if (modOn('aim') && hasAim() && !isControl(target) && !w.document.pointerLockElement) {
-    const p = closest(nx, ny, Math.min(130, w.innerWidth * 0.16));
-    if (p) { ax = (p.x - nx) * 0.85; ay = (p.y - ny) * 0.85; }
+    const p = closest(x, y, Math.min(130, w.innerWidth * 0.16));
+    if (p) { ax = (p.x - x) * 0.85; ay = (p.y - y) * 0.85; }
   }
-  return nx === x && ny === y && !ax && !ay ? null : { x: nx + ax, y: ny + ay, ax, ay };
+  return !ax && !ay ? null : { x: x + ax, y: y + ay, ax, ay };
 }
 
 function onPointer(e: MouseEvent) {
@@ -72,19 +63,12 @@ function onPointer(e: MouseEvent) {
       for (const f of moveFns) f(p);
     }
   }
-  if (w.document.pointerLockElement) {
-    if (!making) {
-      if (modOn('mirror')) set(e, 'movementX', -e.movementX);
-      if (modOn('upside')) { set(e, 'movementX', -e.movementX); set(e, 'movementY', -e.movementY); }
-    }
-    return;
-  }
+  if (w.document.pointerLockElement) return;
   const b = bend(p.x, p.y, w, e.target);
   if (!b) return;
-  // offsetX already follows a flipped page, so only the aim pull is added to it
   const ox = e.offsetX, oy = e.offsetY;
   for (const [k, v] of [['clientX', b.x], ['clientY', b.y], ['x', b.x], ['y', b.y], ['pageX', b.x + w.scrollX], ['pageY', b.y + w.scrollY]] as const) set(e, k, v);
-  if (b.ax || b.ay) { set(e, 'offsetX', ox + b.ax); set(e, 'offsetY', oy + b.ay); }
+  set(e, 'offsetX', ox + b.ax); set(e, 'offsetY', oy + b.ay);
 }
 
 function onTouch(e: TouchEvent) {
@@ -120,6 +104,7 @@ const KEYS: Record<string, [string, number]> = {
 };
 const BACK: Record<string, string> = { KeyW: 'KeyS', KeyS: 'KeyW', KeyA: 'KeyD', KeyD: 'KeyA', ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
 const TO_WASD: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD' };
+const TO_ARROWS: Record<string, string> = { KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight' };
 const FIRE = new Set(['Space', 'KeyF', 'KeyJ', 'KeyX', 'KeyZ']);
 
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
@@ -130,7 +115,7 @@ function onKeyEvent(e: KeyboardEvent) {
   if (making) return;
   let code = e.code;
   if (modOn('arrows') && TO_WASD[code]) code = TO_WASD[code];
-  if (modOn('reverse') && BACK[code]) code = BACK[code];
+  if (modOn('wasd') && TO_ARROWS[code]) code = TO_ARROWS[code];
   if (code !== e.code) {
     const [key, n] = KEYS[code];
     for (const [k, v] of [['code', code], ['key', key], ['keyCode', n], ['which', n]] as const) set(e, k, v);

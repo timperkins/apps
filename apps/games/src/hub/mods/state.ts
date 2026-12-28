@@ -75,6 +75,11 @@ export const isPower = (id: string) => power.has(id);
 export function setOthers(v: boolean) { if (v !== others) { others = v; tell(); } }
 export const withOthers = () => others;
 
+/** The game shows a menu: things on top of the picture wait until you play. */
+let menu = false;
+export const inMenu = () => menu;
+export function setMenu(v: boolean) { if (v !== menu) { menu = v; tell(); } }
+
 export function onMods(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 
 // ---------- things that happen in a game, for Advanced mode's missions ----------
@@ -96,10 +101,16 @@ export const perksTaken = () => ({ ...taken });
 export function setPerks(p: Record<string, number>) { taken = { ...p }; }
 /** Call when a new run starts. */
 export function resetPerks() { taken = {}; }
-/** Offers three random cards out of these. Does nothing outside Advanced mode or while friends are playing. */
+/** Offers three random cards (four with the One more card mod) out of these. Does nothing outside Advanced mode or while friends are playing. */
 export function offerCards(title: string, cards: Card[], after?: (id: string) => void) {
   if (!cur.advanced || others || !showCards) return;
-  const left = cards.filter((c) => (taken[c.id] ?? 0) < (c.max ?? 5)).sort(() => Math.random() - 0.5).slice(0, 3);
+  const left = cards.filter((c) => (taken[c.id] ?? 0) < (c.max ?? 5)).sort(() => Math.random() - 0.5).slice(0, modOn('fourth') ? 4 : 3);
   if (!left.length) return;
-  showCards(title, left, (c) => { taken[c.id] = (taken[c.id] ?? 0) + 1; after?.(c.id); });
+  showCards(title, left, (c) => {
+    for (let n = modOn('twocards') ? 2 : 1; n > 0; n--) {
+      if ((taken[c.id] ?? 0) >= (c.max ?? 5)) return;
+      taken[c.id] = (taken[c.id] ?? 0) + 1;
+      after?.(c.id);
+    }
+  });
 }

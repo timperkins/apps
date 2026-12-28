@@ -1,13 +1,14 @@
 // Starts the mods for whichever game is open. main.ts calls gameOpened() and gameClosed(); see list.ts for the mods.
 import './mods.css';
 import type { GameEntry } from '../../games/types';
-import { escMenuOpen } from '../escmenu';
+import { escMenuOpen, openEscMenu } from '../escmenu';
 import { advancedFor, endAdvanced, startAdvanced } from './advanced';
 import { clearAim } from './aim';
 import { cardsOpen, closeCards, startCards } from './cards';
 import { dropClock, hookClock } from './clock';
-import { effectsFor, endEffects, hookSound, startEffects } from './effects';
+import { effectsFor, endEffects, hookSharp, hookSound, pickSharp, startEffects } from './effects';
 import { hookInput, inputLive, startInput } from './input';
+import { endKnow, knowFor, startKnow } from './know';
 import { MODS } from './list';
 import { inLobby } from './lobby';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
@@ -15,7 +16,7 @@ import { EXTRAS } from './special';
 import { soundButton } from '../soundbutton';
 import { tapSounds, type TapSounds } from '../tapsounds';
 import { isTouch, onTap } from './tap';
-import { loadFor, markPower, onMods, resetPerks, setOthers, settings } from './state';
+import { loadFor, markPower, onMods, resetPerks, setMenu, setOthers, settings } from './state';
 
 type W = Window & typeof globalThis;
 let tab: HTMLButtonElement | null = null, frame: HTMLIFrameElement | null = null, frameWin: W | null = null, root: HTMLElement | null = null;
@@ -51,7 +52,7 @@ function hookFrame() {
     if (!w || !w.document || w.location.href === 'about:blank' || w === frameWin) return;
     if (frameWin) dropClock(frameWin);
     frameWin = w;
-    hookClock(w); hookInput(w); hookSound(w); watchLinks(w);
+    hookClock(w); hookInput(w); hookSound(w); hookSharp(w); watchLinks(w);
     taps?.watch(w.document);
   } catch { /* another site's page: only the looks work there */ }
 }
@@ -61,7 +62,9 @@ export function startMods() {
   for (const x of Object.values(EXTRAS)) markPower((x.mods ?? []).filter((m) => m.power).map((m) => m.id));
   watchLinks(window);
   hookSound(window);
+  hookSharp(window);
   startEffects();
+  startKnow();
   startAdvanced();
   startCards();
   startInput();
@@ -79,6 +82,7 @@ function showTab() {
   if (!tab || !root) return;
   let here = inLobby(root, window);
   if (!here && frameWin) try { here = inLobby(frameWin.document, frameWin); } catch { /* another site's page */ }
+  setMenu(here);
   if (here) { hadLobby = true; away = 0; } else away++;
   // two looks in a row, so it doesn't blink while a menu changes pages
   tab.classList.toggle('away', hadLobby && away > 1);
@@ -91,7 +95,9 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   setRestart(restart);
   effectsFor(el, () => { try { return frame?.contentDocument ?? null; } catch { return null; } });
   loadFor(entry.id);
+  pickSharp();
   advancedFor(entry.id);
+  knowFor(entry.id, () => { if (!escMenuOpen() && !modsPanelOpen() && !cardsOpen()) openEscMenu(entry, frameWin ?? window); });
   inputLive(true);
   taps = tapSounds(entry.id);
   hookFrame();
@@ -118,9 +124,11 @@ export function gameClosed() {
   resetPerks();
   inputLive(false);
   endAdvanced();
+  endKnow();
   endEffects();
   clearAim();
   if (frameWin) dropClock(frameWin);
   frame = null; frameWin = null; root = null;
+  setMenu(false);
   loadFor('');
 }

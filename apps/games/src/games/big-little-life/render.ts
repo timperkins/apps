@@ -317,10 +317,8 @@ export class View {
       case 'fireworks': hands(-2.8); r.head.rotation.x = -0.45; R.position.y += Math.abs(Math.sin(q * 5)) * 0.18; break;
       default: break;
     }
-    if (this.big !== 1) r.head.scale.setScalar(CH * this.big); else r.head.scale.setScalar(CH);
+    r.head.scale.setScalar(CH);
   }
-  /** The big heads mod. */
-  big = 1;
 
   // ---------- effects ----------
 

@@ -242,7 +242,7 @@ const game: GameModule = {
         face: w ? w.look : lookNow(L), title: sub(L, e.title), who: w ? w.name : undefined, text: sub(L, e.text), pitch: w?.pitch ?? 420,
         list: e.opts.map((o) => { const ok = canPick(L!, o), k = o.need?.[0]; return { t: sub(L!, o.t), op: o, off: ok ? undefined : k === 'm' ? `Needs 🪙 ${o.need!.slice(1)}` : `Needs ${STATS[k as Stat].icon} ${o.need!.slice(1)}`, note: o.risk ? `🎲 Might go wrong. ${STATS[o.risk.stat].icon} helps.` : undefined }; }),
         then: (i) => {
-          const stage = L!.stage, r = choose(L!, id, i, { lucky: modOn('lucky'), rich: modOn('rich') });
+          const stage = L!.stage, r = choose(L!, id, i, { lucky: modOn('lucky'), rich: modOn('rich'), kind: modOn('kind') });
           const mem = L!.log[L!.log.length - 1];
           for (const c of r.changes) gameEvent(c.k === 'm' ? 'coin' : 'score', Math.max(1, c.n)); if (r.won) gameEvent('win');
           view.town(L!.flags, L!.age); if (stage === L!.stage) setExtra(Object.entries(EXTRA_BOXES).filter(([k]) => L!.flags[k]).map(([, b]) => b));
@@ -315,7 +315,7 @@ const game: GameModule = {
       if (!L) return;
       const at = FUN_AT.get(f.at)!; hero.yaw = Math.atan2(at.tx - hero.x, at.tz - hero.z); riding = false; walk = []; goal = null; cam.tx = cam.tz = 0;
       const done = (op?: Opt) => {
-        const r = tryFun(L!, f.id, op, { rich: modOn('rich') });
+        const r = tryFun(L!, f.id, op, { rich: modOn('rich'), kind: modOn('kind') });
         if (r.fresh) sound('new');
         outcome(sub(L!, r.text), r.fx, r.changes, r.fresh ? `<span>🔎 New! ${L!.funs.length} of ${FUNS.length}</span>` : '', () => { mode = 'play'; marks(); drawHud(); autoWait = 2; store(); }, 2600);
       };
@@ -502,7 +502,6 @@ const game: GameModule = {
       const list: Actor[] = [{ id: 'me', name: L.name, look: lookNow(L), scale: heroScale(), x: hero.x, y: hero.y, z: hero.z, yaw: hero.yaw, speed: hero.speed, crawl: crawling() && mode !== 'scene', ride: wheels ? L.ride : '', air: hero.air, pose: hero.pose, poseT: hero.poseT, swim: swam, tag: watch ? L.name : undefined }];
       for (const p of people) list.push({ id: p.id, name: p.name, look: p.look, scale: p.scale, x: p.x, y: Math.max(groundAt(p.x, p.z), WATER - 0.6), z: p.z, yaw: p.yaw, speed: p.speed, pose: p.pose, poseT: p.poseT, tag: tagOf(p) });
       list.push(...pals);
-      view.big = modOn('bigheads') ? 1.7 : 1;
       view.actors(list, dt);
       // the camera
       const talk = mode === 'talk', want = talk || mode === 'scene' ? 1 : 0; cam.close += (want - cam.close) * Math.min(1, dt * 4); const k = cam.close, h = heroH();
