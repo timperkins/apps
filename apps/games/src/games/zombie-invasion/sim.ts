@@ -747,7 +747,8 @@ export class Host {
           if (q.hit.has(z.id)) continue;
           const k = ZOMBIES[z.kind];
           const h = z.kind === ZK.colossus ? 7.5 : z.kind === ZK.giant ? 3.6 : z.kind === ZK.brute ? 2.4 : 1.8;
-          if (Math.hypot(z.x - q.x, z.z - q.z) < k.r + 0.15 && q.y > z.y && q.y < z.y + h) {
+          const easy = q.owner === 0 && modOn('bigheads') ? 0.45 : 0; // big heads are easy to hit
+          if (Math.hypot(z.x - q.x, z.z - q.z) < k.r + 0.15 + easy && q.y > z.y && q.y < z.y + h + easy) {
             if (q.splash) { this.landProj(q); break; }
             q.hit.add(z.id);
             this.hurt(z, q.dmg, q.owner, 1);

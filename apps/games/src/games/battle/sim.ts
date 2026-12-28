@@ -29,6 +29,8 @@ export const CARDS: Card[] = [
 ];
 export const maxHpOf = (id: number) => HP_MAX + (id === 0 ? perk('hp') * 25 : 0);
 /** How long to wait between attacks, next to a weapon's own time. */
+/** The big heads mod: how much wider and taller others are for the host's own shots. */
+const easyHit = () => (modOn('bigheads') ? 0.35 : 0);
 export const quickness = (id: number) => (id === 0 ? Math.pow(0.85, perk('rate')) * (modOn('quick') ? 0.45 : 1) : 1);
 
 // ---------- weapons ----------
@@ -510,7 +512,8 @@ export class Host {
     let best = max, who: P | null = null;
     for (const q of this.players.values()) {
       if (q.id === skip || q.dead) continue;
-      const R = q.robot > 0 ? ROBOT.r : 0.45, tall = q.robot > 0 ? ROBOT.h : PLAYER_H + 0.1;
+      const easy = skip === 0 ? easyHit() : 0;
+      const R = q.robot > 0 ? ROBOT.r : 0.45 + easy, tall = q.robot > 0 ? ROBOT.h : PLAYER_H + 0.1 + easy;
       // a standing cylinder: solve in x/z, then check the height
       const fx = ox - q.x, fz = oz - q.z;
       const a = dx * dx + dz * dz, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
@@ -742,9 +745,10 @@ export class Host {
         q.x += (q.vx * dt) / steps; q.y += (q.vy * dt) / steps; q.z += (q.vz * dt) / steps;
         if (this.world.solid(q.x, q.y, q.z) || q.y < -30) { this.land(q); break; }
         let hitP: P | null = null;
+        const easy = q.owner === 0 ? easyHit() : 0;
         for (const p of this.players.values()) {
           if (p.id === q.owner || p.dead) continue;
-          if (Math.hypot(p.x - q.x, p.z - q.z) < (p.robot > 0 ? ROBOT.r : 0.5) && q.y > p.y && q.y < p.y + (p.robot > 0 ? ROBOT.h : PLAYER_H + 0.1)) { hitP = p; break; }
+          if (Math.hypot(p.x - q.x, p.z - q.z) < (p.robot > 0 ? ROBOT.r : 0.5 + easy) && q.y > p.y && q.y < p.y + (p.robot > 0 ? ROBOT.h : PLAYER_H + 0.1 + easy)) { hitP = p; break; }
         }
         if (hitP) {
           if (q.splash) this.land(q);

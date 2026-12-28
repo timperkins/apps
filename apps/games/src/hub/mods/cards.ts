@@ -1,4 +1,4 @@
-// The page where you pick a power card in Advanced mode. The game all but stops while it's up. Click one or press 1, 2 or 3.
+// The page where you pick a power card in Advanced mode. The game all but stops while it's up. Click one or press its number.
 import { perksTaken, setCardPage, type Card } from './state';
 import { isTouch, onTap } from './tap';
 import { burst, setBoost } from './effects';
@@ -16,7 +16,7 @@ export function closeCards() {
 let choose: (i: number) => void = () => {};
 function onKey(e: KeyboardEvent) {
   if (!box) return;
-  const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
   e.stopImmediatePropagation();
   if (n >= 0) { e.preventDefault(); choose(n); }
 }
@@ -30,7 +30,7 @@ export function startCards() {
     const have = perksTaken();
     box = document.createElement('div');
     box.className = 'rules-dim adv-dim';
-    box.innerHTML = `<div class="adv-cards" role="dialog" aria-label="Pick a power"><h2>${esc(title)}</h2><p>${isTouch() ? 'Tap a power' : 'Pick a power (or press 1, 2 or 3)'}</p><div>${cards.map((c: Card, i) => `<button data-i="${i}"><i>${c.icon}</i><b>${esc(c.name)}</b><small>${esc(c.note)}</small><em>${'★'.repeat(have[c.id] ?? 0)}${'☆'.repeat(Math.min(5, c.max ?? 5) - Math.min(5, have[c.id] ?? 0))}</em></button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="adv-cards" role="dialog" aria-label="Pick a power"><h2>${esc(title)}</h2><p>${isTouch() ? 'Tap a power' : `Pick a power (or press 1 to ${cards.length})`}</p><div class="n${cards.length}">${cards.map((c: Card, i) => `<button data-i="${i}"><i>${c.icon}</i><b>${esc(c.name)}</b><small>${esc(c.note)}</small><em>${'★'.repeat(have[c.id] ?? 0)}${'☆'.repeat(Math.min(5, c.max ?? 5) - Math.min(5, have[c.id] ?? 0))}</em></button>`).join('')}</div></div>`;
     document.body.appendChild(box);
     const opened = Date.now();
     choose = (i) => {

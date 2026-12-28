@@ -1,6 +1,6 @@
 // Advanced mode (Tim: "add a mode for each game to be advanced, way better"). In every game it adds levels, missions
 // and surprise events on top; many games also change their own rules (see special.ts and advanced() in the game).
-import { advanced, currentGame, gameEvent, onGameEvent, onMods, setSetting, settings, type GameEventKind } from './state';
+import { advanced, currentGame, gameEvent, modOn, onGameEvent, onMods, setSetting, settings, type GameEventKind } from './state';
 import { burst, setRush } from './effects';
 import { isPaused, onFrame, realNow } from './clock';
 import { isTouch } from './tap';
@@ -36,7 +36,7 @@ function pop(title: string, sub = '') {
 }
 
 function newMission(): Mission {
-  const k = 1 + Math.min(4, save.done * 0.12), n = (v: number) => Math.round(v * k);
+  const k = 1 + Math.min(4, save.done * 0.12), half = modOn('easymissions') ? 0.5 : 1, n = (v: number) => Math.max(1, Math.round(v * k * half));
   const list: Mission[] = [
     { text: 'Play for {n} seconds', need: n(50), have: 0, on: 'time', pay: 30 },
     { text: 'Make {n} moves or clicks', need: n(45), have: 0, on: 'press', pay: 30 },
@@ -45,16 +45,18 @@ function newMission(): Mission {
   if (seen.has('ko')) list.push({ text: 'Beat {n} bad guys', need: n(6), have: 0, on: 'ko', pay: 55 }, { text: 'Beat {n} bad guys', need: n(12), have: 0, on: 'ko', pay: 95 });
   if (seen.has('coin')) list.push({ text: 'Collect loot {n} times', need: n(8), have: 0, on: 'coin', pay: 50 });
   if (seen.has('score')) list.push({ text: 'Score {n} points', need: n(8), have: 0, on: 'score', pay: 50 });
-  if (seen.has('win')) list.push({ text: 'Win {n} times', need: 1 + Math.floor(k / 2), have: 0, on: 'win', pay: 120 });
+  if (seen.has('win')) list.push({ text: 'Win {n} times', need: Math.max(1, Math.floor((1 + Math.floor(k / 2)) * half)), have: 0, on: 'win', pay: 120 });
   const pool = list.length > 2 ? list.slice(2) : list;
   let m = pool[(Math.random() * pool.length) | 0];
   if (mission && m.text === mission.text && list.length > 1) m = list.find((x) => x.text !== mission!.text) ?? m;
   return m;
 }
 
+/** How many times over XP counts right now. */
+const times = () => (double ? 2 : 1) * (modOn('xp2') ? 2 : 1);
 function gain(xp: number) {
   const before = levelOf(save.xp).lv;
-  save.xp += xp * (double ? 2 : 1);
+  save.xp += xp * times();
   const now = levelOf(save.xp).lv;
   dirty = true;
   if (now > before) {
@@ -70,7 +72,7 @@ function progress(on: Mission['on'], n = 1) {
     save.done++;
     const pay = mission.pay;
     mission = newMission();
-    pop('Mission done!', `+${pay * (double ? 2 : 1)} XP`);
+    pop('Mission done!', `+${pay * times()} XP`);
     gain(pay);
     store();
   }
@@ -78,11 +80,12 @@ function progress(on: Mission['on'], n = 1) {
 
 // ---------- surprise events ----------
 function startEvent() {
-  nextEvent = 55 + Math.random() * 35;
+  nextEvent = (55 + Math.random() * 35) * (modOn('often') ? 0.5 : 1);
+  const more = modOn('long') ? 2 : 1;
   const locked = !!document.pointerLockElement;
   const r = Math.random();
-  if (r < 0.35) { double = true; eventLeft = 20; pop('Double XP!', '20 seconds'); }
-  else if (r < 0.6 || locked) { setRush(1.18); eventLeft = 15; double = true; pop('Speed rush!', '15 seconds, and double XP'); }
+  if (r < 0.35) { double = true; eventLeft = 20 * more; pop('Double XP!', `${eventLeft} seconds`); }
+  else if (r < 0.6 || locked) { setRush(1.18); eventLeft = 15 * more; double = true; pop('Speed rush!', `${eventLeft} seconds, and double XP`); }
   else gift();
 }
 /** A present floats across the game: tap it. */
@@ -96,13 +99,15 @@ function gift() {
   const y = innerHeight * (0.2 + Math.random() * 0.45);
   el.style.cssText = `pointer-events:auto;position:absolute;left:0;top:${y}px;width:58px;height:58px;border-radius:50%;font-size:34px;opacity:1;background:radial-gradient(#fff8,#ffd34d55)`;
   l.appendChild(el);
-  el.onpointerdown = (e) => {
-    e.stopPropagation();
-    burst(e.clientX, e.clientY, 40);
+  const open = (x: number, y: number) => {
+    if (!el.isConnected) return;
+    burst(x, y, 40);
     el.remove();
-    pop('Bonus!', `+${40 * (double ? 2 : 1)} XP`);
+    pop('Bonus!', `+${40 * times()} XP`);
     gain(40);
   };
+  el.onpointerdown = (e) => { e.stopPropagation(); open(e.clientX, e.clientY); };
+  if (modOn('catcher')) setTimeout(() => { const b = el.getBoundingClientRect(); open(b.left + 29, b.top + 29); }, 2500);
   el.animate([{ transform: 'translate(-70px,0)' }, { transform: `translate(${innerWidth / 2}px,-50px)` }, { transform: `translate(${innerWidth + 70}px,20px)` }], { duration: 8000 }).onfinish = () => el.remove();
 }
 function endEvent() { eventLeft = 0; double = false; setRush(1); }
