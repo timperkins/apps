@@ -134,6 +134,7 @@
 .war-note { grid-column: 1 / -1; font-size: 13px; color: #5b4a2a; }
 .war-item { border: 2px solid #e0cfa6; border-radius: 12px; background: #fffaf0; padding: 6px; display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 6px; text-align: left; align-items: center; }
 .war-item .ic { grid-row: span 2; font-size: 26px; text-align: center; }
+.war-mini { font-size: .62em; }
 .war-item .tx { display: flex; flex-direction: column; min-width: 0; }
 .war-item b { font-size: 14px; }
 .war-item em { font-style: normal; color: #b07a10; font-size: 12px; }

@@ -11,7 +11,7 @@ import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX_TEXT, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
-  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, drillMult, extCost,
+  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, type UnitDef, drillMult, extCost,
   heroCost, lineUpCost, rankOf, rankXp, repairCost, towerSlots,
 } from './data';
 import { Host, baseAngle, basePos, unpackP, type Details, type Fx, type Phase, type Snap, type ToFriend, type ToHost } from './sim';
@@ -24,6 +24,8 @@ const SAVE_KEY = 'war-v1';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = short;
+/** Minis get a small picture. */
+const unitIcon = (d: UnitDef) => (d.mini ? `<span class="war-mini">${d.icon}</span>` : d.icon);
 /** Seconds between soldiers: 2.5, but 0.08 for the really quick ones. */
 const secs = (s: number) => (s < 1 ? s.toFixed(2) : s.toFixed(1));
 const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -512,7 +514,7 @@ const game: GameModule = {
           h += '<div class="war-armybar"><button data-a="raid" class="war-wide">🚩 Send a raid…</button><button data-a="recall">🏠 Call raiders back</button></div>';
           h += `<p class="war-note">Soldiers wait at your flag and charge together ${p.hold ? 'when you press Charge' : 'every 22 seconds'}. Hold keeps them home to defend. A raid sends just the soldiers you pick to the castle you pick.</p>`;
           h += '<div class="war-sec">Buy a new line</div>';
-          h += UNITS.map((d, k) => it('line', k, d.icon, d.name, `Every ${d.every}s · ${d.blurb}`, d.cost, '', d.castle > p.lvl ? `Castle ${d.castle}` : '')).join('');
+          h += UNITS.map((d, k) => it('line', k, unitIcon(d), d.name, `Every ${Number(d.every.toFixed(2))}s · ${d.blurb}`, d.cost, '', d.castle > p.lvl ? `Castle ${d.castle}` : '')).join('');
           h += '<div class="war-sec">Make the whole army better</div>';
           h += it('smithW', 0, '⚒️', `Blacksmith: weapons <em>lv ${p.smithW}</em>`, `Every soldier hits ${Math.round(SMITH_STEP * 100)}% harder`, smithCost(p.smithW));
           h += it('smithA', 0, '🛡️', `Blacksmith: armor <em>lv ${p.smithA}</em>`, `New soldiers get ${Math.round(SMITH_STEP * 100)}% more health`, smithCost(p.smithA));
@@ -522,7 +524,7 @@ const game: GameModule = {
             h += `<div class="war-sec">Your lines (${p.lines.length})</div>`;
             h += p.lines.map(([k, l], i) => {
               const d = UNITS[k];
-              return it('lineup', i, d.icon, `${d.name} line <em>${'★'.repeat(l)}${'☆'.repeat(LINE_MAX - l)}</em>`, `One every ${secs(d.every * LINE_SPEED[l - 1])}s${l < LINE_MAX ? ` → ${secs(d.every * LINE_SPEED[l])}s, +20% strength` : ''}`, l < LINE_MAX ? lineUpCost(k, l) : null);
+              return it('lineup', i, unitIcon(d), `${d.name} line <em>${'★'.repeat(l)}${'☆'.repeat(LINE_MAX - l)}</em>`, `One every ${secs(d.every * LINE_SPEED[l - 1])}s${l < LINE_MAX ? ` → ${secs(d.every * LINE_SPEED[l])}s, +20% strength` : ''}`, l < LINE_MAX ? lineUpCost(k, l) : null);
             }).join('');
           }
         } else if (tab === 'castle') {
@@ -598,7 +600,7 @@ const game: GameModule = {
           <div class="war-sec">Which castle?</div>
           <div class="war-foes">${foes.map((q) => `<button data-foe="${q.id}">${EMBLEMS[q.emblem]} ${esc(q.name)}<i><em></em></i></button>`).join('')}</div>
           <div class="war-sec">Who goes?</div>
-          <div class="war-raidrows">${kinds.length ? kinds.map((k) => `<div class="war-raidrow" data-k="${k}"><span class="ic">${UNITS[k].icon}</span><b>${UNITS[k].name}</b><small></small>
+          <div class="war-raidrows">${kinds.length ? kinds.map((k) => `<div class="war-raidrow" data-k="${k}"><span class="ic">${unitIcon(UNITS[k])}</span><b>${UNITS[k].name}</b><small></small>
             <button data-step="-1" aria-label="Fewer">−</button><input type="range" min="0" step="1" aria-label="How many ${UNITS[k].name}s"><button data-step="1" aria-label="More">+</button><button data-step="all">All</button></div>`).join('') : '<p>You have no soldiers yet. Buy a line first!</p>'}</div>
           <button class="war-go" data-raid="send"></button>
           <p class="war-note">Everyone else stays home on Hold. Raiders come back when that castle falls.</p>

@@ -20,6 +20,8 @@ export interface UnitDef {
   space?: number;
   /** Walk in packs of this many from the start, instead of one by one. */
   pack?: number;
+  /** For minis: the key of the soldier this is a small version of. */
+  mini?: string;
   /** Deals double damage to these soldiers. */
   strong?: string[];
   /** How much of a mage's blast gets through (1 if not given). */
@@ -30,7 +32,7 @@ export interface UnitDef {
   shot?: 'arrow' | 'orb' | 'fire' | 'rock';
 }
 
-export const UNITS: UnitDef[] = [
+const TROOPS: UnitDef[] = [
   { key: 'dwarf', name: 'Dwarf', icon: '🧔', blurb: 'Small and quick to make. Comes every 2.5 seconds.', cost: 60, every: 2.5, hp: 42, dmg: 5, range: 6, speed: 58, cd: 0.7, castle: 1, r: 7 },
   { key: 'tiny', name: 'Tiny Dwarf', icon: '👷', blurb: '10 fit in one army space. Weak, but hits giants and mages twice as hard and shrugs off mage blasts.', cost: 200, every: 0.1, hp: 3, dmg: 0.2, range: 6, speed: 60, cd: 0.6, castle: 1, r: 5, space: 0.1, pack: 10, strong: ['giant', 'mage'], magic: 0.025, bounty: 0.2 },
   { key: 'warrior', name: 'Warrior', icon: '⚔️', blurb: 'The default soldier: sword and shield.', cost: 100, every: 5, hp: 115, dmg: 12, range: 6, speed: 50, cd: 0.95, castle: 1, r: 9 },
@@ -41,6 +43,24 @@ export const UNITS: UnitDef[] = [
   { key: 'giant', name: 'Giant', icon: '🗿', blurb: 'Huge and slow. Only smashes towers and castles.', cost: 750, every: 16, hp: 1050, dmg: 60, range: 12, speed: 30, cd: 2.0, splash: 35, castle: 3, r: 20, likes: 'buildings' },
   { key: 'dragon', name: 'Dragon', icon: '🐉', blurb: 'Flies over everything and breathes fire. Soldiers’ swords can’t reach it.', cost: 1600, every: 26, hp: 1350, dmg: 34, range: 115, speed: 62, cd: 1.3, splash: 55, castle: 4, r: 22, fly: true, shot: 'fire' },
 ];
+
+/** Tim: "make a mini version of every troop in war (spawns 25* faster)". */
+export const MINI_FAST = 25;
+/**
+ * A soldier's mini: 25 times faster, and ten of them walk as a pack in one space. A mini hits for 1/25, so a line of
+ * them hits as hard as the normal line, but each one falls easily and explosions beat whole packs. The tiny dwarf is
+ * the dwarf's mini: it already comes 25 times faster.
+ */
+const miniOf = (d: UnitDef): UnitDef => ({
+  ...d, key: `mini-${d.key}`, mini: d.key, name: `Mini ${d.name}`,
+  blurb: `${MINI_FAST} times faster than a ${d.name.toLowerCase()}, but small and weak. 10 fit in one army space.`,
+  cost: d.cost * 3, every: d.every / MINI_FAST, hp: d.hp / 14, dmg: d.dmg / MINI_FAST, speed: Math.round(d.speed * 1.1),
+  splash: d.splash && Math.round(d.splash * 0.7), r: d.r * 0.45, space: 0.1, pack: 10, bounty: (Math.round(d.cost * 0.06) + 1) / MINI_FAST,
+});
+/** Every soldier, each with its mini right after it. */
+export const UNITS: UnitDef[] = TROOPS.flatMap((d) => (d.key === 'dwarf' || d.key === 'tiny' ? [d] : [d, miniOf(d)]));
+/** What a soldier is, big or mini: a mini mage is a mage. */
+export const kindOf = (d: UnitDef) => d.mini ?? d.key;
 
 /** Army space taken by `n` soldiers of a kind: ten tiny dwarfs fill one space. */
 export const spaceOf = (k: number, n: number) => n * (UNITS[k].space ?? 1);

@@ -81,10 +81,21 @@ function war(n: number) {
   const gap = x.units.reduce((s, u) => s + Math.min(...x.units.filter((o) => o !== u).map((o) => Math.hypot(o.x - u.x, o.y - u.y))), 0) / x.units.length;
   ok('120 warriors stand close but apart', gap > 5 && gap < 14, `spread ${spread.toFixed(0)}, ${gap.toFixed(1)} between neighbours`);
 }
+{ // every troop has a mini, 25 times faster
+  const big = UNITS.filter((d) => !d.pack), mini = (k: string) => UNITS.find((d) => d.mini === k) ?? UNITS[K.tiny];
+  ok('every troop has a mini', big.length === 8 && UNITS.length === 16 && big.every((d) => d.key === 'dwarf' || mini(d.key).mini === d.key), UNITS.length);
+  ok('25 times faster, ten to a space', big.every((d) => Math.abs(mini(d.key).every * 25 - d.every) < 1e-9 && mini(d.key).space === 0.1));
+  const { h, me, run, count, x } = war(2);
+  me.gold = 1e6; me.castle.lvl = 5;
+  h.act(me.id, 'line', K['mini-giant']); run(16);
+  ok('a mini giant line makes 25 in the time of one giant', Math.abs(count(me.id) - 25) <= 1, count(me.id));
+  x.units = []; h.act(me.id, 'reinforce');
+  ok('reinforcements are still six full-size giants', x.units.length === 6 && x.units.every((u) => u.k === K.giant));
+}
 { // the same gold's worth of time: they beat mages, but lose to warriors for their price
   const fight = (mine: [string, number], theirs: [string, number]) => {
     let won = 0, lost = 0;
-    for (let g = 0; g < 9; g++) {
+    for (let g = 0; g < 5; g++) {
       const { x, me, foes: [foe], run, count } = war(2);
       for (const [p, [key, n], at] of [[me, mine, -60], [foe, theirs, 60]] as const) {
         const from = x.units.length;
@@ -100,6 +111,8 @@ function war(n: number) {
   // [what 24 seconds of a tiny dwarf line makes, against 24 seconds of the other line]
   console.log('     tiny dwarfs vs mages:', fight(['tiny', 240], ['mage', 3]));
   console.log('     tiny dwarfs vs warriors:', fight(['tiny', 240], ['warrior', 5]));
+  // one minute of a normal line against one minute of its own mini
+  for (const d of UNITS.filter((u) => u.mini)) console.log(`     ${d.name} vs ${d.mini}:`, fight([d.key, Math.round(60 / d.every)], [d.mini!, Math.round(60 / d.every / 25)]));
   console.log('     10 tiny dwarfs vs 1 warrior:', fight(['tiny', 10], ['warrior', 1]));
 }
 { // raids

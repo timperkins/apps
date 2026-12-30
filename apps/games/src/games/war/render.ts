@@ -1,6 +1,6 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
 import { drawBlocky, gait } from '../../hub/blocky';
-import { EMBLEMS, MOUNTS, THEMES, UNITS, short } from './data';
+import { EMBLEMS, MOUNTS, THEMES, UNITS, kindOf, short, type UnitDef } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
@@ -202,7 +202,7 @@ export class Renderer {
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
       const n = Math.max(1, Math.floor(u.flags / 16)), r = unitR(u.k, n);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, d, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
       if (n > (d.pack ?? 1)) counts.push({ t: `×${short(n)}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
@@ -513,36 +513,48 @@ function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, ke
   if (hp < 0.99) bar(ctx, x, y - lift - r * 2.9 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
 
-/** Where each of the ten tiny dwarfs in a pack stands, back row first (in pack widths). */
+/** Where each of the ten soldiers in a pack stands (in pack widths). */
 const PACK_SPOTS = [[0, 0.1], [-0.6, 0.05], [0.6, 0.12], [-0.3, -0.35], [0.3, -0.4], [-0.3, 0.5], [0.32, 0.52], [-0.95, 0.32], [0.95, 0.38], [0, 0.85]];
+/** The same spots for a pack of 1, 2, 3... soldiers, back row first. */
+const SPOTS = PACK_SPOTS.map((_, i) => (i ? PACK_SPOTS.slice(0, i + 1).sort((a, b) => a[1] - b[1]) : [[0, 0]]));
+/** Sprite canvases are this many drawing units wide, enough for a lance or a pair of wings. */
+const SPAN = 62;
 /**
- * A pack of tiny dwarfs, each one drawn. There can be thousands, so the little figures are drawn once per color, step
- * and swing, then stamped.
+ * A pack of tiny dwarfs or minis, each one drawn. There can be thousands, so the little figures are drawn once per
+ * soldier, color, step and swing, then stamped.
  */
-function pack(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number, n: number, col: string, hp: number, flags: number, t: number) {
-  const atk = flags & 1, left = flags & 4 ? 1 : 0;
-  if (flags & 2) { ctx.fillStyle = 'rgba(255,215,60,.45)'; ctx.beginPath(); ctx.arc(x, y - r * 0.6 * z, r * 1.5 * z, 0, Math.PI * 2); ctx.fill(); }
-  const h = 17 * z, spots = PACK_SPOTS.slice(0, n).sort((a, b) => a[1] - b[1]);
-  for (let i = 0; i < spots.length; i++) {
-    const s = n > 1 ? spots[i] : [0, 0], step = Math.floor(t * 9 + i * 1.7) % 4;
-    ctx.drawImage(tinySprite(col, step, atk && (i + step) % 2 ? 1 : 0, left, h), x + s[0] * r * z - h * 0.75, y + s[1] * r * 0.8 * z - h * 1.35, h * 1.5, h * 1.5);
+function pack(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, d: UnitDef, r: number, n: number, col: string, hp: number, flags: number, t: number) {
+  const atk = flags & 1, lift = d.fly ? 30 * z : 0, spots = SPOTS[n - 1];
+  // how big one figure is next to a normal "r = 10" soldier
+  const size = (d.mini ? d.r / 8.5 : 0.65) * z, w = SPAN * size, spread = r * z;
+  if (flags & 2) { ctx.fillStyle = 'rgba(255,215,60,.45)'; ctx.beginPath(); ctx.arc(x, y - lift - r * 0.6 * z, r * 1.5 * z, 0, Math.PI * 2); ctx.fill(); }
+  if (d.fly) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, y + 2 * z, spread, spread * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.save();
+  ctx.translate(x, y - lift);
+  if (flags & 4) ctx.scale(-1, 1);
+  for (let i = 0; i < n; i++) {
+    const step = Math.floor(t * 9 + i * 1.7) % 4;
+    ctx.drawImage(miniSprite(d, col, step, atk && (i + step) % 2 ? 1 : 0, w), spots[i][0] * spread - w / 2, spots[i][1] * spread * 0.8 - w * 0.8, w, w);
   }
-  if (hp < 0.99) bar(ctx, x, y - h - r * 0.5 * z - 3, Math.max(14, r * 2.2 * z), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
+  ctx.restore();
+  if (hp < 0.99) bar(ctx, x, y - lift - 26 * size - spread * 0.5 - 3, Math.max(14, r * 2.2 * z), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
-const tinies = new Map<string, HTMLCanvasElement>();
-function tinySprite(col: string, step: number, atk: number, left: number, h: number) {
-  const px = Math.max(16, Math.ceil((h * 3) / 16) * 16), key = `${col}|${step}|${atk}|${left}|${px}`;
-  let c = tinies.get(key);
+const minis = new Map<string, HTMLCanvasElement>();
+/** How fast each soldier's legs or wings swing in its drawing, so four steps make one full swing. */
+const SWING: Record<string, number> = { knight: 12, dragon: 6 };
+function miniSprite(d: UnitDef, col: string, step: number, atk: number, w: number) {
+  const px = Math.max(16, Math.ceil((w * 2) / 16) * 16), key = `${d.key}|${col}|${step}|${atk}|${px}`;
+  let c = minis.get(key);
   if (!c) {
-    if (tinies.size > 400) tinies.clear();
+    if (minis.size > 800) minis.clear();
     c = document.createElement('canvas');
     c.width = c.height = px;
-    const g = c.getContext('2d')!, k = px / 39;
-    g.translate(px / 2, px * 0.9); g.scale(left ? -k : k, k);
+    const g = c.getContext('2d')!, k = px / SPAN, kind = kindOf(d);
+    g.translate(px / 2, px * 0.8); g.scale(k, k);
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); g.fill();
-    SOLDIERS.tiny(g, col, (step * Math.PI) / 18, !!atk);
-    tinies.set(key, c);
+    if (!d.fly) { g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); g.fill(); }
+    SOLDIERS[kind](g, col, (step * Math.PI) / 2 / (SWING[kind] ?? 9), !!atk);
+    minis.set(key, c);
   }
   return c;
 }
