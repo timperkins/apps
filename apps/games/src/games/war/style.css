@@ -27,12 +27,16 @@
 .war-name { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; color: #5b4a2a; }
 .war input { font: inherit; user-select: text; -webkit-user-select: text; }
 .war-name input { font-size: 18px; padding: 9px 12px; border-radius: 10px; border: 2px solid #d9c59a; background: #fff; color: #1e1a12; }
-.war-banners { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 14px; font-weight: 700; color: #5b4a2a; }
-.war-banners > span { margin-right: 4px; }
+.war-banners { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: #5b4a2a; }
+.war-banners > div:first-child { display: flex; gap: 8px; align-items: center; }
+.war-bannerrows { display: flex; flex-direction: column; gap: 4px; max-height: 172px; overflow-y: auto; padding: 4px; border-radius: 10px; background: rgba(217,197,154,.25); }
+.war-bannerrows > div { display: grid; grid-template-columns: 30px repeat(7, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.war-bannerrows button { width: 100% !important; }
 .war-banners button { width: 38px; height: 38px; border-radius: 10px; border: 2px solid #d9c59a; background: #fff; font-size: 20px; padding: 0; }
 .war-banners button.on { border-color: #2f7de0; background: #dcecff; }
-.war-banners button:disabled { opacity: .45; cursor: default; font-size: 15px; }
-.war-banners small { flex-basis: 100%; font-weight: 500; color: #6b5a3a; }
+.war-banners button.locked { opacity: .4; filter: grayscale(1); }
+.war-banners button.locked.shown { opacity: .8; border-color: #8a7a5a; }
+.war-banners small { font-weight: 500; color: #6b5a3a; }
 .war-row { display: flex; gap: 8px; }
 .war-row > * { flex: 1; }
 .war-check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: #5b4a2a; margin-top: -4px; }

@@ -1,5 +1,5 @@
 // War, without a screen: tiny dwarfs (speed, space, double damage, mage blasts) and raids. `npm run war-check`
-import { ARMY_MAX, ARMY_MAX_TEXT, MAX_PLAYERS, UNITS, squadLimit } from '../src/games/war/data';
+import { ARMY_MAX, ARMY_MAX_TEXT, BANNERS, DRILL_COST, FLAGS, MAX_PLAYERS, UNITS, bannerV, extCost, rankOf, rankXp, squadLimit } from '../src/games/war/data';
 import { Host, STEP } from '../src/games/war/sim';
 
 let bad = 0;
@@ -83,7 +83,7 @@ function war(n: number) {
 }
 { // every troop has a mini, 25 times faster
   const big = UNITS.filter((d) => !d.pack), mini = (k: string) => UNITS.find((d) => d.mini === k) ?? UNITS[K.tiny];
-  ok('every troop has a mini', big.length === 8 && UNITS.length === 16 && big.every((d) => d.key === 'dwarf' || mini(d.key).mini === d.key), UNITS.length);
+  ok('every troop has a mini', big.length === 9 && UNITS.length === 18 && big.every((d) => d.key === 'dwarf' || mini(d.key).mini === d.key), UNITS.length);
   ok('25 times faster, ten to a space', big.every((d) => Math.abs(mini(d.key).every * 25 - d.every) < 1e-9 && mini(d.key).space === 0.1));
   const { h, me, run, count, x } = war(2);
   me.gold = 1e6; me.castle.lvl = 5;
@@ -92,15 +92,58 @@ function war(n: number) {
   x.units = []; h.act(me.id, 'reinforce');
   ok('reinforcements are still six full-size giants', x.units.length === 6 && x.units.every((u) => u.k === K.giant));
 }
+{ // extractors go up 1% each, and 20 drills start at 25 gold and double
+  const { h, me } = war(2);
+  ok('each extractor costs 1% more', extCost(0) === 50 && extCost(100) === Math.round(50 * 1.01 ** 100), extCost(100));
+  me.gold = 1e9; h.act(me.id, 'ext', 10); h.act(me.id, 'ext');
+  ok('buy one or ten', me.ext === 11, me.ext);
+  let n = 0; while (!h.act(me.id, 'drill')) n++;
+  ok('20 drills, 25 gold and doubling', n === 20 && DRILL_COST[0] === 25 && DRILL_COST[19] === 25 * 2 ** 19, DRILL_COST[19]);
+}
+{ // eight rows of banners, each better and harder to get
+  const rows = Array.from({ length: 8 }, (_, r) => BANNERS.map((b, i) => ({ ...b, i })).filter((b) => b.row === r + 1));
+  ok('8 rows of 7', BANNERS.length === 57 && rows.every((r) => r.length === 7));
+  ok('each row is the same, but better and harder to get', rows.every((r, j) => !j || r.every((b, k) => b.icon === rows[j - 1][k].icon && b.rank > rows[j - 1][k].rank && bannerV(b.i, b.kind) > bannerV(rows[j - 1][k].i, b.kind))));
+  ok('the last one can be reached', rankOf(rankXp(56)) === 56, rankXp(56));
+  const h = new Host(), a = h.addHuman('A', 8), b = h.addHuman('B', 54); h.start();
+  ok('merchant 2 starts with 500 more gold', a.gold === 750, a.gold);
+  ok('rider 8 starts on a griffin with armor', b.heroLv[2] === 5 && b.heroLv[1] === 3, b.heroLv);
+}
+{ // menders
+  type P = U & { sick?: number };
+  for (const [key, n] of [['mender', 1], ['mini-mender', 25]] as const) {
+    const { x, me, foes: [foe], run } = war(2);
+    const put = (p: unknown, k: number, m: number, at: number) => { const from = x.units.length; for (let i = 0; i < m; i++) x.spawnUnits(p, k, 1, 1); const us = x.units.slice(from) as P[]; for (const u of us) { u.x = at; u.y = 0; u.go = true; } return us; };
+    for (const p of [me, foe]) (p.hero as { x: number }).x = 9999;
+    const [friend] = put(me, K.warrior, 1, 0), menders = put(me, K[key], n, 20);
+    friend.hp = 40;
+    const hold = (s: number) => { for (let i = 0; i < s * 20; i++) { friend.x = 0; friend.y = 0; for (const m of menders) { m.x = 20; m.y = 0; } run(STEP); } };
+    hold(5.2);
+    ok(`${key}: heals a hurt friend`, friend.hp > 40 + 20 && friend.hp <= friend.max, friend.hp.toFixed(0));
+    hold(20); ok(`${key}: up to full and no further`, Math.abs(friend.hp - friend.max) < 1e-6, friend.hp);
+    const [e] = put(foe, K.giant, 1, 0) as P[], max = e.max;
+    (e as unknown as { base: number }).base = max;
+    x.units = x.units.filter((u) => u !== friend); run(1.1);
+    ok(`${key}: poisons an enemy`, (e.sick ?? 0) > 0);
+    x.units = [e]; e.x = e.y = 0;
+    const was = e.max; run(8);
+    ok(`${key}: 1% of max health a second for 5 seconds, for good`, Math.abs((was - e.max) / max - 0.05) < 0.0101 && Math.abs(e.hp - e.max) < 1e-6, [was, e.max]);
+  }
+  const { x, me, run } = war(2);
+  me.castle.hp = 1000; for (let i = 0; i < 40; i++) x.spawnUnits(me, K.mender, 1, 1);
+  run(10);
+  ok('menders patch up the castle slowly, however many', me.castle.hp > 1000 && me.castle.hp <= 1000 + 3000 * 0.002 * 11, me.castle.hp);
+}
 { // the same gold's worth of time: they beat mages, but lose to warriors for their price
-  const fight = (mine: [string, number], theirs: [string, number]) => {
+  const fight = (mine: [string, number], theirs: [string, number], menders = 0) => {
     let won = 0, lost = 0;
     for (let g = 0; g < 5; g++) {
       const { x, me, foes: [foe], run, count } = war(2);
       for (const [p, [key, n], at] of [[me, mine, -60], [foe, theirs, 60]] as const) {
         const from = x.units.length;
         for (let i = 0; i < n; i++) x.spawnUnits(p, K[key], 1, 1);
-        for (const u of x.units.slice(from)) { u.x = at; u.y = (u.id % 9) * 14 - 60; u.go = true; }
+        if (p === me && menders) for (let i = 0; i < menders; i++) x.spawnUnits(p, K.mender, 1, 1);
+        for (const u of x.units.slice(from)) { u.x = u.k === K.mender ? at - 40 : at; u.y = (u.id % 9) * 14 - 60; u.go = true; }
       }
       for (const p of [me, foe]) p.hero.x = 9999;
       for (let t = 0; t < 60 && count(me.id) && count(foe.id); t++) run(1);
@@ -112,7 +155,8 @@ function war(n: number) {
   console.log('     tiny dwarfs vs mages:', fight(['tiny', 240], ['mage', 3]));
   console.log('     tiny dwarfs vs warriors:', fight(['tiny', 240], ['warrior', 5]));
   // one minute of a normal line against one minute of its own mini
-  for (const d of UNITS.filter((u) => u.mini)) console.log(`     ${d.name} vs ${d.mini}:`, fight([d.key, Math.round(60 / d.every)], [d.mini!, Math.round(60 / d.every / 25)]));
+  for (const d of UNITS.filter((u) => u.mini && !u.heal)) console.log(`     ${d.name} vs ${d.mini}:`, fight([d.key, Math.round(60 / d.every)], [d.mini!, Math.round(60 / d.every / 25)]));
+  console.log('     5 warriors + 3 menders vs 8 warriors:', fight(['warrior', 5], ['warrior', 8], 3), '| 12 + 3 vs 15:', fight(['warrior', 12], ['warrior', 15], 3));
   console.log('     10 tiny dwarfs vs 1 warrior:', fight(['tiny', 10], ['warrior', 1]));
 }
 { // raids
@@ -159,9 +203,18 @@ function war(n: number) {
   x.spawnUnits(me, K.warrior, 1, 5e12);
   run(1);
   const n = count(me.id), U = h.snapshot().U;
-  let shown = 0; for (let i = 0; i < U.length; i += 7) shown += Math.floor(U[i + 6] / 16);
+  let shown = 0; for (let i = 0; i < U.length; i += 7) shown += Math.floor(U[i + 6] / FLAGS);
   ok('five trillion warriors fit', n === 5e12 && shown === n && x.units.length <= squadLimit(2), [n, x.units.length]);
   ok('and there is room for more', ARMY_MAX === 1000000000000009000000000000 && BigInt(ARMY_MAX_TEXT.replace(/,/g, '')) === 1000000000000009000000000000n);
+}
+{ // when every person is out, bots can't keep the host waiting
+  const h = new Host(), me = h.addHuman('Me'); h.addBot(); h.addBot(); h.addBot(); h.start(); h.tick(3.1);
+  const x = h as unknown as Inside, until = (s: number) => { for (let i = 0; i < s / STEP && h.phase === 'war'; i++) x.step(STEP); };
+  for (const b of h.players.values()) b.castle.hp = b.castle.max = 1e9;
+  until(100); ok('bots fight on while a person is in', h.phase === 'war');
+  x.hurt(me.castle, 1e12, h.bots()[0].id); until(50);
+  ok('and get a minute after that', h.phase === 'war');
+  until(15); ok('then the strongest one wins', h.phase === 'end' && h.bots().filter((b) => b.alive).length === 1 && h.winner === h.bots().find((b) => b.alive)!.id && me.place === 4, h.phase);
 }
 { // castles only start to crack after 12 hours
   const { h, x, me, run } = war(2);

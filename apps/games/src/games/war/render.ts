@@ -1,13 +1,13 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
 import { drawBlocky, gait } from '../../hub/blocky';
-import { EMBLEMS, MOUNTS, THEMES, UNITS, kindOf, short, type UnitDef } from './data';
+import { EMBLEMS, MOUNTS, THEMES, FLAGS, UNITS, kindOf, short, type UnitDef } from './data';
 import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
 const REDS = ['#e0443c', '#c2185b', '#ff7043', '#a12a2a', '#e86a8a'];
 
 export interface UnitV { id: number; k: number; owner: number; x: number; y: number; hp: number; flags: number }
-export interface HeroV { owner: number; x: number; y: number; hp: number; dead: number; cry: boolean; face: number; atk: boolean }
+export interface HeroV { owner: number; x: number; y: number; hp: number; dead: number; cry: boolean; face: number; atk: boolean; sick: boolean }
 export interface Cam { x: number; y: number; z: number }
 export interface View {
   det: Details; me: number; time: number; cam: Cam; rot: number;
@@ -154,6 +154,16 @@ export class Renderer {
     }
     flat();
 
+    // menders' circles, on the ground: friends in one get healed, enemies get poisoned
+    for (const mine of [true, false]) {
+      const on = v.units.filter((u) => UNITS[u.k].heal && (u.owner === me) === mine).slice(0, 60);
+      if (!on.length) continue;
+      ctx.beginPath();
+      for (const u of on) { const [sx, sy] = S(u.x, u.y), r = UNITS[u.k].range * z; if (sx > -r && sx < W + r && sy > -r && sy < H + r) { ctx.moveTo(sx + r, sy); ctx.arc(sx, sy, r, 0, Math.PI * 2); } }
+      ctx.fillStyle = mine ? 'rgba(80,230,120,.13)' : 'rgba(150,60,200,.13)'; ctx.fill();
+      ctx.strokeStyle = mine ? 'rgba(80,230,120,.4)' : 'rgba(150,60,200,.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
     // everything standing up, drawn back to front
     const items: { y: number; f: () => void }[] = [];
     const vis = (sx: number, sy: number, m = 80) => sx > -m && sx < W + m && sy > -m && sy < H + m;
@@ -201,8 +211,8 @@ export class Renderer {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
-      const n = Math.max(1, Math.floor(u.flags / 16)), r = unitR(u.k, n);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, d, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id) } });
+      const n = Math.max(1, Math.floor(u.flags / FLAGS)), r = unitR(u.k, n);
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, d, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (u.flags & 16) poison(ctx, sx, sy - (d.fly ? 34 * z : 0), z, r, time + u.id); } });
       if (n > (d.pack ?? 1)) counts.push({ t: `×${short(n)}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
@@ -212,7 +222,7 @@ export class Renderer {
       const p = det.players.find((q) => q.id === h.owner);
       if (!p) continue;
       const col = this.color(h.owner, me, det);
-      items.push({ y: sy, f: () => hero(ctx, sx, sy, z, col, h, p.heroLv[2], p.name, h.owner === me, time) });
+      items.push({ y: sy, f: () => { hero(ctx, sx, sy, z, col, h, p.heroLv[2], p.name, h.owner === me, time); if (h.sick) poison(ctx, sx, sy, z, 14, time); } });
     }
     if (v.boss) {
       const [sx, sy] = S(v.boss[0], v.boss[1]);
@@ -444,9 +454,9 @@ function extractor(ctx: CanvasRenderingContext2D, x: number, y: number, z: numbe
   const s = z;
   ctx.fillStyle = '#6b5a48'; ctx.fillRect(x - 11 * s, y - 6 * s, 22 * s, 10 * s);
   ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(x - 6 * s, y + 1 * s, 4 * s, 0, Math.PI * 2); ctx.arc(x + 5 * s, y + 2 * s, 3.5 * s, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = drill >= 3 ? '#c9d2dc' : '#8a7a66'; ctx.lineWidth = 2 * s;
+  ctx.strokeStyle = drill >= 15 ? '#7ff0ff' : drill >= 8 ? '#ffd23f' : drill >= 3 ? '#c9d2dc' : '#8a7a66'; ctx.lineWidth = 2 * s;
   ctx.beginPath(); ctx.moveTo(x - 7 * s, y - 6 * s); ctx.lineTo(x, y - 22 * s); ctx.lineTo(x + 7 * s, y - 6 * s); ctx.stroke();
-  const bob = Math.abs(Math.sin(t * (3 + drill))) * 6 * s;
+  const bob = Math.abs(Math.sin(t * (3 + Math.min(6, drill * 0.5)))) * 6 * s;
   ctx.fillStyle = col; ctx.fillRect(x - 3 * s, y - 20 * s + bob, 6 * s, 8 * s);
   ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(x - 2 * s, y - 12 * s + bob); ctx.lineTo(x + 2 * s, y - 12 * s + bob); ctx.lineTo(x, y - 7 * s + bob); ctx.fill();
 }
@@ -513,6 +523,14 @@ function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, ke
   if (hp < 0.99) bar(ctx, x, y - lift - r * 2.9 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
 
+/** Green bubbles rising off someone poisoned. */
+function poison(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number, t: number) {
+  ctx.fillStyle = '#7dff3a'; ctx.strokeStyle = 'rgba(20,60,0,.8)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const f = (t * 0.9 + i / 3) % 1;
+    ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.4 + t * 2) * r * 0.7 * z, y - (6 + f * (12 + r * 1.6)) * z, (2.6 - f * 1.6) * Math.max(0.8, z), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
 /** Where each of the ten soldiers in a pack stands (in pack widths). */
 const PACK_SPOTS = [[0, 0.1], [-0.6, 0.05], [0.6, 0.12], [-0.3, -0.35], [0.3, -0.4], [-0.3, 0.5], [0.32, 0.52], [-0.95, 0.32], [0.95, 0.38], [0, 0.85]];
 /** The same spots for a pack of 1, 2, 3... soldiers, back row first. */
@@ -647,6 +665,16 @@ const SOLDIERS: Record<string, Draw> = {
     line(g, '#7a5230', 1.6, [7, 0, 7, -24]);
     g.fillStyle = atk ? '#fff' : '#c58cff'; g.shadowColor = '#c58cff'; g.shadowBlur = atk ? 14 : 8;
     g.beginPath(); circ(g, 7, -26, 3); g.fill(); g.shadowBlur = 0;
+  },
+  // a white robe with a team-colored hood and a green cross, and a leafy staff that glows when it heals
+  mender: (g, col, t, atk) => {
+    shape(g, '#f4f1e6', () => { g.moveTo(-4, -19); g.lineTo(4, -19); g.lineTo(6.5 + Math.sin(t * 9), 0); g.lineTo(-6.5 + Math.sin(t * 9), 0); g.closePath(); });
+    g.fillStyle = '#2fae4e'; g.fillRect(-1.2, -14, 2.4, 7); g.fillRect(-3.5, -11.7, 7, 2.4);
+    head(g, 0, -23, 4.2);
+    shape(g, col, () => { g.arc(0, -23.5, 5.4, Math.PI * 0.85, Math.PI * 1.95); g.lineTo(-1, -26); g.lineTo(-6, -17.5); g.closePath(); });
+    line(g, '#7a5230', 1.6, [8, 0, 8, -23]);
+    if (atk) { g.fillStyle = 'rgba(110,255,130,.45)'; g.beginPath(); circ(g, 8, -26, 8); g.fill(); }
+    shape(g, '#58d868', () => { g.moveTo(8, -22); g.quadraticCurveTo(2, -27, 8, -32); g.quadraticCurveTo(14, -27, 8, -22); g.closePath(); }, 0.9);
   },
   // on a brown horse, with a lance and a plumed helmet
   knight: (g, col, t, atk) => {
