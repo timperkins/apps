@@ -26,6 +26,8 @@ export interface UnitDef {
   strong?: string[];
   /** How much of a mage's blast gets through (1 if not given). */
   magic?: number;
+  /** Menders: health given to every hurt friend in range at each pulse (they poison the enemies there too). */
+  heal?: number;
   /** Gold for beating one (otherwise it comes from the price). */
   bounty?: number;
   /** Ranged shot look. */
@@ -38,6 +40,7 @@ const TROOPS: UnitDef[] = [
   { key: 'warrior', name: 'Warrior', icon: '⚔️', blurb: 'The default soldier: sword and shield.', cost: 100, every: 5, hp: 115, dmg: 12, range: 6, speed: 50, cd: 0.95, castle: 1, r: 9 },
   { key: 'archer', name: 'Archer', icon: '🏹', blurb: 'Shoots from far away. Can hit dragons.', cost: 150, every: 6, hp: 55, dmg: 10, range: 165, speed: 48, cd: 1.1, castle: 1, r: 8, shot: 'arrow' },
   { key: 'mage', name: 'Mage', icon: '🧙', blurb: 'Magic blasts that hit a whole group.', cost: 260, every: 8, hp: 70, dmg: 18, range: 145, speed: 44, cd: 1.6, splash: 45, castle: 2, r: 8, shot: 'orb' },
+  { key: 'mender', name: 'Mender', icon: '💚', blurb: 'Heals hurt friends in its circle and poisons enemies in it. Doesn’t fight.', cost: 300, every: 8, hp: 80, dmg: 0, heal: 6, range: 90, speed: 47, cd: 1, castle: 2, r: 8 },
   { key: 'knight', name: 'Knight', icon: '🏇', blurb: 'Tough and fast on horseback.', cost: 380, every: 9, hp: 260, dmg: 19, range: 8, speed: 88, cd: 1.0, castle: 2, r: 12 },
   { key: 'assassin', name: 'Assassin', icon: '🥷', blurb: 'Sneaks past soldiers to hunt heroes and archers.', cost: 450, every: 7, hp: 85, dmg: 42, range: 6, speed: 98, cd: 0.85, castle: 3, r: 8, likes: 'soft' },
   { key: 'giant', name: 'Giant', icon: '🗿', blurb: 'Huge and slow. Only smashes towers and castles.', cost: 750, every: 16, hp: 1050, dmg: 60, range: 12, speed: 30, cd: 2.0, splash: 35, castle: 3, r: 20, likes: 'buildings' },
@@ -48,14 +51,15 @@ const TROOPS: UnitDef[] = [
 export const MINI_FAST = 25;
 /**
  * A soldier's mini: 25 times faster, and ten of them walk as a pack in one space. A mini hits for 1/25, so a line of
- * them hits as hard as the normal line, but each one falls easily and explosions beat whole packs. The tiny dwarf is
- * the dwarf's mini: it already comes 25 times faster.
+ * them hits as hard as the normal line, but each one falls easily and explosions beat whole packs. Everything else is
+ * the same as the normal soldier ("all tiny troops should have the effect of the normal version"): the size of a mage's
+ * blast, a mender's circle and poison, and so on. The tiny dwarf is the dwarf's mini: it already comes 25 times faster.
  */
 const miniOf = (d: UnitDef): UnitDef => ({
   ...d, key: `mini-${d.key}`, mini: d.key, name: `Mini ${d.name}`,
-  blurb: `${MINI_FAST} times faster than a ${d.name.toLowerCase()}, but small and weak. 10 fit in one army space.`,
+  blurb: `${MINI_FAST} times faster than a ${d.name.toLowerCase()}, with the same powers, but small and weak. 10 fit in one army space.`,
   cost: d.cost * 3, every: d.every / MINI_FAST, hp: d.hp / 14, dmg: d.dmg / MINI_FAST, speed: Math.round(d.speed * 1.1),
-  splash: d.splash && Math.round(d.splash * 0.7), r: d.r * 0.45, space: 0.1, pack: 10, bounty: (Math.round(d.cost * 0.06) + 1) / MINI_FAST,
+  heal: d.heal && d.heal / MINI_FAST, r: d.r * 0.45, space: 0.1, pack: 10, bounty: (Math.round(d.cost * 0.06) + 1) / MINI_FAST,
 });
 /** Every soldier, each with its mini right after it. */
 export const UNITS: UnitDef[] = TROOPS.flatMap((d) => (d.key === 'dwarf' || d.key === 'tiny' ? [d] : [d, miniOf(d)]));
@@ -104,9 +108,18 @@ export const reinforceCost = (times: number) => 500 + 300 * times;
 export const START_GOLD = 250;
 export const BASE_INCOME = 4;
 export const EXT_INCOME = 1.5;
-export const extCost = (n: number) => Math.round(50 * 1.12 ** n);
-export const DRILL_MAX = 5;
-export const DRILL_COST = [300, 700, 1500, 3000, 6000];
+/** Tim: "extractors should increase by 1.0%": each one costs 1% more than the last. */
+export const EXT_GROW = 1.01;
+export const extCost = (n: number) => Math.round(50 * EXT_GROW ** n);
+/** Price of the next `count` extractors for someone who has `n`, with their banner's discount. */
+export function extPrice(n: number, banner: number, count = 1) {
+  let sum = 0;
+  for (let i = 0; i < count; i++) sum += Math.round(extCost(n + i) * (1 - bannerV(banner, 2) / 100));
+  return sum;
+}
+/** Tim: "20 better drills (starts at 25, x by 2)": the first costs 25 gold and each one costs twice as much. */
+export const DRILL_MAX = 20;
+export const DRILL_COST = Array.from({ length: DRILL_MAX }, (_, i) => 25 * 2 ** i);
 export const drillMult = (lvl: number) => 1 + 0.35 * lvl;
 
 // ---------- castle ----------
@@ -149,6 +162,12 @@ export const MOUNTS = [
 ];
 export const SWORDS = ['Sword', 'Steel Sword', 'Broadsword', 'Flame Sword', 'Thunder Blade', 'Legend Blade'];
 export const ARMORS = ['Cloth', 'Leather', 'Chainmail', 'Plate', 'Gold Plate', 'Dragon Armor'];
+/** Poison: this much of their full health is gone for good every second, for this many seconds after the last dose. */
+export const POISON = { part: 0.01, secs: 5 };
+/** Menders patch up their own castle and towers by this much of full health a second, however many there are. */
+export const MEND_WALLS = 0.002;
+/** The count in a snapshot sits above the flags: 1 attacking, 2 war cry, 4 facing left, 8 raiding, 16 poisoned. */
+export const FLAGS = 32;
 /** Your army gathers in front of the castle and charges together every WAVE seconds (or when you say). */
 export const WAVE = 22;
 export const CRY_CD = 28, CRY_TIME = 6, CRY_R = 280;
@@ -157,6 +176,8 @@ export const CRY_CD = 28, CRY_TIME = 6, CRY_R = 280;
 export const MAX_PLAYERS = 5;
 /** Tim: "cracks take 12 hours". Castles start to crack and crumble this many seconds in. */
 export const OVERTIME = 12 * 60 * 60;
+/** Once only bots are left, they get this many seconds to finish the war. */
+export const BOTS_ONLY = 60;
 /** Comeback gold: from this many seconds in, digging under `start` of the leader's gold pays `pay` times, until you reach `stop`. */
 export const COMEBACK = { from: 60, start: 0.6, stop: 0.75, pay: 1.4 };
 export const THEMES = [
@@ -174,21 +195,38 @@ export const DIFFS = [
   { name: 'Hard', income: 1.3, think: 0.8 },
 ];
 
-/** Banners: a small boost you pick before a match, unlocked by War Rank. */
-export const BANNERS = [
-  { name: 'Plain', icon: '🏳️', blurb: 'No boost.', rank: 0 },
-  { name: 'Merchant', icon: '💰', blurb: 'Start with 250 more gold.', rank: 1 },
-  { name: 'Miner', icon: '⛏️', blurb: 'Extractors cost 10% less.', rank: 2 },
-  { name: 'Stone', icon: '🧱', blurb: 'Castle has 15% more health.', rank: 3 },
-  { name: 'Warlord', icon: '⚔️', blurb: 'Soldiers do 10% more damage.', rank: 4 },
-  { name: 'Rider', icon: '🐴', blurb: 'Your hero starts on a pony.', rank: 5 },
-  { name: 'Sharpshooter', icon: '🎯', blurb: 'Towers reach 20% further.', rank: 6 },
-  { name: 'Arcane', icon: '🔮', blurb: 'Mages and dragons come 20% faster.', rank: 7 },
+/**
+ * Banners: a boost you pick before a match, unlocked by War Rank. Seven kinds, in eight rows: every row has the same
+ * seven again, but better and harder to get. Banner 0 is plain; then row 1, row 2 and so on.
+ */
+export interface Banner { name: string; icon: string; blurb: string; rank: number; kind: number; row: number }
+const BANNER_KINDS = [
+  { name: 'Merchant', icon: '💰', v: [250, 500, 800, 1200, 1700, 2300, 3000, 4000], blurb: (v: number) => `Start with ${v} more gold.` },
+  { name: 'Miner', icon: '⛏️', v: [10, 15, 20, 25, 30, 35, 40, 50], blurb: (v: number) => `Extractors cost ${v}% less.` },
+  { name: 'Stone', icon: '🧱', v: [15, 25, 35, 50, 65, 80, 100, 125], blurb: (v: number) => `Castle has ${v}% more health.` },
+  { name: 'Warlord', icon: '⚔️', v: [10, 15, 20, 25, 30, 36, 43, 50], blurb: (v: number) => `Soldiers do ${v}% more damage.` },
+  { name: 'Rider', icon: '🐴', v: [1, 2, 3, 4, 5, 6, 7, 8], blurb: (v: number) => `Your hero starts on a ${MOUNTS[Math.min(v, HERO_MAX)].name.toLowerCase()}${v > HERO_MAX ? ` with ${ARMORS[v - HERO_MAX].toLowerCase()} armor` : ''}.` },
+  { name: 'Sharpshooter', icon: '🎯', v: [20, 25, 30, 35, 40, 45, 50, 60], blurb: (v: number) => `Towers reach ${v}% further.` },
+  { name: 'Arcane', icon: '🔮', v: [20, 25, 30, 35, 40, 45, 50, 60], blurb: (v: number) => `Mages and dragons come ${v}% faster.` },
 ];
+export const BANNER_ROWS = 8;
+export const BANNERS: Banner[] = [
+  { name: 'Plain', icon: '🏳️', blurb: 'No boost.', rank: 0, kind: 0, row: 0 },
+  ...Array.from({ length: BANNER_ROWS }, (_, r) => BANNER_KINDS.map((k, i) => (
+    { name: `${k.name}${r ? ` ${r + 1}` : ''}`, icon: k.icon, blurb: k.blurb(k.v[r]), rank: r * BANNER_KINDS.length + i + 1, kind: i + 1, row: r + 1 }))).flat(),
+];
+/** How strong a banner's boost of this kind is (0 if it's another kind). */
+export function bannerV(banner: number, kind: number) {
+  const b = BANNERS[banner];
+  return b && b.kind === kind ? BANNER_KINDS[kind - 1].v[b.row - 1] : 0;
+}
 
 export const RANKS = ['Recruit', 'Soldier', 'Sergeant', 'Captain', 'Knight', 'Baron', 'Lord', 'Duke', 'King', 'Emperor', 'Legend'];
 export const rankXp = (r: number) => Math.round(400 * r ** 1.6);
-export function rankOf(xp: number) { let r = 0; while (r < RANKS.length - 1 && xp >= rankXp(r + 1)) r++; return r; }
+/** After Legend come Legend 2, Legend 3 and so on, up to the last banner. */
+export const RANK_MAX = BANNERS.length - 1;
+export const rankName = (r: number) => RANKS[r] ?? `Legend ${r - RANKS.length + 2}`;
+export function rankOf(xp: number) { let r = 0; while (r < RANK_MAX && xp >= rankXp(r + 1)) r++; return r; }
 
 export const ACHIEVEMENTS = [
   { key: 'first-win', icon: '🏆', name: 'First Victory', blurb: 'Win a war.' },

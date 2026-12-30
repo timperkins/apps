@@ -3,8 +3,8 @@
 import {
   BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
-  COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
-  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, kindOf, spaceOf, squadLimit, CRAM, BLAST_HITS,
+  COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extPrice, heroCost,
+  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, kindOf, spaceOf, squadLimit, CRAM, BLAST_HITS, BOTS_ONLY, FLAGS, MEND_WALLS, POISON, bannerV,
 } from './data';
 
 export { MAX_PLAYERS };
@@ -14,6 +14,10 @@ export type Phase = 'lobby' | 'count' | 'war' | 'end';
 export interface Ent {
   id: number; owner: number; kind: 'unit' | 'hero' | 'tower' | 'castle' | 'boss';
   x: number; y: number; hp: number; max: number; r: number; fly: boolean; dead: boolean;
+  /** Poisoned until this time, by whom, and when it bites next. */
+  sick?: number; sickBy?: number; sickAt?: number;
+  /** Buildings: when menders can patch it up again. */
+  mendAt?: number;
 }
 interface Unit extends Ent { kind: 'unit'; k: number; lvl: number; n: number; base: number; cd: number; tgt: Ent | null; retarget: number; atk: number; face: number; buff: number; go: boolean; side: number;
   /** On a raid: the player whose castle this soldier was sent to (-1: not raiding). */
@@ -59,7 +63,7 @@ export type ToHost =
   /** Send some soldiers to raid player `to`: how many of each kind, in the order of UNITS. */
   | { t: 'raid'; to: number; c: number[] };
 
-export interface SnapP { id: number; gold: number; inc: number; hp: number; alive: boolean; hx: number; hy: number; hhp: number; dead: number; cry: boolean; face: number; atk: boolean; repairCd: number; cryCd: number; reinforceCd: number; wave: number }
+export interface SnapP { id: number; gold: number; inc: number; hp: number; alive: boolean; hx: number; hy: number; hhp: number; dead: number; cry: boolean; face: number; atk: boolean; repairCd: number; cryCd: number; reinforceCd: number; wave: number; sick: boolean }
 export interface Snap {
   t: 's'; ph: Phase; c: number; l: number; ev: [string, number] | 0; bo: [number, number, number] | 0; ch: [number, number] | 0;
   P: (number)[][]; U: number[]; TW: number[]; fx: Fx[]; win: number;
@@ -73,7 +77,7 @@ export interface Details { t: 'd'; n: number; R: number; theme: number; seed: nu
 export type ToFriend = Snap | Details | { t: 'you'; id: number } | { t: 'full' };
 
 export function unpackP(a: number[]): SnapP {
-  return { id: a[0], gold: a[1], inc: a[2] / 10, hp: a[3], alive: !!a[4], hx: a[5], hy: a[6], hhp: a[7] / 100, dead: a[8], cry: !!a[9], face: a[10], atk: !!a[11], repairCd: a[12], cryCd: a[13], reinforceCd: a[14] ?? 0, wave: a[15] ?? 0 };
+  return { id: a[0], gold: a[1], inc: a[2] / 10, hp: a[3], alive: !!a[4], hx: a[5], hy: a[6], hhp: a[7] / 100, dead: a[8], cry: !!a[9], face: a[10], atk: !!a[11], repairCd: a[12], cryCd: a[13], reinforceCd: a[14] ?? 0, wave: a[15] ?? 0, sick: !!a[16] };
 }
 
 // ---------- the map ----------
@@ -126,6 +130,8 @@ export class Host {
   private nextPid = 1;
   private acc = 0;
   private otSaid = false;
+  /** Seconds since the last person's castle fell, with only bots still fighting. */
+  private botsOnly = 0;
   /** Called when a war ends, with the winner's id. */
   onWarEnd: ((winner: number) => void) | null = null;
 
@@ -172,7 +178,7 @@ export class Host {
     if (this.phase !== 'lobby' || this.players.size >= MAX_PLAYERS) return;
     const used = new Set([...this.players.values()].map((p) => p.name));
     const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Bot';
-    const p = this.newPlayer(name, true, Math.floor(Math.random() * BANNERS.length));
+    const p = this.newPlayer(name, true, Math.floor(Math.random() * 8)); // plain or the first row
     p.diff = this.set.diff;
   }
   removeBot() {
@@ -212,42 +218,44 @@ export class Host {
     order.forEach((p, i) => this.setUp(p, i));
     this.units = []; this.hits = []; this.meteors = []; this.boss = null; this.chest = null; this.event = null;
     this.behind.clear(); this.toldBehind.clear();
-    this.clock = 0; this.nextEvent = 95; this.winner = -1; this.otSaid = false;
+    this.clock = 0; this.nextEvent = 95; this.winner = -1; this.otSaid = false; this.botsOnly = 0;
     this.phase = 'count'; this.left = 3;
     return true;
   }
   private setUp(p: Player, slot: number) {
     const b = basePos(slot, this.n);
     p.slot = slot; p.alive = true; p.place = 0; p.watching = false;
-    p.gold = START_GOLD + (p.banner === 1 ? 250 : 0); p.earned = 0; p.ext = 0; p.drill = 0;
-    p.lines = []; p.towers = []; p.heroLv = [0, 0, p.banner === 5 ? 1 : 0, 0];
+    p.gold = START_GOLD + bannerV(p.banner, 1); p.earned = 0; p.ext = 0; p.drill = 0;
+    p.lines = []; p.towers = []; const ride = bannerV(p.banner, 5);
+    p.heroLv = [0, Math.max(0, ride - HERO_MAX), Math.min(HERO_MAX, ride), 0];
     p.target = -1; p.cryCd = 0; p.cryT = 0; p.kills = 0; p.castles = 0; p.repairCd = 0; p.barracks = 0; p.reinforced = 0; p.reinforceCd = 0; p.waveT = WAVE + 8; p.hold = false; p.smithW = 0; p.smithA = 0;
     const c = p.castle;
     Object.assign(c, { x: b.x, y: b.y, lvl: 1, dead: false, cd: 0 });
     c.max = c.hp = this.castleMax(p);
     this.spawnHero(p);
   }
-  private castleMax(p: Player) { return Math.round(CASTLE_HP[p.castle.lvl - 1] * (p.banner === 3 ? 1.15 : 1)); }
+  private castleMax(p: Player) { return Math.round(CASTLE_HP[p.castle.lvl - 1] * (1 + bannerV(p.banner, 3) / 100)); }
   private front(p: Player, d = 80) {
     const a = baseAngle(p.slot, this.n);
     return { x: p.castle.x - Math.cos(a) * d, y: p.castle.y - Math.sin(a) * d, a };
   }
   private spawnHero(p: Player) {
     const h = p.hero, f = this.front(p, 70);
-    h.x = f.x; h.y = f.y; h.dead = false; h.go = false; h.mx = h.my = 0; h.tgt = null;
+    h.x = f.x; h.y = f.y; h.dead = false; h.sick = 0; h.go = false; h.mx = h.my = 0; h.tgt = null;
     h.anchorX = h.x; h.anchorY = h.y;
     this.heroStats(p);
     h.hp = h.max;
   }
   private heroStats(p: Player) {
-    const h = p.hero, [sw, ar, mo] = p.heroLv;
+    const h = p.hero, mo = p.heroLv[2];
     const was = h.max;
-    h.max = Math.round(HERO_HP * (1 + 0.5 * ar) + (mo >= 3 ? 80 : 0));
+    h.max = this.heroMax(p);
     if (!h.dead && was > 1) h.hp = Math.min(h.max, h.hp + (h.max - was));
     h.r = mo > 0 ? 14 : 10;
     h.fly = mo >= 5;
-    void sw;
   }
+  /** A hero's full health, before any poison. */
+  private heroMax(p: Player) { return Math.round(HERO_HP * (1 + 0.5 * p.heroLv[1]) + (p.heroLv[2] >= 3 ? 80 : 0)); }
   heroDmg(p: Player) { return HERO_DMG * (1 + 0.35 * p.heroLv[0]); }
 
   // ---------- money ----------
@@ -273,7 +281,6 @@ export class Host {
       } else this.behind.delete(p.id);
     }
   }
-  extPrice(p: Player) { return Math.round(extCost(p.ext) * (p.banner === 2 ? 0.9 : 1)); }
   private pay(p: Player, cost: number) {
     if (p.gold < cost) return false;
     p.gold -= cost;
@@ -291,8 +298,9 @@ export class Host {
     if (!p || !p.alive || this.phase !== 'war') return 'Not now';
     switch (a) {
       case 'ext': {
-        if (!this.pay(p, this.extPrice(p))) return 'Not enough gold';
-        p.ext++;
+        const count = n === 10 ? 10 : 1;
+        if (!this.pay(p, extPrice(p.ext, p.banner, count))) return 'Not enough gold';
+        p.ext += count;
         return '';
       }
       case 'drill': {
@@ -505,6 +513,7 @@ export class Host {
     if (this.clock > OVERTIME && !this.otSaid) { this.otSaid = true; this.say('⏰ Overtime! The ground shakes: castles crumble, no more repairs, and soldiers hit harder every minute.'); }
     // Overtime: the ground shakes and castles crumble a little more every minute, so every war ends
     const crumble = this.clock > OVERTIME ? 0.003 * (1 + (this.clock - OVERTIME) / 60) : 0;
+    if (this.onlyBots(ps, dt)) return;
     this.checkBehind(ps);
     for (const p of ps) {
       if (crumble) { p.castle.hp -= p.castle.max * crumble * dt; if (p.castle.hp <= 0) { this.kill(p.castle, -1); if (this.phase !== 'war') return; continue; } }
@@ -523,12 +532,24 @@ export class Host {
     this.events(dt);
     // the grid for finding who is near whom
     this.buildGrid();
+    this.stepPoison();
     for (const u of this.units) if (!u.dead) this.stepUnit(u, dt);
     for (const p of ps) { this.stepHero(p, dt); this.stepTowers(p, dt); }
     if (this.boss) this.stepBoss(dt);
     this.separate();
     this.landHits();
     this.units = this.units.filter((u) => !u.dead);
+  }
+
+  /** Two bots can be so even that they fight for hours. Once every person is out, the strongest bot wins after a minute. */
+  private onlyBots(ps: Player[], dt: number) {
+    if (!this.humans().length || ps.some((p) => !p.bot)) { this.botsOnly = 0; return false; }
+    if (!this.botsOnly) this.say(`🤖 Only bots are left. If nobody wins in ${BOTS_ONLY} seconds, the biggest army does.`);
+    this.botsOnly += dt;
+    if (this.botsOnly < BOTS_ONLY) return false;
+    const [, ...rest] = ps.sort((a, b) => this.army(b) - this.army(a));
+    for (const p of rest.reverse()) this.fall(p, undefined);
+    return true;
   }
 
   /** How much army space a player uses (a squad counts each soldier in it, and ten tiny dwarfs are one). */
@@ -543,7 +564,7 @@ export class Host {
     const ready = new Map<string, [k: number, lvl: number, n: number]>();
     for (const l of p.lines) {
       const d = UNITS[l.k];
-      const fast = p.banner === 7 && ['mage', 'dragon'].includes(kindOf(d)) ? 0.8 : 1;
+      const fast = ['mage', 'dragon'].includes(kindOf(d)) ? 1 - bannerV(p.banner, 7) / 100 : 1;
       const every = d.every * LINE_SPEED[l.lvl - 1] * fast * barracksSpeed(p.barracks);
       l.t += dt;
       // tiny dwarfs come faster than the game ticks, so more than one can be ready
@@ -703,7 +724,7 @@ export class Host {
   private squadHits(u: Unit) { return u.n <= 1 ? 1 : Math.max(1, Math.min(u.n, Math.ceil(u.hp / (u.max / u.n) - 1e-6))); }
   private dmgMul(owner: number, buffed: boolean) {
     const p = this.players.get(owner);
-    return (p?.banner === 4 ? 1.1 : 1) * (1 + SMITH_STEP * (p?.smithW ?? 0)) * (buffed ? 1.5 : 1) * this.otMul();
+    return (1 + bannerV(p?.banner ?? 0, 4) / 100) * (1 + SMITH_STEP * (p?.smithW ?? 0)) * (buffed ? 1.5 : 1) * this.otMul();
   }
 
   private stepUnit(u: Unit, dt: number) {
@@ -715,6 +736,7 @@ export class Host {
     const ranged = d.range > 40;
     const aggro = Math.max(140, d.range + 60);
     u.cd -= dt;
+    if (d.heal) { this.stepMender(u, owner, buffed, dt); return; }
     if (u.tgt && (u.tgt.dead || dist2(u, u.tgt) > (aggro + 90) ** 2 || (u.tgt.kind === 'hero' && (this.players.get(u.tgt.owner)?.hero.dead ?? true)))) u.tgt = null;
     u.retarget -= dt;
     if (u.retarget <= 0) {
@@ -748,7 +770,11 @@ export class Host {
         else if (d.splash) { this.area(t.x, t.y, d.splash, dmg, u.owner, false, true, u.k, n); this.fx.push(['b', Math.round(t.x), Math.round(t.y), d.splash]); }
         else this.hurt(t, dmg, u.owner, u.k, n);
       }
-    } else if (!u.go) {
+    } else this.march(u, owner, sp);
+  }
+  /** Nothing to fight: wait at the flag, or walk to the enemy (`stop` that far away). */
+  private march(u: Unit, owner: Player, sp: number, stop = 0) {
+    if (!u.go) {
       // waiting at the flag in front of the castle for the next charge
       const f = this.front(owner, 175 + (u.id % 5) * 14), side = u.side * 80;
       const x = f.x - Math.sin(f.a) * side, y = f.y + Math.cos(f.a) * side;
@@ -756,8 +782,72 @@ export class Host {
       if (d2 > 4) this.walk(u, x, y, sp * 0.8, d2);
     } else {
       const g = u.raid >= 0 ? this.players.get(u.raid)!.castle : this.goalFor(owner);
-      if (g) this.walk(u, g.x, g.y, sp, Math.sqrt(dist2(u, g)));
+      if (g && dist2(u, g) > stop * stop) this.walk(u, g.x, g.y, sp, Math.sqrt(dist2(u, g)));
     }
+  }
+
+  // ---------- menders and poison ----------
+  /** Health missing from the soldier in front of a squad (the others are fine), or from a hero. */
+  private missing(e: Ent) { return e.kind === 'unit' ? e.max / (e as Unit).n - this.frontHp(e as Unit) : e.max - e.hp; }
+  /** Menders walk to hurt friends and stay behind the fight. Every second they heal and poison all around them. */
+  private stepMender(u: Unit, owner: Player, buffed: boolean, dt: number) {
+    const d = UNITS[u.k];
+    u.retarget -= dt;
+    if (u.tgt && (u.tgt.dead || this.missing(u.tgt) < 0.01)) u.tgt = null;
+    if (u.retarget <= 0) {
+      u.retarget = rnd(0.25, 0.45);
+      u.tgt = null;
+      let bd = 260 * 260;
+      this.near(u.x, u.y, 260, (e) => {
+        if (e === u || e.owner !== u.owner || e.kind === 'boss' || this.missing(e) < 0.01) return;
+        if (!u.go && dist2(e, owner.castle) > 480 * 480) return;
+        const q = dist2(e, u);
+        if (q < bd) { bd = q; u.tgt = e; }
+      });
+    }
+    const sp = d.speed * (buffed ? 1.35 : 1) * dt, t = u.tgt;
+    if (t) {
+      const dd = Math.sqrt(dist2(u, t));
+      if (dd > d.range * 0.6) this.walk(u, t.x, t.y, sp, dd);
+    } else if (!u.go || !this.nearestEnemy(u.x, u.y, u.owner, d.range, { air: true, mobile: true, buildings: false })) this.march(u, owner, sp, 270);
+    if (u.cd > 0) return;
+    u.cd = d.cd;
+    if (this.mend(u, owner)) u.atk = this.clock;
+  }
+  /** One pulse of a mender's circle. Returns if it did anything. */
+  private mend(u: Unit, owner: Player) {
+    const d = UNITS[u.k], heal = (d.heal ?? 0) * lineStat(u.lvl) * Math.min(BLAST_HITS, this.squadHits(u));
+    let did = false;
+    this.near(u.x, u.y, d.range + 30, (e) => {
+      if (e === u || dist2(e, u) > (d.range + e.r) ** 2) return;
+      if (e.owner !== u.owner) {
+        // a new dose only keeps the poison going: it never bites more than once a second
+        if ((e.sick ?? 0) <= this.clock) e.sickAt = this.clock + 1;
+        e.sick = this.clock + POISON.secs + 0.01; e.sickBy = u.owner;
+        did = true;
+      } else if (this.missing(e) > 0.01) { e.hp += Math.min(this.missing(e), heal); did = true; }
+    });
+    if (this.clock <= OVERTIME) for (const b of [owner.castle, ...owner.towers]) {
+      if (!b || b.dead || b.hp >= b.max || (b.mendAt ?? 0) > this.clock || dist2(b, u) > (d.range + b.r) ** 2) continue;
+      b.mendAt = this.clock + 1 - STEP / 2;
+      b.hp = Math.min(b.max, b.hp + b.max * MEND_WALLS);
+      did = true;
+    }
+    return did;
+  }
+  /** Poison takes 1% of full health away every second, and that health can't be healed back. */
+  private stepPoison() {
+    const bite = (e: Ent, full: number, n: number, standing: number) => {
+      if (e.dead || (e.sick ?? 0) <= this.clock || (e.sickAt ?? 0) > this.clock) return;
+      e.sickAt = (e.sickAt ?? this.clock) + 1;
+      const lose = Math.min(e.max / n, full * POISON.part);
+      e.max -= lose * n; e.hp -= lose * standing;
+      if (e.kind === 'hero') (e as Hero).hurtAt = this.clock;
+      if (e.hp <= 1e-9 || e.max <= 1e-9) this.kill(e, e.sickBy ?? -1);
+    };
+    for (const u of this.units) if (u.sick) bite(u, u.base, u.n, this.squadHits(u));
+    for (const p of this.players.values()) if (p.alive && p.hero.sick) bite(p.hero, this.heroMax(p), 1, 1);
+    if (this.boss?.sick) bite(this.boss, this.boss.max, 1, 1);
   }
   private walk(e: Ent & { face?: number }, tx: number, ty: number, sp: number, d: number) {
     if (d < 0.01) return;
@@ -920,6 +1010,8 @@ export class Host {
     h.cd -= dt;
     // healing: slowly when out of the fight, quickly at home
     const home = dist2(h, p.castle) < 200 * 200;
+    // resting at home also brings back what poison took
+    if (home && (h.sick ?? 0) <= this.clock) h.max = Math.min(this.heroMax(p), h.max + this.heroMax(p) * 0.03 * dt);
     if (this.clock - h.hurtAt > 4 || home) h.hp = Math.min(h.max, h.hp + h.max * (home ? 0.03 : 0.015) * dt);
     if (p.bot) this.botHero(p);
     if (this.chest && dist2(h, this.chest) < 40 * 40) {
@@ -971,7 +1063,7 @@ export class Host {
 
   // ---------- towers and castles shoot ----------
   private stepTowers(p: Player, dt: number) {
-    const range = (r: number) => r * (p.banner === 6 ? 1.2 : 1);
+    const range = (r: number) => r * (1 + bannerV(p.banner, 6) / 100);
     const c = p.castle;
     c.cd -= dt;
     if (c.cd <= 0) {
@@ -1050,9 +1142,10 @@ export class Host {
     type Opt = { a: string; n?: number; w: number; cost: number };
     const opts: Opt[] = [];
     if (threat > 0 && p.castle.hp < p.castle.max * 0.55 && p.repairCd <= 0 && this.clock <= OVERTIME) opts.push({ a: 'repair', w: 8, cost: repairCost(p.castle.lvl) });
-    const wantExt = (eco ? 8 : rush ? 3 : 5) + mins * (eco ? 4 : 2.6);
-    opts.push({ a: 'ext', w: p.ext < wantExt ? (eco ? 5 : 3.5) : 0.5, cost: this.extPrice(p) });
-    if (p.ext >= 8 && p.drill < DRILL_MAX) opts.push({ a: 'drill', w: eco ? 2.5 : 1.3, cost: DRILL_COST[p.drill] });
+    const wantExt = (eco ? 8 : rush ? 4 : 6) + mins * (eco ? 14 : rush ? 7 : 10), ten = wantExt - p.ext >= 10 ? 10 : 1;
+    opts.push({ a: 'ext', n: ten, w: p.ext < wantExt ? (eco ? 5 : 3.5) : 0.5, cost: extPrice(p.ext, p.banner, ten) });
+    // a better drill, once it pays for itself within a minute
+    if (p.drill < DRILL_MAX && DRILL_COST[p.drill] < p.ext * EXT_INCOME * 0.35 * 60) opts.push({ a: 'drill', w: eco ? 4 : 3, cost: DRILL_COST[p.drill] });
     const unlocked = UNITS.map((d, k) => ({ d, k })).filter(({ d }) => d.castle <= p.castle.lvl);
     const wantLines = Math.min(3 + p.castle.lvl * 2, 1 + mins * (rush ? 1.6 : 1.1));
     const full = p.lines.length >= 3 + p.castle.lvl * 2;
@@ -1128,14 +1221,14 @@ export class Host {
       const h = p.hero;
       return [p.id, Math.floor(p.gold), Math.round(this.income(p) * 10), Math.ceil(p.castle.hp), p.alive ? 1 : 0, Math.round(h.x), Math.round(h.y),
         h.dead ? 0 : Math.round((h.hp / h.max) * 100), h.dead ? Math.ceil(h.respawn) : 0, p.cryT > 0 ? 1 : 0, h.face, this.clock - h.atk < 0.2 ? 1 : 0,
-        Math.ceil(p.repairCd), Math.ceil(p.cryCd), Math.ceil(p.reinforceCd), p.hold ? -1 : Math.ceil(p.waveT)];
+        Math.ceil(p.repairCd), Math.ceil(p.cryCd), Math.ceil(p.reinforceCd), p.hold ? -1 : Math.ceil(p.waveT), (h.sick ?? 0) > this.clock ? 1 : 0];
     });
     const U: number[] = [];
     for (const u of this.units) {
       if (u.dead) continue;
       U.push(u.id, u.k, u.owner, Math.round(u.x), Math.round(u.y), Math.ceil((this.frontHp(u) / (u.max / u.n)) * 99 - 1e-6),
-        // the count goes above the four flags (multiplied, not shifted: it can be bigger than 32 bits)
-        ((this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0)) + this.squadHits(u) * 16);
+        // the count goes above the flags (multiplied, not shifted: it can be bigger than 32 bits)
+        ((this.clock - u.atk < 0.25 ? 1 : 0) | (u.buff > this.clock ? 2 : 0) | (u.face < 0 ? 4 : 0) | (u.raid >= 0 ? 8 : 0) | ((u.sick ?? 0) > this.clock ? 16 : 0)) + this.squadHits(u) * FLAGS);
     }
     const TW: number[] = [];
     for (const p of this.players.values()) {

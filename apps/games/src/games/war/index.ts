@@ -11,8 +11,8 @@ import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX_TEXT, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
-  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, type UnitDef, drillMult, extCost,
-  heroCost, lineUpCost, rankOf, rankXp, repairCost, towerSlots,
+  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, type UnitDef, drillMult, extCost, extPrice, FLAGS,
+  heroCost, kindOf, lineUpCost, BANNER_ROWS, RANK_MAX, rankName, rankOf, rankXp, repairCost, towerSlots,
 } from './data';
 import { Host, baseAngle, basePos, unpackP, type Details, type Fx, type Phase, type Snap, type ToFriend, type ToHost } from './sim';
 import { Renderer, type Cam, type HeroV, type UnitV, type View } from './render';
@@ -97,7 +97,9 @@ const game: GameModule = {
     let save = loadSave();
     const store = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     const rank = () => rankOf(save.xp);
-    if (BANNERS[save.banner]?.rank > rank()) save.banner = 0;
+    if (!BANNERS[save.banner] || BANNERS[save.banner].rank > rank()) save.banner = 0;
+    /** A locked banner you tapped to read about. */
+    let peek = -1;
 
     // ---------- session ----------
     let host: Host | null = null;
@@ -154,18 +156,22 @@ const game: GameModule = {
       screen.hidden = false;
       save = loadSave();
       const r = rank(), next = rankXp(r + 1), cur = rankXp(r);
-      const pct = r >= RANKS.length - 1 ? 100 : Math.round(((save.xp - cur) / (next - cur)) * 100);
+      const pct = r >= RANK_MAX ? 100 : Math.round(((save.xp - cur) / (next - cur)) * 100);
+      const shown = BANNERS[peek] ?? BANNERS[save.banner] ?? BANNERS[0];
+      const bannerBtn = (i: number) => {
+        const b = BANNERS[i], locked = b.rank > r;
+        return `<button data-a="banner" data-n="${i}" class="${i === save.banner ? 'on' : ''}${locked ? ' locked' : ''}${b === shown ? ' shown' : ''}" title="${esc(`${b.name}: ${b.blurb}`)}" aria-label="${esc(b.name)}${locked ? ' (locked)' : ''}">${b.icon}</button>`;
+      };
       screen.innerHTML = `<div class="war-card war-menu">
         <button class="war-back" data-a="exit">← Games</button>
         <h1>⚔️ WAR ⚔️</h1>
         <p class="war-sub">Build your castle, buy gold extractors and lines of soldiers, and crush the red castles. Last castle standing wins!</p>
-        <div class="war-rank"><b>🎖️ ${RANKS[r]}</b><span>${save.wins} wins · ${save.games} wars</span><div class="war-xp"><i style="width:${pct}%"></i></div>
-          <small>${r >= RANKS.length - 1 ? 'Top rank!' : `${Math.floor(save.xp - cur)} / ${next - cur} XP to ${RANKS[r + 1]}`}</small></div>
+        <div class="war-rank"><b>🎖️ ${rankName(r)}</b><span>${save.wins} wins · ${save.games} wars</span><div class="war-xp"><i style="width:${pct}%"></i></div>
+          <small>${r >= RANK_MAX ? 'Top rank!' : `${Math.floor(save.xp - cur)} / ${next - cur} XP to ${rankName(r + 1)}`}</small></div>
         <label class="war-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
-        <div class="war-banners"><span>Banner</span>${BANNERS.map((b, i) => {
-          const locked = b.rank > r;
-          return `<button data-a="banner" data-n="${i}" class="${i === save.banner ? 'on' : ''}" ${locked ? 'disabled' : ''} title="${esc(`${b.name}: ${b.blurb}${locked ? ` (unlocks at ${RANKS[b.rank]})` : ''}`)}">${locked ? '🔒' : b.icon}</button>`;
-        }).join('')}<small>${BANNERS[save.banner].icon} <b>${BANNERS[save.banner].name}:</b> ${BANNERS[save.banner].blurb}</small></div>
+        <div class="war-banners"><div><span>Banner</span>${bannerBtn(0)}</div>
+          <div class="war-bannerrows">${Array.from({ length: BANNER_ROWS }, (_, row) => `<div><span>${row + 1}${['st', 'nd', 'rd'][row] ?? 'th'}</span>${BANNERS.map((b, i) => (b.row === row + 1 ? bannerBtn(i) : '')).join('')}</div>`).join('')}</div>
+          <small>${shown.icon} <b>${shown.name}:</b> ${shown.blurb}${shown.rank > r ? ` 🔒 Get to ${rankName(shown.rank)} to unlock it.` : ''}</small></div>
         <div class="war-row"><button class="war-go" data-a="bots">Play bots<small>You vs 1 to 4 bots</small></button><button class="war-go blue" data-a="host">Host online<small>Friends join by QR code</small></button></div>
         <label class="war-check"><input type="checkbox" data-a="public" checked> Show my war in the online list</label>
         <form class="war-join"><input class="war-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
@@ -175,10 +181,10 @@ const game: GameModule = {
           <div class="war-achs">${ACHIEVEMENTS.map((a) => `<div class="${save.ach.includes(a.key) ? 'got' : ''}"><span>${save.ach.includes(a.key) ? a.icon : '❔'}</span><b>${a.name}</b><small>${a.blurb}</small></div>`).join('')}</div>
         </details>
         <details class="war-how"><summary>How to play</summary>
-          <p>⛏️ <b>Extractors</b> dig gold. Buy as many as you like (each one costs a little more).</p>
+          <p>⛏️ <b>Extractors</b> dig gold. Buy as many as you like (each one costs 1% more).</p>
           <p>⚔️ <b>Soldier lines</b>: each line sends out a soldier every few seconds, forever. Dwarves come fast, giants take a while. Upgrade a line to make soldiers faster and stronger. Soldiers wait at your flag and ⚔️ <b>charge</b> together; charge early, or hold them home to defend.</p>
           <p>🚩 <b>Raids</b>: pick a castle, pick which soldiers go and how many, and send them. Everyone else stays home.</p>
-          <p>🏰 Grow your <b>castle</b> to unlock mages, knights, assassins, giants and dragons, more tower spots, and stronger towers: crossbow → ballista → cannon → tesla coil → rail gun.</p>
+          <p>🏰 Grow your <b>castle</b> to unlock mages, 💚 menders, knights, assassins, giants and dragons, more tower spots, and stronger towers: crossbow → ballista → cannon → tesla coil → rail gun.</p>
           <p>🤴 You're the <b>hero</b>. ${touchMode ? 'Tap the ground to walk there' : 'WASD or arrows to walk, or click the ground'}. You fight whatever is near. Buy a horse, armor, a better sword and training. 📯 War cry (Q) makes your soldiers nearby stronger.</p>
           <p>Watch out for 💰 gold rushes, 🎁 treasure chests, ☄️ meteors and the 👹 Ogre King!</p>
         </details>
@@ -202,7 +208,13 @@ const game: GameModule = {
         const a = b?.dataset.a;
         if (a === 'exit') onExit();
         else if (a === 'refresh') void refreshOnline();
-        else if (a === 'banner') { save.banner = Number(b!.dataset.n) || 0; store(); showMenu(); }
+        else if (a === 'banner') {
+          // a locked one just says what it does and when you get it
+          const i = Number(b!.dataset.n) || 0, top = screen.scrollTop, card = screen.querySelector('.war-card')!.scrollTop;
+          if (BANNERS[i].rank <= rank()) { save.banner = i; store(); peek = -1; } else peek = i;
+          showMenu();
+          screen.scrollTop = top; screen.querySelector('.war-card')!.scrollTop = card;
+        }
         else if (a === 'bots' && !busy) void startHost(name(), false, true);
         else if (a === 'host' && !busy) {
           busy = true; say('Making a code…');
@@ -381,8 +393,8 @@ const game: GameModule = {
       overEl.innerHTML = `<div class="war-card war-end">
         <h2>${won ? '👑 Victory! 👑' : `Defeated · ${place}${['st', 'nd', 'rd'][place - 1] ?? 'th'} place`}</h2>
         <div class="war-places">${order.map((q, i) => `<div class="${q.id === myId ? 'me' : ''}"><b>${i + 1}.</b> ${EMBLEMS[q.emblem]} ${esc(q.name)}<span>💀 ${q.kills} · 🏰 ${q.castles}</span></div>`).join('')}</div>
-        <p class="war-xpgain">+${xp} XP${after > before ? ` · <b>Rank up: ${RANKS[after]}!</b>` : ''}</p>
-        ${after > before && BANNERS.some((b) => b.rank === after) ? `<p>New banner unlocked: ${BANNERS.filter((b) => b.rank === after).map((b) => `${b.icon} ${b.name}`).join(', ')}</p>` : ''}
+        <p class="war-xpgain">+${xp} XP${after > before ? ` · <b>Rank up: ${rankName(after)}!</b>` : ''}</p>
+        ${after > before && BANNERS.some((b) => b.rank > before && b.rank <= after) ? `<p>New banner unlocked: ${BANNERS.filter((b) => b.rank > before && b.rank <= after).map((b) => `${b.icon} ${b.name}`).join(', ')}</p>` : ''}
         <p class="war-wait">${host ? 'Back to the lobby soon…' : 'Waiting for the host…'}</p>
         <button class="war-go" data-a="close-over">OK</button></div>`;
       tone(won ? 660 : 220, 0.6);
@@ -406,7 +418,7 @@ const game: GameModule = {
       if (p.ext >= 20) unlock('ext-20');
       if (p.ext >= 50) unlock('ext-50');
       if (p.towers.includes(4)) unlock('rail');
-      if (p.lines.some(([k]) => UNITS[k].key === 'dragon')) unlock('dragon');
+      if (p.lines.some(([k]) => kindOf(UNITS[k]) === 'dragon')) unlock('dragon');
       if (p.heroLv[2] >= 5) unlock('griffin');
       if (p.lvl >= 5) unlock('citadel');
       if (p.kills >= 500) unlock('kills-500');
@@ -506,8 +518,9 @@ const game: GameModule = {
         let h = '';
         if (tab === 'gold') {
           const per = EXT_INCOME * drillMult(p.drill);
-          h += it('ext', 0, '⛏️', `Extractor <em>×${p.ext}</em>`, `+${per.toFixed(1)} gold a second each`, Math.round(extCost(p.ext) * (p.banner === 2 ? 0.9 : 1)));
-          h += it('drill', 0, '🔩', `Better drills <em>${p.drill}/${DRILL_MAX}</em>`, `Every extractor digs ${Math.round(35)}% more`, p.drill < DRILL_MAX ? DRILL_COST[p.drill] : null);
+          h += it('ext', 0, '⛏️', `Extractor <em>×${p.ext}</em>`, `+${per.toFixed(1)} gold a second each`, extPrice(p.ext, p.banner));
+          h += it('ext', 10, '⛏️', '10 extractors', `+${(per * 10).toFixed(1)} gold a second`, extPrice(p.ext, p.banner, 10));
+          h += it('drill', 0, '🔩', `Better drills <em>${p.drill}/${DRILL_MAX}</em>`, `Every extractor digs 35% more`, p.drill < DRILL_MAX ? DRILL_COST[p.drill] : null);
           h += `<p class="war-note">Gold: ${s.inc.toFixed(1)} a second. Extractors pay for themselves in about ${Math.round(extCost(p.ext) / per)} seconds.</p>`;
         } else if (tab === 'army') {
           h += `<div class="war-armysize">🪖 Army <b class="war-armycount"></b></div><div class="war-armybar"><button data-a="charge">⚔️ Charge now</button><button data-a="hold" class="${p.hold ? 'on' : ''}">${p.hold ? '🛡️ Holding home' : '🛡️ Hold'}</button></div>`;
@@ -553,7 +566,7 @@ const game: GameModule = {
       const ac = bodyEl.querySelector<HTMLElement>('.war-armycount');
       if (ac && snap) {
         let n = 0;
-        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += spaceOf(snap.U[i - 1], Math.max(1, Math.floor(snap.U[i + 4] / 16)));
+        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += spaceOf(snap.U[i - 1], Math.max(1, Math.floor(snap.U[i + 4] / FLAGS)));
         ac.textContent = `${Math.ceil(n - 1e-6).toLocaleString()} / ${ARMY_MAX_TEXT}`;
       }
     }
@@ -572,7 +585,7 @@ const game: GameModule = {
     /** Soldiers you could send (everyone who isn't on a raid), by kind. */
     function raidHave() {
       const have = UNITS.map(() => 0);
-      if (snap) for (let i = 0; i + 6 < snap.U.length; i += 7) if (snap.U[i + 2] === myId && !(snap.U[i + 6] & 8)) have[snap.U[i + 1]] += Math.max(1, Math.floor(snap.U[i + 6] / 16));
+      if (snap) for (let i = 0; i + 6 < snap.U.length; i += 7) if (snap.U[i + 2] === myId && !(snap.U[i + 6] & 8)) have[snap.U[i + 1]] += Math.max(1, Math.floor(snap.U[i + 6] / FLAGS));
       return have;
     }
     function openRaid() {
@@ -944,7 +957,7 @@ const game: GameModule = {
         let x = p.hx, y = p.hy;
         const pv = f < 1 && who === myId ? prevH.get(p.id) : undefined;
         if (pv && Math.hypot(pv[0] - x, pv[1] - y) < 120) { x = pv[0] + (x - pv[0]) * f; y = pv[1] + (y - pv[1]) * f; }
-        return { owner: p.id, x, y, hp: p.hhp, dead: p.alive ? p.dead || (p.hhp <= 0 ? 1 : 0) : 1, cry: p.cry, face: p.face, atk: p.atk };
+        return { owner: p.id, x, y, hp: p.hhp, dead: p.alive ? p.dead || (p.hhp <= 0 ? 1 : 0) : 1, cry: p.cry, face: p.face, atk: p.atk, sick: p.sick };
       });
       return { det: d, me: who, time, cam: c, rot: r, units, heroes, tw: s.TW, boss: s.bo, chest: s.ch, goal: null };
     }
