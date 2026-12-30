@@ -1207,6 +1207,7 @@ export const RULES: Record<string, GameRules> = {
       'Every battle pays **gold**, even a loss. Spend it on more pieces and **📏 Bigger land** to build a bigger castle. Beat all 12 kingdoms!',
       '👥 Up to 8 players: attack a copy of a friend’s castle from the map.',
       'Losing in a row? Each loss pays more gold than the last, until you win.',
+      '**2 player:** press 👥 2 player (or 👥 on the right) so a friend joins on their own phone or computer, then on the map press **⚔️ Battle them live**. You each bring the castle you built and fire at the same time. Each of you sees your own castle on the left.',
     ],
     keys: ['Build: click to place, right click to take away, 1-9 pick a piece, E erase', 'Battle: drag and let go to fire, click a weapon or press 1-9 to pick it', 'Phones: tap and drag'],
   },

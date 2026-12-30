@@ -86,6 +86,8 @@ export class Battle {
   bot: BotBrain;
   /** Also let side 0 be played by a bot (check script and the title screen). */
   autoBoth = false;
+  /** Two real players (Castle Wars 2 player): nobody's bot fires, both sides reload the same, no cards or mods. */
+  duel = false;
   /** A battle you are playing yourself, so mods and cards count. */
   live = false;
   /** The dragon that flies over in Advanced mode: how far along it is, or null when it's away. */
@@ -217,7 +219,7 @@ export class Battle {
     const W = WEAPONS[kind];
     const K = KINGDOMS[Math.min(this.level, KINGDOMS.length - 1)];
     const mine = this.live && p.side === 0;
-    p.reload = W.reload * (p.side === 1 ? K.reload * (this.live && modOn('sleepy') ? 2 : 1) : mine ? Math.pow(0.8, perk('load')) * (modOn('quick') ? 0.35 : 1) : 1);
+    p.reload = this.duel ? W.reload : W.reload * (p.side === 1 ? K.reload * (this.live && modOn('sleepy') ? 2 : 1) : mine ? Math.pow(0.8, perk('load')) * (modOn('quick') ? 0.35 : 1) : 1);
     p.aim = angle;
     const m = this.muzzle(p);
     const speed = W.speed * Math.max(0.15, Math.min(1, power));
@@ -379,7 +381,7 @@ export class Battle {
       if (advanced()) this.stepDragon(dt);
       if (perk('fix')) for (const p of this.parts) if (p.side === 0 && !p.dead) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.006 * perk('fix') * dt);
     }
-    this.think(1, dt);
+    if (!this.duel) this.think(1, dt);
     if (this.autoBoth) this.think(0, dt);
     this.world.step(dt, 10, 4);
     for (const b of this.pendingBooms.splice(0)) this.boom(b.x, b.y, b.side, b.kind);
@@ -407,7 +409,7 @@ export class Battle {
     if (!this.over && this.time > GRACE + 1) {
       const a = this.weapons(0).length, b = this.weapons(1).length;
       if (a === 0 && this.shots.every((s) => s.side !== 0)) this.end(1);
-      else if (b === 0 && this.autoBoth && this.shots.every((s) => s.side !== 1)) this.end(0);
+      else if (b === 0 && (this.autoBoth || this.duel) && this.shots.every((s) => s.side !== 1)) this.end(0);
     }
   }
 
