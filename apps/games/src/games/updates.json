@@ -94,7 +94,8 @@
   "updates": [
    {
     "d": "2026-12-28",
-    "t": "Every mod helps now"
+    "t": "Every mod helps now",
+    "pr": 678
    },
    {
     "d": "2026-12-23",
@@ -445,6 +446,10 @@
   "out": "2026-12-23",
   "updates": [
    {
+    "d": "2026-12-30",
+    "t": "Build Royale: a lobby, the 9 vs 1 level and the Clogger"
+   },
+   {
     "d": "2026-12-26",
     "t": "Build Royale: zap from a cloud once you're out",
     "pr": 677
@@ -476,7 +481,8 @@
   "updates": [
    {
     "d": "2026-12-28",
-    "t": "Every mod helps now"
+    "t": "Every mod helps now",
+    "pr": 678
    },
    {
     "d": "2026-12-23",
@@ -518,6 +524,11 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-29",
+    "t": "A mini version of every troop, 25 times faster",
+    "pr": 679
+   },
    {
     "d": "2026-12-26",
     "t": "Room for a gigantic army, and castles only crack after 12 hours",
@@ -565,7 +576,8 @@
   "updates": [
    {
     "d": "2026-12-28",
-    "t": "Every mod helps now"
+    "t": "Every mod helps now",
+    "pr": 678
    },
    {
     "d": "2026-12-23",
@@ -2052,7 +2064,8 @@
   "updates": [
    {
     "d": "2026-12-28",
-    "t": "Every mod helps now"
+    "t": "Every mod helps now",
+    "pr": 678
    },
    {
     "d": "2026-12-23",
