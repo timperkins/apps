@@ -175,3 +175,20 @@
 .ri-dragged.out { border-color: #ff6a5a; } .ri-dragged small { font-size: 12px; font-weight: 800; color: #ff9a8c; }
 .ri:not(.touch) .ri-hint { white-space: normal; width: min(860px, 88vw); text-align: center; }
 .ri-cross.scope u { display: none; }
+
+/* the lobby: a card beside everyone standing on the beach */
+.ri-screen.room { place-items: center start; padding: 16px max(16px, 5vw); background: linear-gradient(90deg, rgba(8, 20, 44, .55), transparent 55%); }
+.ri-roomcard { width: min(92vw, 390px); max-height: calc(100% - 8px); overflow-y: auto; box-sizing: border-box; }
+.ri-roomcard .ri-code { font-size: 18px; }
+.ri-levels { display: grid; gap: 8px; }
+.ri-levels button { text-align: left; border: 3px solid rgba(255,255,255,.16); border-radius: 12px; background: #0e1216; color: #fff; padding: 9px 12px; }
+.ri-levels button b { display: block; font-size: 18px; } .ri-levels button small { font-size: 12.5px; color: #b6bec8; line-height: 1.3; }
+.ri-levels button.on { border-color: #ffd23a; background: #33290c; } .ri-levels button:disabled { cursor: default; } .ri-levels button:disabled:not(.on) { opacity: .45; }
+.ri-clock { text-align: center; font-weight: 800; color: #ffd45a; }
+.ri-who { display: flex; flex-wrap: wrap; gap: 6px; } .ri-who span { background: rgba(255,255,255,.1); border-radius: 9px; padding: 4px 10px; font-weight: 700; font-size: 14px; } .ri-who .me { background: #2c6b3a; }
+.ri-row { display: flex; flex-wrap: wrap; gap: 6px; } .ri-row button { flex: 1; white-space: nowrap; font-size: 14px; padding: 9px 8px; }
+@media (max-width: 760px) { .ri-screen.room { place-items: end center; padding: 10px; background: none; } .ri-roomcard { padding: 12px; gap: 7px; max-height: 66%; } .ri-levels { grid-template-columns: 1fr 1fr; } .ri-levels button { padding: 7px 9px; } .ri-levels button b { font-size: 15px; } .ri-levels button small { font-size: 11px; } }
+@media (max-height: 480px) { .ri-roomcard { padding: 10px 12px; gap: 6px; width: min(56vw, 390px); } .ri-levels { grid-template-columns: 1fr 1fr; gap: 6px; } .ri-levels button { padding: 5px 8px; } .ri-levels button b { font-size: 14px; } .ri-levels button small { display: none; } .ri-roomcard h3 { margin: 0; } .ri-roomcard .ri-go { padding: 7px; } }
+/* your gun is clogged */
+.ri-clog { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; font-size: clamp(22px, 4vw, 38px); font-weight: 900; color: #7ff5e4; text-shadow: 0 3px 0 #0b3d38, 0 0 14px rgba(0,0,0,.6); animation: ri-blink .5s 4; }
+.ri-clog small { display: block; font-size: 16px; color: #fff; }

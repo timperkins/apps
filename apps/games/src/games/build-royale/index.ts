@@ -16,8 +16,8 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
-  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS,
-  grounded, reloadTime, ringAt, wid, spare, type Item, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
+  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS, LEVEL, LEVELS, TEAM, BOSS_HP, CLOG_SECS,
+  clogs, maxHp, grounded, reloadTime, ringAt, wid, spare, type Item, type Level, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
 import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, cellAt, gridAt, swipe, type Piece, type Spec } from './builds';
 import { EDGE, FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, PLACES, SKY_FAST, SKY_SPEED, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, fly, type Body, type Slide, type Surf } from './world';
@@ -27,9 +27,9 @@ import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, typ
 import { sound } from './audio';
 
 const GAME_ID = 'build-royale', TITLE = 'Build Royale';
-const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot', CONFIRM_KEY = 'build-royale-auto-confirm';
+const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY = 'build-royale-skill', AIMBOT_KEY = 'build-royale-aimbot', LEVEL_KEY = 'build-royale-level', CONFIRM_KEY = 'build-royale-auto-confirm';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', bomb: 'swing', zap: 'laser' };
+const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', clogger: 'plop', bomb: 'swing', zap: 'laser' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
 /** Little drawings of the four pieces, the edit tool and the pickaxe. */
 const ICONS = [
@@ -53,6 +53,7 @@ const game: GameModule = {
         <div class="ri-cross"><u></u><u></u><u></u><u></u></div><div class="ri-mark"></div>
         <div class="ri-toasts"></div>
         <div class="ri-banner" hidden></div>
+        <div class="ri-clog" hidden>🪠 CLOGGED!<small>Don’t shoot, it hits you! <b></b></small></div>
         <div class="ri-out" hidden></div>
         <div class="ri-busy" hidden><b></b><div><i></i></div></div>
         <div class="ri-prompt" hidden></div>
@@ -74,7 +75,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.ri-canvas'), mini = $<HTMLCanvasElement>('.ri-mini');
     const hud = $('.ri-hud'), screen = $('.ri-screen'), topEl = $('.ri-top'), countEl = $('.ri-count'), feedEl = $('.ri-feed'), lifeEl = $('.ri-life');
     const toastsEl = $('.ri-toasts'), bannerEl = $('.ri-banner'), outEl = $('.ri-out'), slotsEl = $('.ri-slots'), buildEl = $('.ri-build'), hintEl = $('.ri-hint'), hurtEl = $('.ri-hurt');
-    const promptEl = $('.ri-prompt'), ammoEl = $('.ri-ammo'), inviteEl = $('.ri-invite'), menuEl = $('.ri-menu'), crossEl = $('.ri-cross'), markEl = $('.ri-mark'), busyEl = $('.ri-busy'), mapEl = $('.ri-map'), bagTip = $('.ri-bagtip'), dragEl = $('.ri-dragged');
+    const promptEl = $('.ri-prompt'), ammoEl = $('.ri-ammo'), inviteEl = $('.ri-invite'), menuEl = $('.ri-menu'), crossEl = $('.ri-cross'), markEl = $('.ri-mark'), busyEl = $('.ri-busy'), clogEl = $('.ri-clog'), mapEl = $('.ri-map'), bagTip = $('.ri-bagtip'), dragEl = $('.ri-dragged');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
 
@@ -91,11 +92,16 @@ const game: GameModule = {
     let code = '', myId = -1;
 
     // ---------- what this screen knows ----------
-    const roster = new Map<number, { name: string; look: Character; bot: boolean }>();
+    const roster = new Map<number, { name: string; look: Character; bot: boolean; team: number }>();
     const loot = new Map<number, number[]>();
     let others: number[] = [], pr: number[] = [];
     const openChests = new Set<number>();
-    let phase: Phase = 'start', endAt = 0, round = 0, tsunami: Tsunami = [], surf: Surf = [0, 0, 0, 1, 0], aliveN = 0, winner = '';
+    let phase: Phase = 'start', endAt = 0, round = 0, tsunami: Tsunami = [], surf: Surf = [0, 0, 0, 1, 0], aliveN = 0, winner = '', level: Level = LEVEL.royale;
+    /** Until when each clogged gun is clogged, and whether you've been knocked out this round. */
+    const clogged = new Map<number, number>();
+    let wasOut = false;
+    const teamOf = (id: number) => roster.get(id)?.team ?? TEAM.none;
+    const isMate = (id: number) => id !== myId && teamOf(id) > 0 && teamOf(id) === teamOf(myId);
     let slots: (Item | null)[] = Array(SLOTS).fill(null), ammo = 0, kills = 0, mats = MATS_START;
     /** What you're building (-1: nothing), and the piece you're cutting squares out of. */
     let building = -1, editing: { id: number; m: number; over: number; cut: boolean; at: [number, number] | null; from: [number, number] | null; changed: boolean } | null = null, gunSlot = 0, placeAt = 0, lastPlaced = '';
@@ -145,14 +151,17 @@ const game: GameModule = {
         case 'full': break;
         case 'state': {
           const was = phase, wasRound = round;
+          level = m.level;
           phase = m.phase; endAt = m.endAt; tsunami = m.tsunami; surf = m.surf; aliveN = m.alive; winner = m.winner; round = m.round; aimbot = !!m.aimbot;
-          if (round !== wasRound) { kills = 0; watchId = -1; watching = false; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); }
+          if (round !== wasRound) { kills = 0; wasOut = false; clogged.clear(); clogEl.hidden = true; watchId = -1; watching = false; outEl.hidden = true; drops = []; busy = null; slot = PICK_SLOT; building = -1; editing = null; lastPlace = ''; if (mode === MODE.surf) faceIsland(); if (phase === 'start') { if (teamOf(myId) === TEAM.boss) { slot = gunSlot = 0; banner('👑 YOU’RE THE POWERFUL ONE!', `It’s you against 9! You have ${BOSS_HP} health and 5 weapons. Knock them all out.`, 7); sound('win'); } else if (teamOf(myId)) banner('⚔️ 9 vs 1!', `Team up against 👑 ${bossName()}, who has ${BOSS_HP} health and 5 weapons. Your team has green names.`, 7); else banner('🏄 Surf’s up!', 'A huge wave is coming to throw you over the island. Find weapons, build walls and ramps, and be the last one standing!', 5); } }
           if (phase === 'fight' && was === 'start' && round === wasRound) { banner('🌊 WHOOSH!', touchMode ? 'Drag to steer your parachute · tap ⤒ to drop, tap again to open it' : 'W A S D steers your parachute · Space lets go to drop, Space again opens it', 5); sound('wave'); sound('go'); }
+          sync();
           break;
         }
         case 'roster':
           roster.clear();
-          for (const [id, name, look, bot] of m.ps) roster.set(id, { name, look, bot: !!bot });
+          for (const [id, name, look, bot, team] of m.ps) roster.set(id, { name, look, bot: !!bot, team });
+          if (phase === 'lobby') sync();
           break;
         case 's': {
           const off = m.time - now();
@@ -207,7 +216,14 @@ const game: GameModule = {
             if (d > 220) break;
             if (m.a.length) view.shot(view.muzzle(m.c ?? -1) ?? view.camera.position.clone().set(m.x, m.y - 0.25, m.z), m.a, m.w ?? 0);
             if (m.c !== myId && d < 90) sound(soundOf(m.w ?? 0));
-          } else if (m.k === 'open') { view.sparkle(m.x, m.y, m.z); if (near) sound('chest'); }
+          } else if (m.k === 'clog') {
+            clogged.set(m.c ?? -1, hostTime() + (m.r ?? CLOG_SECS));
+            if (near) for (let i = 0; i < 10; i++) view.puff(m.x, m.y, m.z, i % 2 ? 0x35b3a4 : 0x8fe0d6, 2.4, 0.13);
+            // let go of the trigger for them, so they get a moment to notice
+            if (m.c === myId) { atkHeld = atkFresh = false; sound('clog'); }
+            else { if (m.by === myId || m.by === watchId) view.text(m.x, m.y + 1.25, m.z, 'Clogged!', '#5ff0dc', true); if (m.by === myId) { sound('clog'); markEl.className = 'ri-mark'; void markEl.offsetWidth; markEl.classList.add('on'); } }
+          } else if (m.k === 'backfire') { if (near) { sound('clog'); for (let i = 0; i < 12; i++) view.puff(m.x, m.y, m.z, i % 3 ? 0x5a5550 : 0x35b3a4, 2.6, 0.16); } }
+          else if (m.k === 'open') { view.sparkle(m.x, m.y, m.z); if (near) sound('chest'); }
           else if (m.k === 'pick') { if (near) view.sparkle(m.x, m.y, m.z, 0xffffff, 4); }
           else if (m.k === 'ko') {
             if (near) for (let i = 0; i < 18; i++) view.puff(m.x, m.y + 0.9, m.z, [0xffffff, 0xffd45a, 0x7fd0ff][i % 3], 3.5, 0.12);
@@ -228,8 +244,8 @@ const game: GameModule = {
         case 'feed': feed(m.text); break;
         case 'out': {
           outEl.hidden = false;
-          watchId = m.byId;
-          outEl.innerHTML = `<div class="big">You placed #${m.place}!<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><small class="keys">☁️ ${cloudKeys}</small></div><button data-a="watch"></button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
+          watchId = m.byId; wasOut = true;
+          outEl.innerHTML = `<div class="big">${teamOf(myId) ? 'You’re out!' : `You placed #${m.place}!`}<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><small class="keys">☁️ ${cloudKeys}</small></div><button data-a="watch"></button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
           outEl.classList.remove('mini'); clearTimeout(outTimer); outTimer = window.setTimeout(() => outEl.classList.add('mini'), 6000);
           watching = false; drawOut();
           setBag(false); zoom = false; busy = null; building = -1; editing = null;
@@ -237,10 +253,11 @@ const game: GameModule = {
           break;
         }
         case 'over': {
-          const me = m.id === myId;
-          banner(me ? '👑 YOU WIN!' : m.winner ? `👑 ${m.winner} wins!` : 'Nobody wins!', me ? 'last one standing on the island!' : 'Grab your surfboard for the next round…');
+          const mine = teamOf(myId), me = m.team ? mine === m.team : m.id === myId;
+          if (m.team) banner(me ? mine === TEAM.boss ? '👑 YOU WIN!' : '🎉 YOUR TEAM WINS!' : m.team === TEAM.boss ? `👑 ${m.winner} wins!` : 'The team wins!', me ? mine === TEAM.boss ? 'You beat all 9 of them!' : `You beat 👑 ${bossName()}!` : mine === TEAM.boss ? 'All 9 together were too much this time.' : 'Nobody on the team is left.');
+          else banner(me ? '👑 YOU WIN!' : m.winner ? `👑 ${m.winner} wins!` : 'Nobody wins!', me ? 'last one standing on the island!' : 'Next round soon…');
           sound(me ? 'win' : 'lose');
-          if (me) { recordStat(GAME_ID, 'Wins'); recordStat(GAME_ID, 'Rounds played'); }
+          if (me) { recordStat(GAME_ID, 'Wins'); if (!wasOut) recordStat(GAME_ID, 'Rounds played'); }
           else watchId = m.id;
           partyRoundOver(GAME_ID);
           break;
@@ -260,12 +277,15 @@ const game: GameModule = {
       }
     }
 
-    async function startHosting() {
+    /** secs: the lobby starts the round by itself after that long (0: when the host says so). */
+    async function startHosting(secs = 0) {
       leaveSession();
       const mine = (host = new Host());
       host.fill = fill; host.skill = skill; host.aimbot = localStorage.getItem(AIMBOT_KEY) === '1';
-      host.newRound();
+      host.level = num(LEVEL_KEY, 0, 0, 1) as Level;
+      host.openLobby(secs);
       myId = host.join(savedName, getCharacter());
+      host.tick(0);
       flush();
       let last = now();
       hostTimer = window.setInterval(() => {
@@ -281,12 +301,12 @@ const game: GameModule = {
         for (const [id, f] of idToSend) if (id >= 0) f(s, true);
       }, 66);
       apply(host.snapshot());
-      showGame();
       try {
         const link = await hostRoom();
         if (host !== mine || !alive) { link.close(); return; }
         hostLink = link;
         code = link.code;
+        sync();
         link.onJoin((k, sendFn) => { keyToId.set(k, -1); idToSend.set(-1000 - k, sendFn); });
         link.onMessage((k, m) => {
           if (!host) return;
@@ -334,7 +354,8 @@ const game: GameModule = {
         startOrLobby();
       });
       link.send({ t: 'hi', name: savedName, look: getCharacter() });
-      showGame();
+      hud.hidden = true; screen.hidden = false;
+      screen.innerHTML = `<div class="ri-card">${title}<p class="ri-spin">Joining…</p><button class="ri-ghost" data-a="exit">← Games</button></div>`;
       setTimeout(() => { if ((link as unknown as { full?: boolean }).full && friend === link) { friend = null; link.close(); if (autoJoinOn()) void autoStart(true); else showLobby('That game is full.'); } }, 1500);
     }
 
@@ -346,7 +367,8 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear(); openChests.clear(); loot.clear(); view.clearLoot();
       others = []; pr = []; code = ''; myId = -1; clockOffset = null; drops = []; busy = null;
-      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); round = 0; mode = MODE.surf;
+      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); round = 0; mode = MODE.surf; clogged.clear();
+      screen.classList.remove('room');
       outEl.hidden = true;
     }
 
@@ -416,12 +438,77 @@ const game: GameModule = {
       await startHosting();
     }
 
+    // ---------- the lobby: everyone waits together, and the host picks the level and starts ----------
+    const people = () => [...roster].filter(([, r]) => !r.bot).sort((a, b) => a[0] - b[0]);
+    const bossName = () => [...roster.values()].find((r) => r.team === TEAM.boss)?.name ?? 'the powerful one';
+    /** Shows the lobby or the game, whichever the host is in. */
+    function sync() {
+      if (phase === 'lobby') drawRoom();
+      else if (hud.hidden) showGame();
+    }
+    const lobbyClock = () => (endAt ? `Starts in ${Math.max(0, Math.ceil(endAt - hostTime()))}…` : host ? 'Start when everyone is ready' : 'Waiting for the host to start…');
+    function drawRoom() {
+      if (screen.hidden || !hud.hidden || !screen.classList.contains('room')) {
+        document.exitPointerLock?.();
+        setBag(false); atkHeld = atkFresh = false; mapEl.hidden = outEl.hidden = bannerEl.hidden = true;
+        hud.hidden = true; screen.hidden = false; screen.classList.add('room');
+        delete screen.dataset.h;
+      }
+      const l = people(), bots = level === LEVEL.nine ? Math.max(0, 10 - l.length) : Math.max(0, fill - l.length);
+      const html = `<div class="ri-card ri-roomcard"><h2>🏝️ Lobby ${code ? `<b class="ri-code">${esc(code)}</b>` : ''}</h2>
+        <div class="ri-levels">${LEVELS.map((v, i) => `<button data-level="${i}" class="${i === level ? 'on' : ''}"${host ? '' : ' disabled'}><b>${v.icon} ${v.name}</b><small>${v.about}</small></button>`).join('')}</div>
+        ${host ? '<button class="ri-go" data-a="start">▶ Start</button>' : ''}
+        <p class="ri-clock"></p>
+        <h3>👥 ${l.length} ${l.length === 1 ? 'player' : 'players'}${host && bots ? ` + ${bots} bots` : ''}</h3>
+        <div class="ri-who">${l.map(([id, r]) => `<span${id === myId ? ' class="me"' : ''}>${id === 0 ? '⭐ ' : ''}${esc(r.name)}</span>`).join('')}</div>
+        <div class="ri-row">${host && l.length > 1 ? `<button class="ri-ghost" data-a="hold">${endAt ? '⏸ Wait' : '⏱ Start soon'}</button>` : ''}<button class="ri-ghost" data-a="invite">📱 Invite</button><button class="ri-ghost" data-a="menu">☰ More</button><button class="ri-ghost" data-a="exit">← Games</button></div></div>`;
+      if (screen.dataset.h !== html) { screen.dataset.h = html; screen.innerHTML = html; }
+      const c = screen.querySelector('.ri-clock')!, text = lobbyClock();
+      if (c.textContent !== text) c.textContent = text;
+    }
+    /** Where everyone in the lobby stands: on a beach, in two rows, looking at the camera. */
+    const STAGE = (() => {
+      let best = { x: 0, z: 0, yaw: 0 }, score = Infinity;
+      for (let i = 0; i < 180; i++) {
+        const a = (i / 180) * Math.PI * 2;
+        for (let r = EDGE; r > 90; r -= 3) {
+          const x = Math.cos(a) * r, z = Math.sin(a) * r, h = world.height(x, z);
+          if (h < 0.9) continue;
+          // flat and empty, all the way from the camera to behind the people
+          let bad = 0;
+          for (let u = -8; u <= 8; u += 2) for (let v = -10; v <= 8; v += 2) { const px = x - Math.sin(a) * u + Math.cos(a) * v, pz = z + Math.cos(a) * u + Math.sin(a) * v; bad += Math.abs(world.height(px, pz) - h) * (Math.abs(v) < 4 ? 3 : 1); if (world.blocked(px, pz, world.height(px, pz), 0.6)) bad += 6; }
+          if (bad < score) { score = bad; best = { x, z, yaw: Math.atan2(Math.cos(a), Math.sin(a)) }; }
+          break;
+        }
+      }
+      return best;
+    })();
+    function roomScene(dt: number) {
+      const l = people(), fx = Math.sin(STAGE.yaw), fz = Math.cos(STAGE.yaw), wide = canvas.clientWidth > 760, n = Math.min(6, l.length);
+      view.setPeople(l.map(([id, r], i): ShownP => {
+        const row = Math.floor(i / 6), inRow = Math.min(6, l.length - row * 6), side = (i % 6 - (inRow - 1) / 2) * 1.5 + row * 0.75, x = STAGE.x - fz * side - fx * row * 1.6, z = STAGE.z + fx * side - fz * row * 1.6;
+        return { id, me: false, name: r.name, look: r.look, x, y: world.floorAt(x, z, 60), z, yaw: STAGE.yaw, pitch: 0, hp: HP_MAX, shield: 0, weapon: 0, swing: 0, dead: false, mode: MODE.foot, low: 0, ghost: false, team: 0, mate: id === myId, clogged: false };
+      }), dt);
+      view.setChests(openChests); view.setProjectiles([]); view.setBuilds(dt); view.setGhost(null); view.setSquares(null);
+      view.setTsunami({ x: 0, z: 0, r: 330, nx: 0, nz: 0, nr: 0 }, 0, false);
+      view.setWave(null, 0);
+      view.fov = 50;
+      // the card is on the left (or at the bottom of a phone), so the people stand in the space that's left
+      const dist = (wide ? 6 : 8.5) + n * 0.8, off = wide ? dist * 0.24 : 0;
+      view.frame(dt, { x: STAGE.x + fx * dist - fz * off, y: world.floorAt(STAGE.x, STAGE.z, 60) - 0.1, z: STAGE.z + fz * dist + fx * off, yaw: STAGE.yaw + Math.PI, pitch: wide ? -0.04 : -0.3, dist: 0.1, side: 0, up: wide ? 1.7 : 2.6 });
+    }
+
     // ---------- the HUD ----------
+    let hinted = false;
     function showGame() {
+      screen.classList.remove('room'); delete screen.dataset.h;
+      menuEl.hidden = inviteEl.hidden = true;
       screen.hidden = true;
       screen.innerHTML = '';
       hud.hidden = false;
       drawSlots();
+      if (hinted) return;
+      hinted = true;
       hintEl.textContent = touchMode
         ? 'Left: move · drag right: look · 💥 use or build · ⤒ at a ledge to climb'
         : 'Z wall · X floor · C ramp · V cone · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Jump at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
@@ -467,10 +554,16 @@ const game: GameModule = {
         const air = mode !== MODE.foot && !myDead, key = touchMode ? '⤒' : 'Space';
         html = air ? mode === MODE.glide ? body.y - world.floorAt(body.x, body.z, body.y) > GLIDE_AT + 3 ? `🪂 Floating down<small>${key}: drop fast</small>` : '🪂 Floating down<small>Almost there!</small>' : mode === MODE.dive ? `💨 Dropping!<small>${key}: open your parachute</small>` : '🌊 Whoosh!<small>Here we go!</small>'
           : ring.done ? '🌊 Last wave!<small>Nowhere left to hide</small>' : `🌊 ${clock(ring.left)}<small>${ring.closing ? 'The tsunami is coming in!' : ring.i ? 'until the tsunami moves again' : 'until the tsunami hits the island'}</small>`;
-      } else html = `${winner ? `👑 ${esc(winner)}` : 'Round over'}<small>Next round in ${Math.max(0, Math.ceil(endAt - t))}s</small>`;
+      } else html = `${winner ? `👑 ${esc(winner)}` : 'Round over'}<small>Back to the lobby in ${Math.max(0, Math.ceil(endAt - t))}s</small>`;
       topEl.classList.toggle('hot', hot);
       if (topEl.innerHTML !== html) topEl.innerHTML = html;
-      const c = `<span>👥 ${aliveN} left</span><span>💫 ${kills}</span>`;
+      let c = `<span>👥 ${aliveN} left</span><span>💫 ${kills}</span>`;
+      if (teamOf(myId)) {
+        // the team against the powerful player, whose health everyone can see
+        let hp = 0, n = 0;
+        for (let i = 0; i < others.length; i += PS) if (!others[i + 11]) { if (teamOf(others[i]) === TEAM.boss) hp = others[i + 6]; else n++; }
+        c = `<span>👥 ${n}</span><span>👑 ${hp}</span>${touchMode ? '' : `<span>💫 ${kills}</span>`}`;
+      }
       if (countEl.innerHTML !== c) countEl.innerHTML = c;
     }
 
@@ -539,6 +632,11 @@ const game: GameModule = {
         c.save(); c.translate(X(s.x), Z(s.z)); c.rotate(-s.yaw); c.strokeStyle = '#fff'; c.lineWidth = big ? 7 : 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-half, -icon * 0.6); c.quadraticCurveTo(0, -icon * 0.2, half, -icon * 0.6); c.stroke(); c.restore();
         c.setLineDash([10, 8]); c.lineWidth = big ? 4 : 3; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(s.x), Z(s.z)); c.lineTo(X(surf[0] + surf[2] * 73), Z(surf[1] + surf[3] * 73)); c.stroke(); c.setLineDash([]);
       }
+      // your team
+      if (phase !== 'start') for (let i = 0; i < others.length; i += PS) {
+        if (others[i + 11] || !isMate(others[i])) continue;
+        c.beginPath(); c.arc(X(others[i + 1] / 100), Z(others[i + 3] / 100), big ? 9 : 7, 0, 7); c.fillStyle = '#6dff7c'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#0d3a18'; c.stroke();
+      }
       const w = myDead && watching ? shown(watchId) : null, mx = w ? w.x : body.x, mz = w ? w.z : body.z;
       c.save(); c.translate(X(mx), Z(mz)); c.rotate(Math.PI - (w ? w.yaw : yaw)); c.scale(big ? 1.5 : 1.35, big ? 1.5 : 1.35);
       c.fillStyle = '#ffe14a'; c.strokeStyle = '#1b2433'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -559,16 +657,16 @@ const game: GameModule = {
       document.exitPointerLock?.();
       menuEl.innerHTML = `<div class="ri-card ri-menucard"><h2>🏝️ Build Royale</h2>
         <label class="ri-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
-        <button class="ri-go" data-a="close-menu">Keep playing</button>
-        ${host ? `<div class="ri-set"><b>👥 Players (bots fill the empty places)</b><span><button data-a="fill-" class="ri-mini-btn">−</button> <b>${fill}</b> <button data-a="fill+" class="ri-mini-btn">+</button></span>
+        <button class="ri-go" data-a="close-menu">${phase === 'lobby' ? 'Done' : 'Keep playing'}</button>
+        ${host ? `<div class="ri-set"><b>👥 Players in Battle Royale (bots fill the empty places)</b><span><button data-a="fill-" class="ri-mini-btn">−</button> <b>${fill}</b> <button data-a="fill+" class="ri-mini-btn">+</button></span>
         <b>🤖 Bots</b><span>${SKILLS.map((s, i) => `<button data-skill="${i}" class="ri-mini-btn${skill === i ? '' : ' off'}">${s}</button>`).join('')}</span><small>Changes start next round.</small>
         <b>🎯 Aimbot mod (for everyone in your game)</b><span><button data-a="aimbot" class="ri-mini-btn${host.aimbot ? '' : ' off'}">${host.aimbot ? 'On' : 'Off'}</button></span></div>
-        <button class="ri-ghost" data-a="next-now">Start a new round now</button>` : `<p class="ri-small">🎯 Aimbot mod: ${aimbot ? 'on' : 'off'} (the host picks)</p>`}
+        ${phase === 'lobby' ? '' : '<button class="ri-ghost" data-a="to-lobby">🏝️ Back to the lobby (pick a level)</button><button class="ri-ghost" data-a="next-now">Start a new round now</button>'}` : `<p class="ri-small">🎯 Aimbot mod: ${aimbot ? 'on' : 'off'} (the host picks)</p>`}
         <div class="ri-set"><b>✏️ Auto confirm edits</b><span><button data-a="confirm" class="ri-mini-btn${autoConfirm ? '' : ' off'}">${autoConfirm ? 'On' : 'Off'}</button><small>${autoConfirm ? 'Edits finish when you let go' : `Press ${touchMode ? '✏️' : 'F'} again to finish an edit`}</small></span></div>
         ${touchMode ? '' : '<button class="ri-ghost" data-a="full">⛶ Full screen (best for Ctrl to crouch: Ctrl+W can’t close the game)</button>'}
         <button class="ri-ghost" data-a="invite">📱 Invite friends</button>
         ${friend ? '<button class="ri-ghost" data-a="host-own">Host my own game</button>' : '<button class="ri-ghost" data-a="find">Look for another game</button>'}
-        ${autoJoinOn() ? '' : '<button class="ri-ghost" data-a="lobby">Back to the lobby</button>'}
+        ${autoJoinOn() ? '' : '<button class="ri-ghost" data-a="lobby">Leave this game</button>'}
         <div class="ri-join"><input class="ri-codein" maxlength="12" placeholder="CODE"><button data-a="join-code">Join</button></div>
         <button class="ri-ghost" data-a="exit">← Quit to games</button></div>`;
       const input = menuEl.querySelector<HTMLInputElement>('.ri-name input')!;
@@ -577,8 +675,9 @@ const game: GameModule = {
 
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-skill]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-skill],[data-level]');
       if (!b) return;
+      if (b.dataset.level) { if (host) { host.setLevel(Number(b.dataset.level) as Level); localStorage.setItem(LEVEL_KEY, b.dataset.level); sound('tick2'); host.tick(0); flush(); } return; }
       if (b.dataset.skill) { skill = Number(b.dataset.skill) as Skill; localStorage.setItem(SKILL_KEY, String(skill)); if (host) host.skill = skill; showMenu(); return; }
       const a = b.dataset.a;
       if (a === 'invite') { menuEl.hidden = true; void showInvite(); }
@@ -586,6 +685,9 @@ const game: GameModule = {
       else if (a === 'map') mapEl.hidden = !mapEl.hidden;
       else if (a === 'menu') showMenu();
       else if (a === 'close-menu') menuEl.hidden = true;
+      else if (a === 'start') { if (host && phase === 'lobby') { host.newRound(); host.tick(0); flush(); } }
+      else if (a === 'hold') { if (host) { host.setHold(!!endAt); host.tick(0); flush(); } }
+      else if (a === 'to-lobby') { menuEl.hidden = true; if (host) { host.openLobby(); host.tick(0); flush(); } }
       else if (a === 'aimbot') { if (host) { host.setAimbot(!host.aimbot); localStorage.setItem(AIMBOT_KEY, host.aimbot ? '1' : '0'); flush(); showMenu(); } }
       else if (a === 'confirm') { autoConfirm = !autoConfirm; localStorage.setItem(CONFIRM_KEY, autoConfirm ? '1' : '0'); showMenu(); }
       else if (a === 'full') void fullScreen();
@@ -594,7 +696,7 @@ const game: GameModule = {
         fill = Math.max(2, Math.min(32, fill + (a === 'fill+' ? 2 : -2)));
         localStorage.setItem(FILL_KEY, String(fill));
         if (host) host.fill = fill;
-        showMenu();
+        showMenu(); sync();
       } else if (a === 'next-now') { if (host) { host.newRound(); flush(); } menuEl.hidden = true; }
       else if (a === 'host-own') { menuEl.hidden = true; void startHosting(); }
       else if (a === 'find') { menuEl.hidden = true; leaveSession(); void autoStart(); }
@@ -896,7 +998,7 @@ const game: GameModule = {
       let best: ReturnType<typeof findTarget> = null, score = aimbot ? 0.72 : 0.982; // about 45 degrees round the crosshair, or 11
       for (let i = 0; i < others.length; i += PS) {
         const id = others[i], air = others[i + 12] !== MODE.foot, down = isLow(others[i + 13]);
-        if (id === myId || others[i + 11] || others[i + 12] === MODE.surf) continue;
+        if (id === myId || others[i + 11] || others[i + 12] === MODE.surf || isMate(id)) continue;
         const x = others[i + 1] / 100, y = others[i + 2] / 100 + (air ? 0.9 : down ? 0.85 : 1.3), z = others[i + 3] / 100;
         const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
         if (d < 0.5 || d > wp.range * 0.98) continue;
@@ -918,7 +1020,7 @@ const game: GameModule = {
       const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + (low ? 0.9 : 1.4), oz = body.z + Math.sin(yaw) * 0.25;
       let dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
       if (wp.kind === 'heal') {
-        if ((wp.hp && myHp < HP_MAX) || (wp.shield && myShield < SHIELD_MAX)) busy = { kind: 'heal', slot, from: t, until: t + wp.cd };
+        if ((wp.hp && myHp < maxHp(teamOf(myId))) || (wp.shield && myShield < SHIELD_MAX)) busy = { kind: 'heal', slot, from: t, until: t + wp.cd };
         cdUntil = t + 0.4;
         send({ t: 'atk', slot, ox, oy, oz, dx, dy, dz });
         return;
@@ -941,7 +1043,7 @@ const game: GameModule = {
           dy = at.y - oy + (wp.id === 'crossbow' ? 0 : wp.id === 'rocket' ? -0.6 : wp.speed ? 10 * fly * fly - 0.22 * at.d : 0);
         }
       }
-      sound(soundOf(it?.w ?? 0));
+      if (!(clogs(wp) && (clogged.get(myId) ?? 0) > hostTime())) sound(soundOf(it?.w ?? 0));
       send({ t: 'atk', slot, ox, oy, oz, dx, dy, dz });
       if (!wp.auto || t % 0.3 < 0.1) drawSlots();
       if (wp.kind === 'hit') pitch = Math.min(1.15, pitch + Math.min(0.022, wp.dmg * wp.pellets * 0.00022) * (view.fov / 70)); // a little kick
@@ -967,6 +1069,7 @@ const game: GameModule = {
       return r ? {
         id: others[i], me: false, name: r.name, look: r.look, x: others[i + 1] / 100, y: others[i + 2] / 100, z: others[i + 3] / 100, yaw: others[i + 4] / 100, pitch: others[i + 5] / 100,
         hp: others[i + 6], shield: others[i + 7], weapon: others[i + 8], swing: others[i + 10], dead: !!others[i + 11], mode: ghost ? MODE.foot : others[i + 12], low: ghost ? 0 : others[i + 13], ghost,
+        team: r.team, mate: isMate(others[i]), clogged: !others[i + 11] && (clogged.get(others[i]) ?? 0) > hostTime(),
       } : null;
     }
     function nextWatch() {
@@ -986,6 +1089,7 @@ const game: GameModule = {
       lastFrame = t;
       const ht = hostTime();
       const ring = ringAt(tsunami, ht);
+      if (phase === 'lobby' && myId >= 0 && screen.classList.contains('room')) { if (t - lastHud > 0.2) { lastHud = t; drawRoom(); } roomScene(dt); return; }
       if (!hud.hidden) {
         // it rises out of the sea before it starts to move
         view.setTsunami(ring, phase === 'start' || ring.r > 900 ? 0 : ring.i > 0 || ring.closing ? 1 : Math.max(0, 1 - ring.left / 40), phase !== 'start');
@@ -1112,7 +1216,7 @@ const game: GameModule = {
       }
       const zooming = zoom && (myDead ? flying() : mode === MODE.foot);
       const scoped = zoom && !myDead && mode === MODE.foot && held().zoom <= 28;
-      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, ghost: flying(), mode: myDead ? MODE.foot : mode, low: body.climb ? LOW.climb : low });
+      if (!scoped) list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: seenY, z: body.z, yaw, pitch, hp: myHp, shield: myShield, weapon: WEAPONS.indexOf(held()), swing, dead: !!myDead, ghost: flying(), mode: myDead ? MODE.foot : mode, low: body.climb ? LOW.climb : low, team: teamOf(myId), mate: false, clogged: !myDead && (clogged.get(myId) ?? 0) > ht });
       if (myDead && watching && !watched) nextWatch();
       view.setPeople(list, dt);
       view.setBuilds(dt);
@@ -1141,6 +1245,9 @@ const game: GameModule = {
 
       busyEl.hidden = !busy || !!myDead;
       if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
+      const stuck = myDead ? 0 : (clogged.get(myId) ?? 0) - ht;
+      clogEl.hidden = stuck <= 0;
+      if (stuck > 0) { const s = `${Math.ceil(stuck)}`, b = clogEl.querySelector('b')!; if (b.textContent !== s) b.textContent = s; }
       if (t - lastHud < 0.1) return;
       lastHud = t;
       drawTop(); drawSlots(); drawBuild();
@@ -1150,9 +1257,10 @@ const game: GameModule = {
       promptEl.hidden = !say;
       hintEl.hidden = !!editing; // they'd be on top of each other
       if (promptEl.dataset.t !== say) { promptEl.dataset.t = say; promptEl.innerHTML = say; }
-      for (const [k, v, max] of [['sh', myShield, SHIELD_MAX], ['hp', Math.max(0, myHp), HP_MAX]] as const) {
+      for (const [k, v, max] of [['sh', myShield, SHIELD_MAX], ['hp', Math.max(0, myHp), maxHp(teamOf(myId))]] as const) {
         const bar = lifeEl.querySelector<HTMLElement>(`.${k}`)!, was = Number(bar.dataset.v ?? v);
-        if (bar.dataset.v === String(v)) continue;
+        if (bar.dataset.v === String(v) && bar.dataset.m === String(max)) continue;
+        bar.dataset.m = String(max);
         bar.dataset.v = String(v);
         bar.style.setProperty('--v', `${(v / max) * 100}%`); // the pale strip behind catches up later, so you see what you lost
         bar.querySelector('b')!.textContent = String(v);
@@ -1161,7 +1269,7 @@ const game: GameModule = {
         void bar.offsetWidth;
         if (v !== was) bar.classList.add(v > was ? 'up' : 'down');
       }
-      lifeEl.classList.toggle('low', myHp < 30);
+      lifeEl.classList.toggle('low', myHp < maxHp(teamOf(myId)) * 0.3);
       const gap = ring.r - Math.hypot(body.x - ring.x, body.z - ring.z), wet = phase === 'fight' && !myDead && mode === MODE.foot && gap < 0;
       el.classList.toggle('in-water', wet);
       if (phase === 'fight' && !myDead && gap < 40 && ring.closing && t > roarAt) { roarAt = t + 1.1; sound(gap < 14 ? 'roar' : 'roarfar'); }
@@ -1190,7 +1298,8 @@ const game: GameModule = {
       history.replaceState(history.state, '', u.toString());
     }
     const ticket = partyTicket(GAME_ID);
-    if (takeForceHost(GAME_ID) || ticket?.mode === 'host') void startHosting();
+    if (ticket?.mode === 'host') void startHosting(20); // a party has already gathered
+    else if (takeForceHost(GAME_ID)) void startHosting();
     else if (ticket?.mode === 'join' || urlCode) {
       const c = ticket?.mode === 'join' ? ticket.code : urlCode!;
       screen.innerHTML = `<div class="ri-card">${title}<p class="ri-spin">Joining…</p></div>`;

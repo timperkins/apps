@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
-import { buildAmmo, buildBoard, buildChute, buildCloud, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
+import { buildAmmo, buildBoard, buildChute, buildCloud, buildCrown, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
 import { KIND, PIECE_HP, TILE, cells, partsOf, topOf, type Piece, type Spec } from './builds';
-import { LOOT, LS, PR, RARITY, WEAPONS } from './sim';
+import { LOOT, LS, PR, RARITY, TEAM, WEAPONS, maxHp } from './sim';
 import { LOW, MODE, isLow, island, surfAt, waveY, type Surf, type World } from './world';
 
 export interface ShownP {
@@ -16,8 +16,12 @@ export interface ShownP {
   weapon: number; swing: number; dead: boolean; mode: number; low: number;
   /** Out, and flying around on a cloud. */
   ghost: boolean;
+  /** 9 vs 1: which team, and whether it's yours. */
+  team: number; mate: boolean;
+  /** Their gun is clogged. */
+  clogged: boolean;
 }
-interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; chute: THREE.Mesh | null; board: THREE.Mesh | null; flip: number; fresh: boolean; low: number; lean: number; cloud: THREE.Mesh | null; ghost: boolean }
+interface PersonV { rig: Rig; key: string; tag: THREE.Sprite; bar: THREE.Sprite | null; barV: number; gun: THREE.Group | null; gunId: number; lastSwing: number; swingT: number; fireT: number; px: number; pz: number; speed: number; pos: THREE.Vector3; chute: THREE.Mesh | null; board: THREE.Mesh | null; flip: number; fresh: boolean; low: number; lean: number; cloud: THREE.Mesh | null; ghost: boolean; mate: boolean; crown: THREE.Mesh | null }
 interface LootV { x: number; y: number; z: number; type: number; w: number; r: number; g: THREE.Group | null }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'tracer' | 'boom' | 'puff' | 'flash' | 'text' | 'flame' | 'drop'; vx?: number; vy?: number; vz?: number; s?: number }
 
@@ -130,21 +134,22 @@ export class View {
     for (const s of list) {
       seen.add(s.id);
       let v = this.people.get(s.id);
-      const key = v && v.rig.root.userData.look === s.look && v.rig.root.userData.name === s.name ? v.key : JSON.stringify(s.look) + s.name;
+      const key = v && v.rig.root.userData.look === s.look && v.rig.root.userData.name === s.name && v.rig.root.userData.team === s.team * 2 + +s.mate ? v.key : `${JSON.stringify(s.look)}${s.name}${s.team}${s.mate}`;
       if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
       if (!v) {
         const rig = bakeRig(chibify(buildPerson(s.look)));
         rig.root.scale.setScalar(SIZE);
         rig.root.rotation.order = 'YXZ';
-        const tag = nameTag(s.name);
+        const boss = s.team === TEAM.boss, tag = nameTag(boss ? `👑 ${s.name}` : s.name, boss ? '#ffcf3a' : s.mate ? '#8dff9a' : undefined);
         // walls hide name tags, so they don't give away where people are hiding
         tag.position.y = 1.72; tag.material.depthTest = true;
         rig.root.add(tag);
         this.scene.add(rig.root);
-        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), chute: null, board: null, flip: 0, fresh: true, low: 0, lean: 0, cloud: null, ghost: false };
+        v = { rig, key, tag, bar: null, barV: -1, gun: null, gunId: -1, lastSwing: s.swing, swingT: 1, fireT: 9, px: s.x, pz: s.z, speed: 0, pos: new THREE.Vector3(s.x, s.y, s.z), chute: null, board: null, flip: 0, fresh: true, low: 0, lean: 0, cloud: null, ghost: false, mate: false, crown: null };
+        if (boss) { v.crown = buildCrown(); v.crown.position.y = 1.36; rig.root.add(v.crown); }
         this.people.set(s.id, v);
       }
-      v.rig.root.userData.look = s.look; v.rig.root.userData.name = s.name;
+      v.rig.root.userData.look = s.look; v.rig.root.userData.name = s.name; v.rig.root.userData.team = s.team * 2 + +s.mate; v.mate = s.mate;
       if (v.gunId !== s.weapon) {
         v.gun?.removeFromParent();
         v.gun = buildWeapon(s.weapon);
@@ -156,17 +161,17 @@ export class View {
       }
       const far = Math.hypot(s.x - cam.x, s.z - cam.z);
       if (!s.me) {
-        const hp = Math.max(0, Math.round((s.hp + s.shield) / 4) * 4);
+        const max = maxHp(s.team), hp = Math.max(0, Math.round((s.hp + s.shield) / 4) * 4);
         if (hp !== v.barV && far < 60) {
           v.barV = hp;
-          const fresh = healthBar(Math.min(1, s.hp / 100), s.shield > 0 ? '#4ab8ff' : s.hp > 50 ? '#5ad05a' : s.hp > 25 ? '#f0c43a' : '#e0443c');
+          const fresh = healthBar(Math.min(1, s.hp / max), s.shield > 0 ? '#4ab8ff' : s.hp > max * 0.5 ? '#5ad05a' : s.hp > max * 0.25 ? '#f0c43a' : '#e0443c');
           if (v.bar) {
             v.bar.material.map?.dispose();
             v.bar.material.map = fresh.material.map;
             fresh.material.dispose();
           } else { v.bar = fresh; v.bar.position.y = 1.52; v.bar.material.depthTest = true; v.rig.root.add(v.bar); }
         }
-        if (v.bar) v.bar.visible = !s.ghost && far < 45 && s.hp + s.shield < 100;
+        if (v.bar) v.bar.visible = !s.ghost && far < 45 && s.hp + s.shield < max;
       }
       v.tag.visible = !s.me && far < 45;
       if (s.swing !== v.lastSwing) { v.lastSwing = s.swing; v.swingT = 0; v.fireT = 0; }
@@ -186,6 +191,7 @@ export class View {
       if (!r.visible) continue;
       const wp = WEAPONS[s.weapon], air = s.mode !== MODE.foot;
       if (v.gun) v.gun.visible = !air;
+      if (s.clogged && !air && Math.random() < 0.35) { const a = s.yaw - 0.35; this.puff(v.pos.x + Math.sin(a) * 0.8, v.pos.y + 1.1, v.pos.z + Math.cos(a) * 0.8, Math.random() < 0.5 ? 0x35b3a4 : 0x8fe0d6, 1.1, 0.12); }
       const surfing = s.mode === MODE.surf, flung = s.mode === MODE.fling;
       animate(v.rig, this.time, air || s.ghost ? 0 : v.speed, 0, wp.kind !== 'melee' && !air ? { aim: s.pitch } : { swing: v.swingT });
       r.rotation.set(s.mode === MODE.dive ? 1.15 : 0, s.yaw, 0);
@@ -423,7 +429,7 @@ export class View {
   // ---------- effects ----------
   shot(from: THREE.Vector3, ends: number[], w: number) {
     const id = WEAPONS[w].id, beam = id === 'laser' || id === 'freeze';
-    const color = id === 'laser' ? 0xff3b5c : id === 'freeze' ? 0x9beaff : id === 'zap' ? 0xfff27a : id === 'sniper' || id === 'scout' ? 0xc8f0ff : 0xffe08a;
+    const color = id === 'laser' ? 0xff3b5c : id === 'freeze' ? 0x9beaff : id === 'clogger' ? 0x4fe0cc : id === 'zap' ? 0xfff27a : id === 'sniper' || id === 'scout' ? 0xc8f0ff : 0xffe08a;
     for (let i = 0; i + 2 < ends.length; i += 3) {
       const l = this.spareLines.pop() ?? this.newLine();
       const to = new THREE.Vector3(ends[i], ends[i + 1], ends[i + 2]), len = Math.max(0.1, from.distanceTo(to)), t = beam ? 0.045 : id === 'sniper' ? 0.035 : 0.018;
@@ -581,7 +587,7 @@ export class View {
     let best = this.world.ray(o.x, o.y, o.z, d.x, d.y, d.z, 260), hit: THREE.Vector3 | null = null;
     const c = new THREE.Vector3();
     for (const [id, v] of this.people) {
-      if (id === myId || v.ghost || !v.rig.root.visible) continue;
+      if (id === myId || v.ghost || v.mate || !v.rig.root.visible) continue;
       for (const hy of v.low > 0.5 ? [0.3, 0.6, 0.95] : [0.4, 0.85, 1.35]) {
         c.set(v.pos.x, v.pos.y + hy, v.pos.z);
         const tc = c.clone().sub(o).dot(d);

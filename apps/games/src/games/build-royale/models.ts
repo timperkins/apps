@@ -57,6 +57,7 @@ const GUNS: Record<string, () => Geo[]> = {
   flame: () => [tube(0.09, 0.09, 0.44, 0, -0.12, 0.04, '#e0442f', 14), tube(0.035, 0.045, 0.56, 0, 0.04, 0.26, D), tube(0.045, 0.075, 0.12, 0, 0.04, 0.58, S), bx(0.045, 0.12, 0.05, 0, -0.02, -0.05, K), ball(0.03, 0, 0.04, 0.65, '#ffb640')],
   laser: () => [bx(0.09, 0.12, 0.42, 0, 0.03, 0.1, '#f1f3f6'), bx(0.095, 0.03, 0.36, 0, 0.04, 0.12, '#ff3b5c'), tube(0.05, 0.03, 0.2, 0, 0.04, 0.4, '#f1f3f6', 12), ball(0.032, 0, 0.04, 0.51, '#ff3b5c'), bx(0.05, 0.13, 0.06, 0, -0.07, -0.02, D, -0.25), bx(0.03, 0.08, 0.12, 0, 0.12, 0.04, D)],
   freeze: () => [ball(0.11, 0, 0.05, 0.02, '#8fe4ff', 1, 1, 1.2), tube(0.05, 0.035, 0.34, 0, 0.05, 0.28, '#e9f8ff', 12), ...[0.2, 0.3, 0.4].map((z) => tube(0.07, 0.07, 0.02, 0, 0.05, z, '#3aa0e8', 12)), ball(0.035, 0, 0.05, 0.47, '#8fe4ff'), bx(0.05, 0.14, 0.06, 0, -0.08, -0.03, '#3a68a8', -0.25)],
+  clogger: () => [tube(0.05, 0.05, 0.4, 0, 0.05, 0.1, '#35b3a4', 12), tube(0.058, 0.058, 0.04, 0, 0.05, 0.05, G, 12), tube(0.02, 0.02, 0.24, 0, 0.05, 0.4, O), tube(0.045, 0.12, 0.13, 0, 0.05, 0.56, '#e2574c', 14), tube(0.125, 0.125, 0.03, 0, 0.05, 0.635, '#c33f38', 14), bx(0.05, 0.14, 0.06, 0, -0.07, -0.02, K, -0.25), ball(0.07, 0, 0.12, -0.08, '#8fe0d6')],
   bouncer: () => [tube(0.075, 0.085, 0.42, 0, 0.05, 0.3, '#58b84a', 14), tube(0.13, 0.13, 0.18, 0, 0.02, 0.04, D, 8), bx(0.05, 0.14, 0.06, 0, -0.1, -0.06, K, -0.25), bx(0.06, 0.12, 0.22, 0, 0, -0.18, '#58b84a'), ball(0.06, 0, 0.05, 0.48, '#e6ff4a')],
   rocket: () => [tube(0.095, 0.095, 1.05, 0, 0.05, 0.12, '#4d6fb0', 14), tube(0.1, 0.14, 0.14, 0, 0.05, 0.7, G, 14), tube(0.14, 0.1, 0.14, 0, 0.05, -0.44, G, 14), bx(0.05, 0.16, 0.06, 0, -0.1, 0.06, K), bx(0.04, 0.09, 0.12, 0.1, 0.16, 0.16, K), paint(new THREE.ConeGeometry(0.075, 0.16, 10).rotateX(Math.PI / 2).translate(0, 0.05, 0.8), '#e8432f')],
   bomb: () => [ball(0.15, 0, 0.12, 0, '#2f3340'), paint(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 8).translate(0, 0.27, 0), S), paint(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6).rotateZ(0.5).translate(-0.03, 0.34, 0), '#e8d8b0'), ball(0.03, -0.06, 0.4, 0, '#ff8a30')],
@@ -73,6 +74,16 @@ export function buildWeapon(wi: number): THREE.Group {
   m.castShadow = true;
   g.add(m);
   return g;
+}
+
+let crownGeo: Geo | null = null;
+/** The powerful player's crown, in 9 vs 1. */
+export function buildCrown() {
+  if (!crownGeo) {
+    crownGeo = mergeGeometries([paint(new THREE.CylinderGeometry(0.2, 0.18, 0.1, 16), G), ...[0, 1, 2, 3, 4, 5].flatMap((i) => { const x = Math.cos(i * 1.047) * 0.17, z = Math.sin(i * 1.047) * 0.17; return [paint(new THREE.ConeGeometry(0.055, 0.15, 4).translate(x, 0.11, z), G), ball(0.026, x, 0.19, z, i % 2 ? '#ff4f64' : '#4ab8ff')]; })])!;
+    crownGeo.userData.keep = true;
+  }
+  return new THREE.Mesh(crownGeo, paintMat);
 }
 
 let cloudGeo: Geo | null = null;

@@ -2,7 +2,7 @@
 // Run with `npm run royale-check` (ROUNDS=n for more).
 let fake = 0;
 (globalThis as unknown as { performance: { now: () => number } }).performance = { now: () => fake };
-const { Host, WEAPONS, SLOTS } = await import('../src/games/build-royale/sim');
+const { Host, WEAPONS, SLOTS, LEVEL, TEAM, BOSS_HP, CLOG_SECS } = await import('../src/games/build-royale/sim');
 const { MODE, PLACES, SURF_WIDE, chute, fall, island } = await import('../src/games/build-royale/world');
 
 let bad = 0;
@@ -215,5 +215,55 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   h.handle(id, { t: 'p', x: 0, y: w.height(0, 40), z: 40, yaw: 0, pitch: 0, slot: 0, m: 3 }); fake += 200; h.handle(id, { t: 'atk', slot: 0, ox: 0, oy: w.height(0, 40) + 1.4, oz: 40, dx: 0, dy: 40.6 - w.height(0, 40) - 1.4, dz: 20 });
   check(Math.abs(q.hp - 98) < 1e-6, 'but only from the sky');
   h.newRound(); check(!p.dead && h.held(p) !== WEAPONS.findIndex((x) => x.id === 'zap'), 'the next round puts you back in the game');
+}
+// The lobby, 9 vs 1 and the Clogger.
+{
+  const h = new Host(), run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
+  h.openLobby();
+  const a = h.join('Host'); run(60);
+  check(h.phase === 'lobby' && h.players.size === 1, 'the lobby waits for the host');
+  h.setLevel(LEVEL.nine);
+  const b = h.join('Friend'); check(h.endAt > 0, 'but not for ever once a friend is there');
+  h.setHold(true); run(60); check(h.phase === 'lobby', 'unless the host says to wait');
+  const picked = new Set<number>(); let right = true;
+  for (let i = 0; i < 40; i++) {
+    h.newRound(); h.out = [];
+    const all = [...h.players.values()], boss = all.filter((p) => p.team === TEAM.boss);
+    if (all.length !== 10 || boss.length !== 1 || boss[0].bot || boss[0].hp !== BOSS_HP || new Set(boss[0].slots.map((s) => s!.w)).size !== 5) right = false;
+    if (all.some((p) => p.team === TEAM.nine && (p.hp !== 100 || p.slots.some(Boolean)))) right = false;
+    picked.add(boss[0].id);
+  }
+  check(right, `9 vs 1: nine people against one with ${BOSS_HP} health and 5 weapons`);
+  check(picked.has(a) && picked.has(b), 'who is a random real player, never a bot');
+  while (h.players.get(a)!.team !== TEAM.boss) h.newRound();
+  run(10);
+  const boss = h.players.get(a)!, mate = h.players.get(b)!, other = [...h.players.values()].find((p) => p.bot)!, g = (n: string) => WEAPONS.findIndex((x) => x.id === n);
+  for (const p of h.players.values()) { p.mode = 3; if (p.ai) p.ai.think = 1e9; p.x = p.body.x = 90 + p.id % 7; p.z = p.body.z = 90; p.y = p.body.y = 6; }
+  const put = (p: typeof boss, z: number) => { p.x = p.body.x = 0; p.z = p.body.z = z; p.y = p.body.y = 40; };
+  const fire = (p: typeof boss, dz: number) => { p.cd = 0; p.busyKind = ''; h.attack(p, p.x, p.y + 1.1, p.z, 0, 0, dz); };
+  put(mate, 60); put(other, 64); put(boss, 68);
+  mate.slot = 0; mate.slots[0] = { w: g('sniper'), r: 0, n: 3 }; fire(mate, 1);
+  check(other.hp === 100 && boss.hp < BOSS_HP, 'shots go past your own team and hit the powerful player');
+  boss.hp = BOSS_HP; boss.slot = 4; mate.shield = 0; other.x = other.body.x = 50; fire(boss, -1);
+  check(boss.slots[4]!.w === g('clogger') && mate.hp === 100 && mate.clogT > h.now() + 4, 'the Clogger does 0 damage, but clogs');
+  mate.slots[0] = { w: g('rifle'), r: 0, n: 9 }; fire(mate, 1);
+  check(mate.hp === 75 && boss.hp === BOSS_HP, `shooting while clogged hits yourself for 125% (${100 - mate.hp} of the rifle's 20)`);
+  mate.slots[1] = { w: g('sword'), r: 0, n: 0 }; mate.slot = 1; fire(mate, 1); check(mate.hp === 75, 'a sword still works');
+  const until = h.now() + CLOG_SECS + 0.1; while (h.now() < until) { fake += 100; }
+  mate.slot = 0; fire(mate, 1); check(mate.hp === 75 && boss.hp < BOSS_HP, `after ${CLOG_SECS} seconds it shoots again`);
+  h.out = []; boss.hp = 1; fire(mate, 1); h.tick(1 / 30);
+  check(h.out.some(({ m }) => m.t === 'over' && m.team === TEAM.nine), 'knock out the powerful player and the team wins');
+  run(12); check(h.phase === 'lobby' && ![...h.players.values()].some((p) => p.bot), 'then everyone is back in the lobby');
+}
+// 9 vs 1 with only bots, to see that it ends and that either side can win.
+{
+  const wins = [0, 0, 0], secs: number[] = [];
+  for (let r = 0; r < Number(process.env.NINES ?? 6); r++) {
+    const h = new Host(); h.level = LEVEL.nine; h.newRound();
+    let t = 0, over = false;
+    while (t < 480 && !over) { fake += 1000 / 30; t += 1 / 30; h.tick(1 / 30); for (const { m } of h.out) if (m.t === 'over') { over = true; wins[m.team]++; } h.out = []; }
+    secs.push(Math.round(t)); if (!over) check(false, 'a 9 vs 1 round never ended');
+  }
+  check(wins[0] === 0, `9 vs 1 with bots: the team won ${wins[1]}, the powerful one ${wins[2]} (${secs.join('s, ')}s)`);
 }
 if (bad) { console.error(`${bad} check(s) failed`); process.exit(1); }
