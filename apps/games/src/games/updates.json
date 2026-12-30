@@ -128,6 +128,10 @@
   "out": "2026-12-19",
   "updates": [
    {
+    "d": "2026-12-30",
+    "t": "Castle Wars is 2 player: battle a friend live, castle against castle"
+   },
+   {
     "d": "2026-12-23",
     "t": "Fix what might ruin seven more games",
     "pr": 669

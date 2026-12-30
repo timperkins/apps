@@ -109,3 +109,11 @@
 
 /* the row slides sideways: a soft edge shows there is more */
 @media (max-width: 760px) { .ss-pal { mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); padding-right: 26px; } }
+
+/* 2 player: "wants to battle you" */
+.ss-ask { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,14,30,.45); z-index: 20; padding: 12px; }
+.ss-ask .ss-panel { max-width: 420px; }
+.ss-ask .ss-big { font-size: 46px; }
+.ss-2p { margin-top: 14px; font-size: 18px; }
+.ss-friends:empty { display: none; }
+.ss-friends .ss-go, .ss-friends .ss-small { border: 3px solid transparent; }
