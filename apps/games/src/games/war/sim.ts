@@ -4,7 +4,7 @@ import {
   BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
   COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extCost, heroCost,
-  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, spaceOf, squadLimit, CRAM, BLAST_HITS,
+  lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, kindOf, spaceOf, squadLimit, CRAM, BLAST_HITS,
 } from './data';
 
 export { MAX_PLAYERS };
@@ -378,7 +378,7 @@ export class Host {
         if (!this.pay(p, reinforceCost(p.reinforced))) return 'Not enough gold';
         p.reinforced++; p.reinforceCd = REINFORCE_CD;
         // the best soldier your castle allows (not dragons: they're too much for a quick call)
-        const k = Math.max(...UNITS.map((d, i) => (d.castle <= p.castle.lvl && !d.fly ? i : 0)));
+        const k = Math.max(...UNITS.map((d, i) => (d.castle <= p.castle.lvl && !d.fly && !d.pack ? i : 0)));
         const lvl = Math.max(1, ...p.lines.map((l) => l.lvl));
         this.spawnUnits(p, k, lvl, REINFORCE_N);
         this.fx.push(['b', Math.round(this.front(p).x), Math.round(this.front(p).y), -120]);
@@ -543,7 +543,7 @@ export class Host {
     const ready = new Map<string, [k: number, lvl: number, n: number]>();
     for (const l of p.lines) {
       const d = UNITS[l.k];
-      const fast = p.banner === 7 && (d.key === 'mage' || d.key === 'dragon') ? 0.8 : 1;
+      const fast = p.banner === 7 && ['mage', 'dragon'].includes(kindOf(d)) ? 0.8 : 1;
       const every = d.every * LINE_SPEED[l.lvl - 1] * fast * barracksSpeed(p.barracks);
       l.t += dt;
       // tiny dwarfs come faster than the game ticks, so more than one can be ready
@@ -827,8 +827,8 @@ export class Host {
     if (e.dead) return;
     if (e.kind === 'unit' && src >= 0) {
       const d = UNITS[(e as Unit).k], from = UNITS[src];
-      if (from.strong?.includes(d.key)) dmg *= 2;
-      if (from.key === 'mage') dmg *= d.magic ?? 1;
+      if (from.strong?.includes(kindOf(d))) dmg *= 2;
+      if (kindOf(from) === 'mage') dmg *= d.magic ?? 1;
     }
     if (e.kind === 'hero') {
       const p = this.players.get(e.owner);
