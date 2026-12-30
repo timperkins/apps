@@ -14,6 +14,21 @@ export const SLOTS = 5;
 export const PICK_SLOT = SLOTS;
 export const AMMO_BOX = 600, AMMO_MAX = 6 * AMMO_BOX, HP_MAX = 100, SHIELD_MAX = 100;
 export const PLAYER_SPEED = 5.8;
+/** The levels, picked in the lobby. In 9 vs 1 everyone teams up against one powerful player. */
+export const LEVEL = { royale: 0, nine: 1 } as const;
+export type Level = 0 | 1;
+export const LEVELS = [
+  { name: 'Battle Royale', icon: '🏝️', about: 'Everyone for themselves. Last one standing wins!' },
+  { name: '9 vs 1', icon: '👑', about: '9 people team up against 1 powerful player with 850 health and 5 weapons.' },
+];
+export const TEAM = { none: 0, nine: 1, boss: 2 } as const;
+export const NINE = 9, BOSS_HP = 850;
+/** The most health someone on this team can have. */
+export const maxHp = (team: number) => (team === TEAM.boss ? BOSS_HP : HP_MAX);
+/** A clogged gun stays clogged this long, and every shot from it hits whoever fires it, this much harder. */
+export const CLOG_SECS = 5, BACKFIRE = 1.25;
+/** Does the Clogger clog this? Anything that shoots, but not swords, bombs or healing. */
+export const clogs = (wp: Weapon) => wp.kind === 'hit' || wp.kind === 'proj' || wp.kind === 'flame';
 
 // ---------- weapons ----------
 export type WKind = 'melee' | 'hit' | 'proj' | 'flame' | 'throw' | 'heal';
@@ -52,6 +67,8 @@ export const WEAPONS: Weapon[] = [
   w({ id: 'flame', name: 'Flamethrower', icon: '🔥', kind: 'flame', dmg: 6, cd: 0.08, range: 9, mag: 90, reload: 2.4, perBox: 130, auto: true, luck: 4 }),
   w({ id: 'laser', name: 'Laser Zapper', icon: '🔴', kind: 'hit', dmg: 15, cd: 0.11, range: 130, mag: 40, reload: 2.2, perBox: 80, auto: true, zoom: 36, luck: 4 }),
   w({ id: 'freeze', name: 'Freeze Ray', icon: '🧊', kind: 'hit', dmg: 9, cd: 0.1, range: 35, mag: 45, reload: 2, perBox: 90, spread: 0.01, auto: true, luck: 4 }),
+  // does no damage, but whoever it hits is clogged (Tim's idea)
+  w({ id: 'clogger', name: 'Clogger', icon: '🪠', kind: 'hit', dmg: 0, cd: 0.9, range: 60, mag: 3, reload: 2.2, perBox: 12, spread: 0.006, head: 1, luck: 5 }),
   w({ id: 'bouncer', name: 'Bounce Launcher', icon: '🎾', kind: 'proj', dmg: 72, cd: 0.7, range: 70, mag: 6, reload: 2.6, perBox: 8, speed: 27, splash: 4.4, luck: 3 }),
   w({ id: 'rocket', name: 'Rocket Launcher', icon: '🚀', kind: 'proj', dmg: 105, cd: 1.1, range: 160, mag: 1, reload: 2.5, perBox: 5, speed: 36, splash: 5, luck: 3 }),
   w({ id: 'bomb', name: 'Boom Bomb', icon: '💣', kind: 'throw', dmg: 85, cd: 0.8, range: 32, speed: 19, splash: 5, stack: 6, luck: 8 }),
@@ -62,7 +79,9 @@ export const WEAPONS: Weapon[] = [
   w({ id: 'zap', name: 'Cloud Zapper', icon: '⚡', kind: 'hit', dmg: 1, cd: 0.1, range: 160, auto: true, head: 1, zoom: 30 }),
 ];
 export const wid = (id: string) => WEAPONS.findIndex((x) => x.id === id);
-const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), PICK = wid('pickaxe'), ZAP = wid('zap'), FIST = 0;
+const BOLT = wid('crossbow'), ROCKET = wid('rocket'), FREEZE = wid('freeze'), PICK = wid('pickaxe'), ZAP = wid('zap'), CLOG = wid('clogger'), FIST = 0;
+/** What the powerful player starts with: a Clogger, and one of each of these. */
+const BOSS_KIT = [['rifle', 'smg', 'laser', 'minigun'], ['shotgun', 'autoshot'], ['sniper', 'scout', 'revolver'], ['rocket', 'bouncer', 'flame']];
 
 export const RARITY = [
   { name: 'Common', color: '#b8c0c8' }, { name: 'Uncommon', color: '#58cf54' }, { name: 'Rare', color: '#3f9dff' }, { name: 'Epic', color: '#b45cff' }, { name: 'Legendary', color: '#ffb02e' },
@@ -98,12 +117,13 @@ export function ringAt(s: Tsunami, t: number) {
   }
   return { i: 0, x: 0, z: 0, r: 999, nx: 0, nz: 0, nr: 999, closing: false, left: 0, done: false };
 }
-export type Phase = 'start' | 'fight' | 'over';
+/** lobby: everyone waits together until the host starts (endAt 0) or the clock runs out. */
+export type Phase = 'lobby' | 'start' | 'fight' | 'over';
 export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
 
 // ---------- messages ----------
-export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit';
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire';
 export type ToHost =
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number; low?: number }
@@ -119,8 +139,9 @@ export type ToHost =
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
-  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string; aimbot: boolean }
-  | { t: 'roster'; ps: [number, string, Character, number][] }
+  | { t: 'state'; phase: Phase; endAt: number; round: number; tsunami: Tsunami; surf: Surf; alive: number; winner: string; aimbot: boolean; level: Level }
+  /** Everyone: id, name, look, bot, team. */
+  | { t: 'roster'; ps: [number, string, Character, number, number][] }
   /** Snapshot. ps: see PS. pr: kind, x, y, z, yaw, pitch (x100). */
   | { t: 's'; time: number; ps: number[]; pr: number[] }
   /** Loot: id, type, weapon, rarity, count, x, y, z (x100). all: replace everything. */
@@ -138,7 +159,8 @@ export type ToFriend =
   | { t: 'msg'; text: string }
   | { t: 'feed'; text: string }
   | { t: 'out'; place: number; by: string; byId: number }
-  | { t: 'over'; winner: string; id: number };
+  /** team: the side that won, in 9 vs 1. */
+  | { t: 'over'; winner: string; id: number; team: number };
 /** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode, low (see LOW). */
 export const PS = 14, PR = 6, LS = 8;
 /** Piece row: id, kind, ix, iz, d, y (x100), cut-out squares, hp, owner. */
@@ -157,7 +179,7 @@ export function grounded(w: World, s: Spec) {
   return false;
 }
 
-interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
+interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; /** Noticed that its gun is clogged. */ wary: boolean; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
 export interface P {
   id: number; name: string; look: Character; bot: boolean;
   x: number; y: number; z: number; yaw: number; pitch: number; slot: number; mode: number;
@@ -168,7 +190,12 @@ export interface P {
   /** Reloading or healing: when it finishes, and which slot. */
   busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal';
   body: Body; ai: Bot | null; msgT: number; wallT: number;
+  team: number;
+  /** Until when their gun is clogged, and who did it. */
+  clogT: number; clogBy: number;
 }
+/** On the same side? (Never, when it's everyone for themselves.) */
+const mates = (a: P, b: P) => a.id !== b.id && a.team > 0 && a.team === b.team;
 interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number; done?: boolean }
 
@@ -192,6 +219,11 @@ export class Host {
   /** The Aimbot mod: everyone's (but not the bots') shots find the closest person to their crosshair. */
   aimbot = false;
   phase: Phase = 'start';
+  level: Level = LEVEL.royale;
+  /** Rounds end back in the lobby. Off (in checks), the next one just starts. */
+  private lobby = false;
+  /** The host said to wait, so the lobby doesn't start by itself. */
+  hold = false;
   round = 0;
   endAt = START_SECS;
   tsunami: Tsunami = [];
@@ -234,12 +266,14 @@ export class Host {
     const id = this.nextId++;
     const p = this.makePlayer(id, name.slice(0, 14) || 'Islander', cleanCharacter(look), false);
     const bots = [...this.players.values()].filter((q) => q.bot && !q.dead);
-    if (this.phase !== 'over' && bots.length) {
+    // someone is waiting now, so don't leave them there for ever
+    if (this.phase === 'lobby') { if (id !== 0 && !this.endAt && !this.hold) this.endAt = this.now() + 30; }
+    else if (this.phase !== 'over' && bots.length) {
       // take a bot's place, so nobody has to sit and wait for the next round
       const b = bots.find((q) => q.mode === MODE.surf) ?? bots[Math.floor(Math.random() * bots.length)];
       this.players.delete(b.id);
-      Object.assign(p, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, mode: b.mode, off: b.off, hp: b.hp, shield: b.shield, slots: b.slots, ammo: b.ammo, slot: 0, body: { ...b.body } });
-      if (this.phase === 'fight' && b.mode === MODE.foot) { p.hp = HP_MAX; this.send(id, { t: 'msg', text: `You took over from ${b.name}!` }); }
+      Object.assign(p, { x: b.x, y: b.y, z: b.z, yaw: b.yaw, mode: b.mode, off: b.off, hp: b.hp, shield: b.shield, slots: b.slots, ammo: b.ammo, slot: 0, team: b.team, body: { ...b.body } });
+      if (this.phase === 'fight' && b.mode === MODE.foot) { p.hp = maxHp(p.team); this.send(id, { t: 'msg', text: `You took over from ${b.name}!` }); }
     } else if (this.phase !== 'start') p.dead = DEAD.watching;
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
@@ -263,9 +297,38 @@ export class Host {
     const err = [0.16, 0.11, 0.07][this.skill];
     return {
       id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
-      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, mats: MATS_START,
-      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, team: TEAM.none, clogT: 0, clogBy: -1, mats: MATS_START,
+      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), wary: false, lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
     };
+  }
+
+  /** Everyone into the lobby. secs: starts by itself after that long; 0 waits for the host. */
+  openLobby(secs = 0) {
+    this.lobby = true;
+    this.phase = 'lobby';
+    this.hold = false;
+    this.endAt = secs ? this.now() + secs : 0;
+    this.winner = '';
+    this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
+    this.world.builds.clear(); this.newPieces.clear(); this.gonePieces = [];
+    for (const p of [...this.players.values()]) {
+      if (p.bot) this.players.delete(p.id);
+      else { Object.assign(p, this.makePlayer(p.id, p.name, p.look, false)); this.dirtyMe.add(p.id); }
+    }
+    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = true;
+  }
+  /** Stops the lobby's clock, or starts it again. */
+  setHold(on: boolean) { if (this.phase !== 'lobby') return; this.hold = on; this.endAt = on ? 0 : this.now() + 20; this.stateDirty = true; }
+  setLevel(l: Level) { this.level = l; if (this.phase === 'lobby' && this.endAt) this.endAt = Math.max(this.endAt, this.now() + 10); this.stateDirty = true; }
+
+  /** 9 vs 1: picks the powerful player at random, a real one if there is any, and hands them their weapons. */
+  private pickBoss() {
+    const all = [...this.players.values()], people = all.filter((p) => !p.bot), from = people.length ? people : all;
+    const boss = from[Math.floor(Math.random() * from.length)];
+    for (const p of all) p.team = p === boss ? TEAM.boss : TEAM.nine;
+    boss.hp = BOSS_HP;
+    boss.slots = [...BOSS_KIT.map((l) => this.one(l[Math.floor(Math.random() * l.length)], 3)), this.one('clogger', 3)];
+    boss.ammo = AMMO_MAX;
   }
 
   /** Everyone back on a surfboard with empty hands; new loot, a new side of the island and a new tsunami. */
@@ -308,11 +371,14 @@ export class Host {
       this.players.set(p.id, p);
       this.dirtyMe.add(p.id);
     }
+    // in 9 vs 1 there are always (at least) 9 on the team
+    const nine = this.level === LEVEL.nine, bots = Math.max((nine ? NINE + 1 : this.fill) - humans.length, humans.length < 2 ? 1 : 0);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    for (let i = 0; i < Math.max(this.fill - humans.length, humans.length < 2 ? 1 : 0); i++) {
+    for (let i = 0; i < bots; i++) {
       const b = this.makePlayer(this.nextBot++, names[i % names.length], randomCharacter(), true);
       this.players.set(b.id, b);
     }
+    if (nine) this.pickBoss();
     this.startedWith = this.players.size;
     // spread out along the wave, in any order
     const line = [...this.players.values()].sort(() => Math.random() - 0.5);
@@ -516,7 +582,7 @@ export class Host {
       const n = Math.min(wp.mag - it.n, spare(wp, p.ammo));
       it.n += n; p.ammo = Math.max(0, p.ammo - n * shotCost(wp));
     } else {
-      p.hp = Math.min(HP_MAX, p.hp + wp.hp); p.shield = Math.min(SHIELD_MAX, p.shield + wp.shield);
+      p.hp = Math.min(maxHp(p.team), p.hp + wp.hp); p.shield = Math.min(SHIELD_MAX, p.shield + wp.shield);
       if (--it.n <= 0) p.slots[p.busySlot] = null;
       this.fx({ k: 'heal', x: p.x, y: p.y, z: p.z, c: p.id, r: wp.shield ? 1 : 0 });
     }
@@ -530,7 +596,7 @@ export class Host {
     if (p.busyKind === 'heal') return;
     if (p.busyKind === 'reload') { if (t < p.busyAt - 0.12) { if (!it || it.n < 1) return; p.busyKind = ''; } else this.finishBusy(p); }
     if (wp.kind === 'heal') {
-      if ((wp.hp && p.hp >= HP_MAX) || (wp.shield && p.shield >= SHIELD_MAX)) {
+      if ((wp.hp && p.hp >= maxHp(p.team)) || (wp.shield && p.shield >= SHIELD_MAX)) {
         if (t > p.msgT) { p.msgT = t + 1.5; this.send(p.id, { t: 'msg', text: wp.hp ? 'Your health is already full!' : 'Your shield is already full!' }); }
         return;
       }
@@ -551,6 +617,7 @@ export class Host {
     p.swing++;
     const pw = power(wp.stack > 1 ? 0 : it?.r ?? 0);
     if (Math.hypot(ox - p.x, oz - p.z) > 2.5 || Math.abs(oy - p.y - 1.4) > 1.8) { ox = p.x; oy = p.y + 1.4; oz = p.z; }
+    if (t < p.clogT && clogs(wp)) { this.backfire(p, wp, pw); return; }
     if (wp.kind === 'melee') this.melee(p, wp, pw, ox, oy, oz, dx, dy, dz);
     else if (wp.kind === 'hit') this.hitscan(p, wi, pw, ox, oy, oz, dx, dy, dz);
     else if (wp.kind === 'flame') this.flame(p, wp, pw, ox, oy, oz, dx, dy, dz);
@@ -560,6 +627,22 @@ export class Host {
       this.projs.push({ kind, x: ox + dx * 0.5, y: oy + dy * 0.5, z: oz + dz * 0.5, vx: dx * wp.speed, vy: dy * wp.speed, vz: dz * wp.speed, life: kind === 2 ? 2 : kind === 3 ? 2.2 : 5, owner: p.id, dmg: wp.dmg * pw, splash: wp.splash, grav: kind === 0 ? 0 : kind === 1 ? 0.4 : 20, w: wi });
       this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: [], c: p.id, w: wi });
     }
+  }
+
+  /** The Clogger hit someone: no damage, but for a while their shots hit themselves. */
+  private clog(q: P, by: P) {
+    const t = this.now();
+    if (q.dead || t < q.clogT) return;
+    q.clogT = t + CLOG_SECS; q.clogBy = by.id;
+    if (q.ai) { q.ai.wary = this.skill === 2 && Math.random() < 0.5; if (q.ai.target < 0) { q.ai.seenAt = t; q.ai.target = by.id; } }
+    this.fx({ k: 'clog', x: q.x, y: q.y + 1.2, z: q.z, c: q.id, by: by.id, r: CLOG_SECS });
+  }
+  /** Shooting a clogged gun: nothing comes out, and whoever fired takes the whole shot and a quarter more. */
+  private backfire(p: P, wp: Weapon, pw: number) {
+    this.fx({ k: 'backfire', x: p.x, y: p.y + 1.2, z: p.z, c: p.id });
+    if (p.ai && Math.random() < [0.35, 0.7, 1][this.skill]) p.ai.wary = true;
+    const dmg = wp.dmg * wp.pellets * pw * BACKFIRE;
+    if (dmg) this.hurt(p, dmg, this.players.get(p.clogBy) ?? null, WEAPONS[CLOG], false, WEAPONS[CLOG].icon);
   }
 
   /** Someone who's out zaps from the sky: as often as they like, for 1 damage a hit. */
@@ -575,9 +658,9 @@ export class Host {
   private rayPeople(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, skip: number): [number, P | null] {
     let best = max, who: P | null = null;
     // a shot from a person counts if it only just misses, so hitting things is easier
-    const R = this.players.get(skip)?.bot ? 0.48 : 0.8, a = dx * dx + dz * dz;
+    const me = this.players.get(skip), R = me?.bot ? 0.48 : 0.8, a = dx * dx + dz * dz;
     for (const q of this.players.values()) {
-      if (q.id === skip || q.dead || q.mode === MODE.surf) continue;
+      if (q.id === skip || q.dead || q.mode === MODE.surf || (me && mates(me, q))) continue; // shots go past your own team
       const fx = ox - q.x, fz = oz - q.z, b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - R * R;
       if (a < 1e-9) continue;
       const disc = b * b - 4 * a * c;
@@ -606,11 +689,12 @@ export class Host {
         const s = sum.get(who) ?? [0, false];
         sum.set(who, [s[0] + wp.dmg * pw * far * (head ? wp.head : 1), s[1] || head]);
       }
-      else if (piece && wi !== ZAP) this.damage(piece, wp.dmg * pw, ox + ex * t, oy + ey * t, oz + ez * t);
+      else if (piece && wi !== ZAP && wp.dmg) this.damage(piece, wp.dmg * pw, ox + ex * t, oy + ey * t, oz + ez * t);
       ends.push(ox + ex * t, oy + ey * t, oz + ez * t);
     }
     this.fx({ k: 'shot', x: ox, y: oy, z: oz, a: ends.map((v) => Math.round(v * 100) / 100), c: p.id, w: wi });
     for (const [q, [d, head]] of sum) {
+      if (wi === CLOG) { this.clog(q, p); continue; }
       this.hurt(q, d, p, wp, head);
       if (wi === FREEZE && !q.dead) { q.slowT = this.now() + 1.2; this.send(q.id, { t: 'slow', s: 1.2 }); }
     }
@@ -620,7 +704,7 @@ export class Host {
     const l = Math.hypot(dx, dz) || 1;
     const hits: [number, P][] = [];
     for (const q of this.players.values()) {
-      if (q.id === p.id || q.dead || q.mode === MODE.surf) continue;
+      if (q.id === p.id || q.dead || q.mode === MODE.surf || mates(p, q)) continue;
       const ox = q.x - p.x, oz = q.z - p.z, d = Math.hypot(ox, oz);
       if (d > wp.range + 0.35 || Math.abs(q.y - p.y) > 1.8) continue;
       if (d > 0.6 && (ox * dx + oz * dz) / d / l < 0.35) continue;
@@ -712,7 +796,7 @@ export class Host {
 
   private flame(p: P, wp: Weapon, pw: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) {
     for (const q of this.players.values()) {
-      if (q.id === p.id || q.dead) continue;
+      if (q.id === p.id || q.dead || mates(p, q)) continue;
       const vx = q.x - ox, vy = q.y + 0.9 - oy, vz = q.z - oz, d = Math.hypot(vx, vy, vz);
       if (d > wp.range || d < 0.01 || (vx * dx + vy * dy + vz * dz) / d < 0.94) continue;
       if (this.world.ray(ox, oy, oz, vx / d, vy / d, vz / d, d) < d - 0.4) continue;
@@ -731,7 +815,7 @@ export class Host {
 
   private hurt(q: P, dmg: number, by: P | null, wp: Weapon | null, head = false, cause = '') {
     if (q.dead || this.phase !== 'fight') return;
-    if (by?.bot && by !== q) dmg *= q.bot ? 0.42 : [0.26, 0.42, 0.65][this.skill];
+    if (by?.bot && by !== q && wp !== WEAPONS[CLOG]) dmg *= q.bot ? 0.42 : [0.26, 0.42, 0.65][this.skill];
     if (wp !== WEAPONS[ZAP]) dmg = Math.max(1, Math.round(dmg));
     if (by || wp) {
       const s = Math.min(q.shield, dmg);
@@ -759,7 +843,7 @@ export class Host {
     this.fx({ k: 'boom', x, y, z, r });
     const by = this.players.get(q.owner) ?? null;
     for (const p of [...this.players.values()]) {
-      if (p.dead || p.mode === MODE.surf) continue;
+      if (p.dead || p.mode === MODE.surf || (by && mates(by, p))) continue;
       const vx = p.x - x, vy = p.y + 0.9 - y, vz = p.z - z, d = Math.hypot(vx, vy, vz);
       if (d >= r) continue;
       let k = 1 - (d / r) * 0.65;
@@ -778,6 +862,7 @@ export class Host {
   private projTick(dt: number) {
     const wd = this.world;
     for (const q of this.projs) {
+      const from = this.players.get(q.owner);
       q.life -= dt;
       q.vy -= q.grav * dt;
       const n = 5, h = dt / n;
@@ -797,7 +882,7 @@ export class Host {
           } else { const b = wd.lastHit; if (q.splash) { q.x = ox; q.y = oy; q.z = oz; this.explode(q); } else if (b) this.damage(b, q.dmg, q.x, q.y, q.z); q.life = 0; break; }
         }
         for (const p of this.players.values()) {
-          if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.surf) continue;
+          if (p.id === q.owner || p.dead || q.kind === 2 || p.mode === MODE.surf || (from && mates(from, p))) continue;
           if (Math.hypot(p.x - q.x, p.z - q.z) < 0.55 && q.y > p.y && q.y < p.y + tall(p) + 0.1) {
             if (q.splash) this.explode(q);
             else { const head = q.y > p.y + (isLow(p.low) ? 0.65 : 1); this.hurt(p, q.dmg * (head ? 1.5 : 1), this.players.get(q.owner) ?? null, WEAPONS[q.w], head); q.life = 0; }
@@ -813,9 +898,10 @@ export class Host {
   // ---------- the round ----------
   tick(dt: number) {
     const t = this.now();
-    if (!this.round) this.newRound();
+    if (this.phase === 'lobby') { if (this.endAt && t >= this.endAt) this.newRound(); }
+    else if (!this.round) this.newRound();
     if (this.phase === 'start' && t >= this.endAt) { this.phase = 'fight'; this.startedWith = this.alive(); this.stateDirty = true; }
-    if (this.phase === 'over' && t >= this.endAt) this.newRound();
+    if (this.phase === 'over' && t >= this.endAt) { if (this.lobby) this.openLobby(25); else this.newRound(); }
     if (this.phase === 'start') for (const p of this.players.values()) {
       // bots weave a little
       if (p.bot) { const v = Math.cos(t * 0.9 + p.id) * 2.2; p.off += v * dt; p.yaw = surfer(this.surf, 0, t).yaw - v * 0.16; }
@@ -852,18 +938,18 @@ export class Host {
         this.autoPick(p, t);
         if (Math.hypot(p.x - ring.x, p.z - ring.z) > ring.r) {
           // water goes straight through shields
-          p.hp -= RINGS[ring.i][3] * dt;
+          p.hp -= RINGS[ring.i][3] * dt * (maxHp(p.team) / HP_MAX); // nobody can win by hiding in it
           if (p.hp <= 0) { p.hp = 0.01; this.hurt(p, 1, null, null, false, '🌊 tsunami'); }
         }
       }
       this.projTick(dt);
-      const alive = this.alive();
-      if (alive <= 1 && (this.startedWith >= 2 || !alive)) {
-        const won = [...this.players.values()].find((p) => !p.dead);
+      const alive = this.alive(), left = [...this.players.values()].filter((p) => !p.dead), nine = left.some((p) => p.team);
+      if (nine ? !left.some((p) => p.team === TEAM.boss) || !left.some((p) => p.team === TEAM.nine) : alive <= 1 && (this.startedWith >= 2 || !alive)) {
+        const won = left[0], team = won?.team ?? TEAM.none;
         this.phase = 'over';
         this.endAt = t + OVER_SECS;
-        this.winner = won?.name ?? '';
-        this.send(-1, { t: 'over', winner: this.winner, id: won?.id ?? -1 });
+        this.winner = team === TEAM.nine ? 'The team' : won?.name ?? '';
+        this.send(-1, { t: 'over', winner: this.winner, id: team === TEAM.nine ? -1 : won?.id ?? -1, team });
         this.stateDirty = true;
       }
     }
@@ -885,12 +971,12 @@ export class Host {
   private flat(p: P) { return p.slots.flatMap((s) => (s ? [s.w, s.r, s.n] : [-1, 0, 0])); }
 
   private flush(t: number) {
+    if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0, p.team]) }); }
     if (this.stateDirty || t - this.lastState > 1) {
       this.stateDirty = false;
       this.lastState = t;
-      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner, aimbot: this.aimbot });
+      this.send(-1, { t: 'state', phase: this.phase, endAt: this.endAt, round: this.round, tsunami: this.tsunami, surf: this.surf, alive: this.alive(), winner: this.winner, aimbot: this.aimbot, level: this.level });
     }
-    if (this.rosterDirty) { this.rosterDirty = false; this.send(-1, { t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.bot ? 1 : 0]) }); }
     if (this.lootAll || this.newLoot.length || this.goneLoot.length) {
       const c = (v: number) => Math.round(v * 100), ls: number[] = [];
       for (const l of this.lootAll ? this.loot.values() : this.newLoot) if (this.loot.has(l.id)) ls.push(l.id, l.type, l.w, l.r, l.n, c(l.x), c(l.y), c(l.z));
@@ -915,7 +1001,7 @@ export class Host {
   }
 
   /** The best slot for a fight at this distance, or -1 if nothing works. */
-  private botWeapon(p: P, dist: number) {
+  private botWeapon(p: P, dist: number, clogged: boolean) {
     let best = -1, score = 0;
     p.slots.forEach((it, i) => {
       if (!it) return;
@@ -927,7 +1013,9 @@ export class Host {
       if (wp.pellets > 3 && dist > 12) s *= 0.3;
       if (wp.splash && dist < 6) s *= 0.1;
       if (wp.id === 'sniper') s *= dist > 30 ? 4 : 0.6;
+      if (it.w === CLOG) s = clogged || it.n < 1 ? 0.1 : 500; // clog them first, then switch to something that hurts
       if (wp.mag && it.n < 1) s *= 0.35;
+      if (p.ai?.wary && this.now() < p.clogT && clogs(wp)) s = 0;
       if (s > score) { score = s; best = i; }
     });
     return best;
@@ -943,7 +1031,7 @@ export class Host {
       // everyone is busy looting at first, so the early fights are only up close
       let bd = armed ? Math.min(48, 10 + Math.max(0, t - this.surf[4] - LAND_SECS) * 0.45) : 7;
       for (const q of this.players.values()) {
-        if (q.id === p.id || q.dead || q.mode !== MODE.foot) continue;
+        if (q.id === p.id || q.dead || q.mode !== MODE.foot || mates(p, q)) continue;
         const d = Math.hypot(q.x - p.x, q.z - p.z);
         if (d < bd && this.sees(p, q)) { bd = d; target = q; }
       }
@@ -957,7 +1045,7 @@ export class Host {
     if (dc > ring.r - 2 || (late && !target)) { goal = [ring.nx + Math.sin(p.id) * ring.nr * 0.5, ring.nz + Math.cos(p.id) * ring.nr * 0.5]; key = -1; }
     else if (target) {
       const dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz) || 1;
-      const slot = this.botWeapon(p, d);
+      const slot = this.botWeapon(p, d, t < target.clogT);
       if (slot >= 0) this.setSlot(p, slot); else { const e = p.slots.indexOf(null); if (e >= 0) this.setSlot(p, e); }
       const wp = WEAPONS[this.held(p)], close = wp.kind === 'melee' || wp.kind === 'flame';
       const want = close ? 1 : wp.pellets > 3 ? 6 : wp.id === 'sniper' ? 40 : 16;
@@ -983,6 +1071,11 @@ export class Host {
         const d = Math.hypot(x - p.x, z - p.z) - 4;
         if (d < gd) { gd = d; goal = [x, z]; key = -10 - i; ai.chest = i; }
       });
+      if (!goal && armed && p.team && t > this.surf[4] + LAND_SECS + 20) {
+        // 9 vs 1: go and find the other side
+        let bd = Infinity;
+        for (const q of this.players.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (!q.dead && q.team !== p.team && d < bd) { bd = d; goal = [q.x + Math.sin(p.id * 2.4) * 9, q.z + Math.cos(p.id * 2.4) * 9]; key = -3; } }
+      }
       if (!goal) {
         if (Math.hypot(ai.gx - p.x, ai.gz - p.z) < 3 || ai.goal !== -2) {
           const pl = Math.random() < 0.5 && ring.i < 2 ? PLACES[Math.floor(Math.random() * PLACES.length)] : null, a = Math.random() * 6.3, d = Math.random() * ring.nr * 0.8;
@@ -1045,6 +1138,7 @@ export class Host {
     p.yaw = Math.atan2(dx, dz);
     p.pitch = Math.atan2(dy, d);
     const wp = WEAPONS[this.held(p)];
+    if (ai.wary && t < p.clogT && clogs(wp)) return;
     const wait = [1.7, 1.25, 0.85][this.skill];
     if (t < p.cd || t - ai.seenAt < wait || p.busyKind || d > wp.range + (wp.kind === 'melee' ? 0.3 : 0) || !this.sees(p, target)) return;
     ai.seenAt = Math.max(ai.seenAt, t - wait - 0.01);

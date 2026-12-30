@@ -66,6 +66,8 @@ export function sound(name: string) {
     case 'climb': noise(0.16, 0.12, 1000); break;
     case 'twang': tone(320, 0.18, 'triangle', 0.14, 0.55); noise(0.05, 0.08, 3500); break;
     case 'rocket': noise(0.45, 0.22, 900); break;
+    case 'plop': tone(520, 0.12, 'sine', 0.22, 0.3); tone(260, 0.12, 'sine', 0.18, 2.2, 0.09); break;
+    case 'clog': [0, 0.09, 0.18].forEach((d, i) => tone(330 - i * 70, 0.12, 'sine', 0.22, 0.45, d)); noise(0.2, 0.12, 500); break;
     case 'boom': noise(0.9, 0.7, 380); tone(60, 0.7, 'sine', 0.45, 0.5); break;
     case 'hurt': tone(200, 0.18, 'sawtooth', 0.12, 0.5); break;
     case 'ko': tone(300, 0.6, 'sawtooth', 0.12, 0.3); break;
