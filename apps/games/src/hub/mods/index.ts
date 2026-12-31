@@ -14,6 +14,10 @@ import { inLobby } from './lobby';
 import { closeModsPanel, modsPanelOpen, openModsPanel, setRestart } from './panel';
 import { EXTRAS } from './special';
 import { soundButton } from '../soundbutton';
+import { payClose, payOpen, startPay } from '../ocoinpay';
+import { boostsClosed } from '../boosts';
+import { packFor, packGone } from '../packs';
+import { shopOpen } from '../shop';
 import { tapSounds, type TapSounds } from '../tapsounds';
 import { isTouch, onTap } from './tap';
 import { loadFor, markPower, onMods, resetPerks, setMenu, setOthers, settings } from './state';
@@ -68,7 +72,8 @@ export function startMods() {
   startAdvanced();
   startCards();
   startInput();
-  inputLive(false, () => escMenuOpen() || modsPanelOpen() || cardsOpen());
+  startPay();
+  inputLive(false, () => escMenuOpen() || modsPanelOpen() || cardsOpen() || shopOpen());
   onMods(() => tab?.classList.toggle('adv', settings().advanced));
 }
 
@@ -93,11 +98,13 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
   if (entry.id === 'my-character' || entry.id === 'party') return; // pages, not games
   root = el;
   setRestart(restart);
+  payOpen(entry.id);
+  packFor();
   effectsFor(el, () => { try { return frame?.contentDocument ?? null; } catch { return null; } });
   loadFor(entry.id);
   pickSharp();
   advancedFor(entry.id);
-  knowFor(entry.id, () => { if (!escMenuOpen() && !modsPanelOpen() && !cardsOpen()) openEscMenu(entry, frameWin ?? window); });
+  knowFor(entry.id, () => { if (!escMenuOpen() && !modsPanelOpen() && !cardsOpen() && !shopOpen()) openEscMenu(entry, frameWin ?? window); });
   inputLive(true);
   taps = tapSounds(entry.id);
   hookFrame();
@@ -115,6 +122,9 @@ export function gameOpened(entry: GameEntry, el: HTMLElement, restart: () => voi
 }
 export function gameClosed() {
   if (!root) return;
+  payClose();
+  boostsClosed();
+  packGone();
   clearInterval(poll);
   tab?.remove(); tab = null;
   dropSound();

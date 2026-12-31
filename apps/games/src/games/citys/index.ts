@@ -12,6 +12,7 @@ import {
 import { BUILDINGS, ENTRANCE, FOUNTAIN, G, H, HANGOUTS, W, buildTown, roomFor, type Room } from './map';
 import { together, nameTag as friendTag } from '../../net/together';
 import { drawBlocky, lookOf, stride } from '../../hub/blocky';
+import { onBoost, pile } from '../../hub/boosts';
 import { drawBuilding, drawBush, drawFurn, drawPalm, drawPerson, emoji, hash, round, type Hair } from './render';
 
 const GAME_ID = 'citys';
@@ -167,6 +168,7 @@ const game: GameModule = {
       renderBar();
       return true;
     }
+    onBoost('cash', () => { if (mode !== 'play') return false; setMoney(S.money + pile(200, S.money)); });
     function setMoney(v: number) {
       S.money = Math.max(0, Math.floor(v));
       moneyEl.textContent = S.money.toLocaleString();

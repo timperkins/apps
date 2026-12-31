@@ -309,6 +309,7 @@ export class Host {
         p.drill++;
         return '';
       }
+      case 'boost': p.gold += 150; return ''; // bought with O-coins
       case 'line': {
         const d = UNITS[n];
         if (!d) return 'No such soldier';

@@ -16,6 +16,7 @@ import { getCharacter, type Character } from '../../hub/character';
 import { aimAt } from '../../hub/mods/aim';
 import { advanced, modOn, perk, setSetting } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
 import {
   HP_LEVELS, Host, ITEMS, MAX_PLAYERS, MELEE, PLAYER_SPEED, PS, RANGED, SLAM, TRUCK, ZK, ZOMBIES, ZS, colossusWave, hpCost, maxHp, step,
   type Body, type Phase, type Save, type ToFriend, type ToHost,
@@ -121,6 +122,7 @@ const game: GameModule = {
     addEventListener('games:save', writeSave);
     addEventListener('pagehide', writeSave);
 
+    onBoost('cash', () => { if (hud.hidden || phase === 'over') return false; send({ t: 'boost', b: 'cash' }); });
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
       else if (friend) (fast ? friend.sendFast(m) : friend.send(m));

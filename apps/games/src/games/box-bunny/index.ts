@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 import { LEVELS } from './levels';
 
@@ -279,6 +280,7 @@ const game: GameModule = {
       if (prev == null || moves < prev) save.best[levelIdx] = moves;
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ }
       const solved = save.best.filter((b) => b != null).length;
+      roundOver(true);
       recordBest(GAME_ID, 'Levels solved', solved);
       recordBest(GAME_ID, 'Carrots', totalStars());
       recordStat(GAME_ID, 'Crates pushed', history.filter((x) => x.crate >= 0).length);

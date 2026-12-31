@@ -623,6 +623,7 @@ function oppDrive() {
 }
 
 function endMatch(win) {
+  try{if(parent!==window)parent.dispatchEvent(new CustomEvent('games:over',{detail:{won:!!win,level:Math.min(3, Math.floor(save.idx / 2))}}))}catch(e){} // pays O-coins
   const o = G.opp;
   let title, body;
   if (win) {

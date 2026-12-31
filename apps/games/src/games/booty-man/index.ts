@@ -9,6 +9,7 @@ import { together } from '../../net/together';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { addSparkles, getSparkles, SPARKLE_NAME, SPARKLE_SVG, spendSparkles } from './sparkles';
 import { recordBest, recordStat } from '../../hub/account';
+import { onBoost } from '../../hub/boosts';
 
 const GAME_ID = 'booty-man';
 const SAVE_KEY = 'booty-man-save-v1';
@@ -112,6 +113,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
   let game: Game | null = null;
   let heroes: Hero[] = ['owen'];
   let running = false; // the game updates only while true
+  onBoost('cash', () => { if (!running) return false; addSparkles(60); });
   let raf = 0;
   let last = performance.now();
   let saveT = 0;

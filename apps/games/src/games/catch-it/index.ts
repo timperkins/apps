@@ -9,6 +9,7 @@ import {
 } from './data';
 import { nameTag, together } from '../../net/together';
 import { drawBlocky, lookOf, stride } from '../../hub/blocky';
+import { onBoost } from '../../hub/boosts';
 import { drawCreature, drawPerson, portrait, type PersonLook } from './art';
 import { closeAudio, isMuted, setMuted, sfx } from './audio';
 import { maxHp, runBattle, type Bag, type Pet } from './battle';
@@ -135,6 +136,7 @@ const game: GameModule = {
     resize();
 
     // ---------- HUD ----------
+    onBoost('cash', () => { if (mode !== 'walk') return false; S.coins += 150; updateHud(); });
     function updateHud() {
       el.querySelector('.ci-place')!.textContent = area.def.name;
       el.querySelector('.ci-stats')!.innerHTML = `<span>🪙 ${S.coins}</span><span>🔴 ${S.bag.balls}</span><span>🔵 ${S.bag.mega}</span><span>🏅 ${badges()}/7</span><span>📖 ${S.caught.length}/${SPECIES.length}</span>`;

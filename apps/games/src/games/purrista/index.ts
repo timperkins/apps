@@ -8,6 +8,7 @@ import { nameTag, together } from '../../net/together';
 import { drawJumper } from '../boing-up/jumper';
 import { CATS, CRITTERS, DECOR, DRINKS, SHIRTS, TABLE_COSTS, UPGRADES, WALLPAPERS, type CatKind, type Drink } from './data';
 import { ownMusic } from '../../hub/ownmusic';
+import { onBoost, pile } from '../../hub/boosts';
 import {
   FLOOR_Y, H, W, coin, drawBubble, drawCat, drawCritter, drawCup, drawGlows, drawRoom, drawStool, drawTable, heart,
   type CatPose, type CritterLook,
@@ -373,6 +374,7 @@ const game: GameModule = {
       sfx.coin();
     }
 
+    onBoost('cash', () => addCoins(pile(60, S.earned)));
     function addCoins(n: number) {
       S.coins += n;
       S.earned += n;

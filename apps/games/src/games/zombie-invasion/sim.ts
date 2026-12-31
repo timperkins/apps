@@ -183,6 +183,8 @@ export function nextStep(x: number, y: number, z: number, tx: number, ty: number
 export type Phase = 'rest' | 'wave' | 'over';
 export interface Save { money: number; hpLv: number; melee: number; ranged: number }
 export type ToHost =
+  /** Something bought with O-coins. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character; save?: Save }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; held: number }
   | { t: 'atk'; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
@@ -375,6 +377,7 @@ export class Host {
         this.stateDirty = true;
         break;
       }
+      case 'boost': p.money += 150; this.dirtyMe.add(p.id); break;
       case 'skip':
         if (id === 0 && this.phase === 'rest') this.endAt = Math.min(this.endAt, t + 0.5);
         break;

@@ -10,6 +10,8 @@ import { Renderer } from './render';
 import { sfx, unlock, isMuted, setMuted, close as closeAudio } from './audio';
 import { getCharacter, characterSvg } from '../../hub/character';
 import { recordBest, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 
 const BEST_KEY = 'greatest-hits-best';
@@ -169,6 +171,7 @@ const game: GameModule = {
       friends.playing(true);
       unlock();
       sim = fromSave ? Sim.load(fromSave) : new Sim();
+      if (!fromSave && takeBoost('cash')) sim.addGold(60);
       killsSent = sim.kills;
       ren.parts.length = 0; ren.beams.length = 0;
       ren.cam.x = sim.player.x; ren.cam.y = sim.player.y;
@@ -287,6 +290,7 @@ const game: GameModule = {
 
     function showOver() {
       if (!sim) return;
+      roundOver();
       friends.playing(false);
       screen = 'over';
       buttons.hidden = true;

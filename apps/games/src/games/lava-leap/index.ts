@@ -10,6 +10,7 @@ import { gameFinished, gameStarted } from '../../lab';
 import { onCharacterChange } from '../../hub/character';
 import { drawJumper, myJumper } from '../boing-up/jumper';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
 
 // Advanced mode: pick one of these every 5 rocks
 const CARDS: Card[] = [
@@ -145,7 +146,7 @@ const game: GameModule = {
     let timeLeft = 0;
     let timeMax = 1;
     let lastTickSec = 0;
-    let bossPart = 0, saves = 0;
+    let bossPart = 0, saves = 0, shoes = 0;
     let me = myJumper();
     const offChar = onCharacterChange(() => { me = myJumper(); });
     let say = '';
@@ -601,7 +602,7 @@ const game: GameModule = {
     function start() {
       unlockAudio();
       play('start');
-      resetPerks(); bossPart = 0; saves = 0;
+      resetPerks(); bossPart = 0; saves = 0; shoes = takeBoost('life') ? 1 : 0;
       score = 0;
       rocks = [
         { x: 0, top: SAFE_TOP, seed: Math.random() },
@@ -624,7 +625,7 @@ const game: GameModule = {
     }
 
     function timeUp() {
-      if (modOn('god') || saves < perk('save')) {
+      if (modOn('god') || saves < perk('save') + shoes) {
         if (!modOn('god')) saves++;
         timeMax = Math.max(timeMax, 6);
         timeLeft = timeMax;

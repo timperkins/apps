@@ -8,6 +8,7 @@ import headsImg from './art/heads.webp';
 import tailsImg from './art/tails.webp';
 import type { GameModule } from '../types';
 import { recordBest } from '../../hub/account';
+import { onBoost, pile } from '../../hub/boosts';
 import { FIRE_AT, FLIP_MS, ICE_AT, MAGNET_MAX, MAGNET_STEP, PAYS, SURPRISE_AT, moodOf, nextSide } from './streak';
 import { CHICK, Sparkles } from './fx';
 import { together } from '../../net/together';
@@ -131,6 +132,7 @@ const game: GameModule = {
       showBank();
       save();
     }
+    onBoost('cash', () => { bank.pennies += pile(50, idle(bank) * 3000); showBank(); save(); });
     showBank();
     let last = performance.now(), saveIn = 5;
     const ticker = window.setInterval(() => {

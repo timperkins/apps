@@ -3,6 +3,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
 import {
   ARMOR, ARMOR_STOCK, ARTIFACTS, ARROWS, DIFFS, ENCHANTS, ENCH_SLOTS, HERO_MAX, heroXpNeed, type EnchId, enchantArmor, enchantMelee, enchantRanged, LEVELS, MAX_LEVEL, xpNeed, MYSTIC_STOCK, TRADERS, MELEE, MONSTERS, PEDDLER_STOCK, RANGED, SMITH_STOCK, SUPPLIES,
   armorOf, isArmor, isMelee, isRanged, itemName, meleeOf, parseKey, rangedOf,
@@ -564,6 +565,7 @@ const game: GameModule = {
       toast('Press New game again to wipe your save and start over.');
       return false;
     }
+    onBoost('cash', () => { if (!playing) return false; g.save.coins += 150; save(); });
     function start() {
       playing = true;
       g.enterCamp();

@@ -353,6 +353,8 @@ export const MONEY = { block: 5, ko: 30, win: 250, sink: 60 };
 // ---------- messages ----------
 export type Phase = 'lobby' | 'count' | 'round' | 'over';
 export type ToHost =
+  /** Something bought with O-coins. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character; bucks?: number; kit?: Kit }
   | { t: 'drown' }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; m: number; s: number }
@@ -564,6 +566,8 @@ export class Host {
       this.buy(p, m.i, m.drop);
     } else if (m.t === 'drown') {
       if (!p.dead && this.phase !== 'over') { this.hurt(p, 1000, null, 0, 0, 0, true); }
+    } else if (m.t === 'boost') {
+      p.money += 300; this.dirtyMe.add(p.id);
     } else if (m.t === 'up') {
       const lv = p.lv[m.i] ?? 1, cost = upgradeCost(m.i, lv);
       if (ITEMS[m.i] && this.has(p, m.i) && lv < MAX_LEVEL && p.money >= cost) { p.money -= cost; p.lv[m.i] = lv + 1; this.dirtyMe.add(p.id); }

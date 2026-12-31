@@ -132,6 +132,8 @@ export const SKILLS = ['Easy', 'Normal', 'Tough'];
 // ---------- messages ----------
 export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire' | 'friend';
 export type ToHost =
+  /** Something bought with O-coins for this round. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number; low?: number }
   | { t: 'atk'; slot: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
@@ -675,6 +677,16 @@ export class Host {
       case 'answer': { const a = this.asks.find((q) => q.from === m.id && q.to === p.id); if (a) this.reply(a, !!m.yes); break; }
       case 'grab': this.grab(p, sl(m.slot)); break;
       case 'swap': { const a = sl(m.a), b = sl(m.b); [p.slots[a], p.slots[b]] = [p.slots[b], p.slots[a]]; p.busyKind = ''; this.dirtyMe.add(id); break; }
+      case 'boost':
+        if (p.dead || this.phase !== 'start') return;
+        if (m.b === 'shield') p.shield = Math.max(p.shield, SHIELD_MAX / 2);
+        else {
+          const i = p.slots.indexOf(null);
+          if (i >= 0) p.slots[i] = this.one('pistol');
+          p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX * 2);
+        }
+        this.dirtyMe.add(p.id);
+        break;
       case 'drop': {
         const s = sl(m.slot), it = p.slots[s];
         if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot || !it) return;

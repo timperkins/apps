@@ -17,6 +17,8 @@ import { getCharacter, type Character } from '../../hub/character';
 import { aimAt } from '../../hub/mods/aim';
 import { modOn, resetPerks } from '../../hub/mods/state';
 import { autoJoinOn } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import {
   ARMOR_COST, BL, BLOCK_HITS, DEN_Y, HEART, Host, JUMP, K, KINDS, MAX_LEVEL, MAX_PLAYERS, MINE_CD, MINE_REACH, MOB_KINDS, PLAYER_KINDS, POWERS,
   SNAP_FIELDS, UPGRADES, UP_COST, World, abilCdOf, blinkSpot, idx, lookFor, maxHpOf, newBody, rayBlock, speedOf, step,
@@ -106,6 +108,7 @@ const game: GameModule = {
     let yaw = Math.PI, pitch = -0.25, cdUntil = 0, mineUntil = 0, swing = 0;
     let firstPerson = false;
 
+    onBoost('cash', () => { if (hud.hidden || phase === 'over') return false; send({ t: 'boost', b: 'cash' }); });
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
       else if (friend) (fast ? friend.sendFast(m) : friend.send(m));
@@ -194,6 +197,7 @@ const game: GameModule = {
         }
         case 'msg': toast(m.text); break;
         case 'over':
+          roundOver((myTeam() === 0) !== !!m.mobs);
           banner(m.mobs ? '💔 The Mob Heart broke!' : '😈 The players win!', `You made it to wave ${m.wave}. A new island in 10 seconds…`);
           sound(m.mobs ? 'lose' : 'win');
           if (m.kos) recordStat(GAME_ID, 'Knockouts', m.kos);

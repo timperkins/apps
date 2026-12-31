@@ -10,6 +10,7 @@ import { CX, CY, FLOOR_H, VILLAGES, setVillageCount } from './world';
 import { hostGame, joinGame, type Session } from './coop';
 import { cleanCode } from './net';
 import { gameFinished, gameStarted } from '../../lab';
+import { onBoost } from '../../hub/boosts';
 
 const INDEX_KEY = 'survivle-saves';
 const slotKey = (id: string) => `survivle-slot-${id}`;
@@ -436,6 +437,7 @@ const game: GameModule = {
       startCutscene();
     }
 
+    onBoost('cash', () => { if (mode !== 'play' || session?.role === 'guest') return false; g.coins += 40; });
     function hookGame() {
       gameStarted(); // a new, loaded or joined world
       g.onShop = openShop;

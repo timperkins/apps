@@ -6,6 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { onBoost, pile, takeBoost } from '../../hub/boosts';
 import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'hamster-hurl';
@@ -294,12 +295,14 @@ const game: GameModule = {
       }
     }
 
+    onBoost('cash', () => { save.coins += pile(100, save.total); persist(); });
     function newThrow() {
       friends.playing(true);
       bx = 60; bh = groundH(60) + 70; vx = 0; vh = 0; roll = 0; maxH = 0; stillT = 0; seeds = 0; shrooms = 0; balloons = 0; bounces = 0; throwT = 0;
       tapT = lastTapT = -9; chain = 0; supers = 0;
       resetPerks(); nextCard = 400;
       fuel = ul('fuel') > 0 ? 1 + 0.75 * ul('fuel') : 0; reachedMoon = false;
+      if (takeBoost('fuel')) fuel += 4;
       objs = []; genTo = 0; gen = rng(friends.on ? friends.seed() : save.day * 7919 + 13); parts = []; pops = [];
       genMore(3000);
       mode = 'aim'; aimT = 0; hideOv();

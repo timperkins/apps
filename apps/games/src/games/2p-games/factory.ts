@@ -4,6 +4,7 @@
 import { play } from './audio';
 import { esc, fmt, type Match } from './match';
 import { gameFinished } from '../../lab';
+import { roundOver } from '../../hub/ocoins';
 
 type Rarity = 0 | 1 | 2 | 3 | 4;
 const RARITY = [
@@ -245,6 +246,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     const mine = m.slot === match.me;
     play(mine ? 'win' : 'lose');
     gameFinished(mine ? 'win' : 'loss');
+    roundOver(mine, match.solo ? [0, 0, 1, 2][match.botLevel] : 0);
     opening = null; detail = -1;
     modal.hidden = false;
     modal.innerHTML = `<div class="fx-card win"><span class="fx-em big">🏆</span><h2>${mine ? 'You won!' : `${esc(m.name)} won!`}</h2>

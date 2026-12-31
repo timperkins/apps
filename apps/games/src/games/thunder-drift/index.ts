@@ -6,6 +6,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together, type Other } from '../../net/together';
 import { CARS, DIFFICULTY, DRIFT_COLORS, LAPS, PAINTS, RIVALS, TRACKS } from './data';
 import { buildTrack, type Track } from './track';
@@ -272,6 +274,7 @@ const game: GameModule = {
         if (k === 0 && advanced()) { c.king = true; c.name = 'Thunder King'; c.color = '#ffd23f'; c.skill = 1.09; }
       });
       player = race.addCar(CARS[save.car], 'You', PAINTS[save.paint], true, crew.length ? grid(friends.me) : 4);
+      if (takeBoost('nitro')) player.nitro = 1;
       for (const o of crew) {
         const c = race.addCar(CARS[o.id % CARS.length], o.name, o.color, false, grid(o.id));
         c.remote = true;
@@ -557,6 +560,7 @@ const game: GameModule = {
       if (!race || !player) return;
       const res = race.results();
       const place = res.findIndex((r) => r.car.player) + 1;
+      roundOver(place === 1, save.diff);
       friends.playing(false);
       if (place === 1) friends.score(++wins);
       const t = TRACKS[save.track];

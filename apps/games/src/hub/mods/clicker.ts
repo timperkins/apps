@@ -2,6 +2,7 @@
 // challenges. A game multiplies what it makes by income() and what a tap gives by tapPower(), calls tapped() on
 // every tap and step(dt) every frame. The mods themselves are listed as CLICKER in ./special.ts.
 import { clickTeam } from '../../net/clickteam';
+import { onBoost } from '../boosts';
 import { advanced, currentGame, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from './state';
 
 export interface ClickerGame {
@@ -58,6 +59,7 @@ export function clicker(o: ClickerGame) {
 
   const tell = (html: string) => { say.innerHTML = html; say.hidden = false; sayT = 3.5; };
   const prize = (secs: number, taps: number) => Math.max(o.perSec() * secs, o.perTap() * taps, 25);
+  onBoost('cash', () => { o.earn(prize(300, 100)); }); // bought with O-coins
 
   const onHit = (e: Event) => {
     e.preventDefault(); e.stopPropagation();

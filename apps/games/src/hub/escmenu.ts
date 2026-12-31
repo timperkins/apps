@@ -7,6 +7,8 @@ import { musicFor, musicOn, setMusicOn } from './music';
 import { setPaused } from './mods/clock';
 import { openModsPanel } from './mods/panel';
 import { openComments } from './comments';
+import { openShop } from './shop';
+import { OCOIN_SVG } from './ocoins';
 
 let box: HTMLElement | null = null;
 let forwarding = false;
@@ -74,6 +76,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     <div class="esc-btns">
       <button class="hub-btn" data-a="close">▶ Keep playing</button>
       <button class="hub-btn" data-a="mods">🧩 Mods, settings and Advanced</button>
+      <button class="hub-btn" data-a="shop">${OCOIN_SVG} O-coin shop: boosts and texture packs</button>
       <button class="hub-btn ghost" data-a="rules">📜 Rules</button>
       <button class="hub-btn ghost" data-a="comments">💬 Comments</button>
       <button class="hub-btn ghost" data-a="save">💾 Save</button>
@@ -91,6 +94,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     const a = t.closest<HTMLElement>('[data-a]')?.dataset.a;
     if (a === 'close') closeEscMenu();
     else if (a === 'mods') { closeEscMenu(); openModsPanel(entry); }
+    else if (a === 'shop') { closeEscMenu(); openShop(entry.id); }
     else if (a === 'rules') { closeEscMenu(); openRulesFn?.(); }
     else if (a === 'comments') { closeEscMenu(); openComments(entry.id, entry.title); }
     else if (a === 'music') { setMusicOn(!musicOn()); t.closest('button')!.textContent = musicLabel(); }

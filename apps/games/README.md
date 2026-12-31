@@ -51,6 +51,18 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Keep a game in progress** (`src/hub/keep.ts`): `keepRun(id, 'wave 7', data)`, `keptNote(id)` for the Continue button, `keptRun(id)` to load it, `dropRun(id)` when it's over, and `autoKeep(save)` to save every few seconds and on the way out. Used by Tower Defence, Doomvault (per floor), Archenimys, Moonlight Mayhem, Snatchlings and Tiny Kingdoms. A game with a kept run doesn't auto-join online.
 - **🔊 button** (`src/hub/soundbutton.ts`): on the left edge, for the games in its list that have no sound button of their own. `src/hub/tapsounds.ts` gives the games without any sounds a soft pop per tap.
 
+## O-coins (every game)
+
+Tim's page: "In all games once you play and finish you get O-coins. You get more for winning, harder bots and longer play. You use O-coins for bonus stuff (new texture packs, start with bonus ammo, 1 time, etc. (like more money))".
+
+- **One balance for all games**, in `src/hub/ocoins.ts`. It works for guests, and goes along with a profile's cloud saves.
+- **Getting them** (`src/hub/ocoinpay.ts`): `payFor()` has the numbers. A finished round pays a prize plus 3 a minute, more for a win, and more again for medium, hard and super hard bots. Leaving a game pays for the time you played, so a game that never ends pays too. Only time you're really playing counts (not menus, a hidden tab, or a game left alone for a minute).
+- **A new game** calls `roundOver(won, level)` from `src/hub/ocoins.ts` when a round ends (level: 0 easy or no bots, 1 medium, 2 hard, 3 super hard). `gameFinished()` and `recordResult()` count as well, and `ENDS` in `ocoinpay.ts` lists games whose profile stats already say it. The same end told twice within a second pays once. With none of these, the game pays when you leave.
+- **The shop** (`src/hub/shop.ts`) opens from the O-coins on the first page, and in a game from the Esc menu or the 🧩 page.
+- **One-time boosts** (`src/hub/boosts.ts`): `BOOSTS` lists what each game sells. A game with rounds asks `takeBoost('ammo')` when a round starts, and a game that never ends has `onBoost('cash', …)`, which runs right away. The boost is used up then. Double O-coins works in every game.
+- **Texture packs** (`src/hub/packs.ts`) are kept, and one is on at a time. In a 3D game the pack is painted on everything by adding a pattern to three.js's shader pieces before the game starts (`packs3d.ts`), and flat games get a see-through pattern over the picture.
+- `npm run ocoins-check` checks what games pay, that every boost for sale is really used by its game, and that a boost works once.
+
 ## Second chances
 
 Tim asked for the things that might ruin a game, then "fix all of them in any way you can". These came from that list. Rules that came from a family page (Being Santa's 75%, North Pole's 30 trees, Citys' midnight, Survivle's 4 hours) were left alone.

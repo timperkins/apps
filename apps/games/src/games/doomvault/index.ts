@@ -11,6 +11,8 @@ import { stride } from '../../hub/blocky';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 
 const BEST_KEY = 'doomvault-best';
 const HERO_KEY = 'doomvault-hero';
@@ -333,6 +335,7 @@ const game: GameModule = {
         toast: (msg) => toast(msg),
       });
       if (kept) run.restore(kept);
+      else if (takeBoost('cash')) run.p.gold += 60;
       // handy for testing in the dev server only
       if (import.meta.env.DEV) (window as unknown as { __dv: Run }).__dv = run;
     }
@@ -409,6 +412,7 @@ const game: GameModule = {
       if (!run) return;
       const r = run;
       friends.playing(false);
+      roundOver(won);
       const floorStart = won || tryUsed ? null : keptRun<ReturnType<Run['keep']>>(GAME_ID);
       dropRun(GAME_ID);
       touchUi.hidden = true;

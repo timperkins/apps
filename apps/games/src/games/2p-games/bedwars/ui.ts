@@ -3,6 +3,7 @@
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../audio';
 import { esc, type Match } from '../match';
 import { hasWebGL2, showNo3D } from '../../../hub/webgl';
+import { roundOver } from '../../../hub/ocoins';
 import { Renderer, itemIcon } from './render';
 import { Parkour } from './parkour';
 import {
@@ -576,6 +577,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
     const won = winner >= 0 && winner === mine.team;
     play(won ? 'win' : 'lose');
     gameFinished(won ? 'win' : 'loss');
+    roundOver(won, match.solo ? [0, 0, 1, 2][match.botLevel] : 0);
     const rows = (snap?.score ?? []).map(([slot, k, f, b]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}</td><td>${k}</td><td>${f}</td><td>${b}</td></tr>`).join('');
     showEnd(winner >= 0 ? `🏆 ${TEAMS[winner].name} team wins!${won ? ' You won!' : ''}` : 'Game over',
       `<table class="bw-score"><tr><th></th><th>Kills</th><th>Final kills</th><th>Beds</th></tr>${rows}</table>`);

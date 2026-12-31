@@ -10,6 +10,7 @@ import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { aimAt } from '../../hub/mods/aim';
 import { onMods } from '../../hub/mods/state';
+import { onBoost } from '../../hub/boosts';
 import { partyHosted, partyName, partyTicket } from '../../party/link';
 import {
   GADGETS, gadgetOf, sideKey, type GadgetKey,
@@ -151,6 +152,7 @@ const game: GameModule = {
 
     /** Auto-join runs once, when the game first opens (not on every return to the lobby). */
     let autoTried = false;
+    onBoost('cash', () => { save = loadSave(); save.diamonds += 100; writeSave(); document.querySelectorAll('.tk-wallet, .t2-wallet').forEach((e) => { e.textContent = `💎 ${save.diamonds} diamonds`; }); });
     function showMenu(msg = '', bad = false, auto = true) {
       playing = false;
       play.hidden = true;

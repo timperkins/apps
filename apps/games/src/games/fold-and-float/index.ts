@@ -7,6 +7,7 @@ import * as sfx from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, seeded, together } from '../../net/together';
 import { ownMusic } from '../../hub/ownmusic';
+import { takeBoost } from '../../hub/boosts';
 
 const ID = 'fold-and-float';
 const SAVE_KEY = 'fold-and-float-v1';
@@ -385,7 +386,7 @@ const game: GameModule = {
       friends.playing(true);
       river = friends.seed(); piece = 0;
       resetWorld();
-      glims = 0;
+      glims = takeBoost('cash') ? 15 : 0;
       cranes = 0;
       combo = 0;
       quest = newQuest('');

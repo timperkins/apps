@@ -7,6 +7,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { drawBlocky, lookOf } from '../../hub/blocky';
+import { onBoost, pile } from '../../hub/boosts';
 import { nameTag, together } from '../../net/together';
 
 /** Advanced mode's power cards. They last until you leave the game. */
@@ -249,6 +250,7 @@ const game: GameModule = {
     let earned = 0;
     const friends = together<{ x: number }>(root, { game: GAME_ID, unit: ' 🪙' });
     friends.playing(true);
+    onBoost('cash', () => { save.coins += pile(60, save.xp * 10); persist(); render(); });
     friends.listen<{ pay: number }>('sold', (from, d) => {
       const tip = Math.max(1, Math.round(Math.min((Number(d?.pay) || 0) * 0.2, 10 + save.xp / 2)));
       save.coins += tip;

@@ -7,6 +7,7 @@ import { isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './a
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { roundOver } from '../../hub/ocoins';
 
 // Advanced mode: pick one of these after every level
 const CARDS: Card[] = [
@@ -2607,6 +2608,7 @@ const game: GameModule = {
 
     function showClear(newStars: number) {
       screen = 'clear';
+      roundOver(true);
       setPlayUi(false);
       const def = LEVELS[lvlIdx];
       const got = starsGot.filter(Boolean).length;

@@ -10,6 +10,7 @@ import { Renderer } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 import { getCoins, getMode, spendCoins } from '../../hub/account';
 import { COIN, CURRENCY } from '../../hub/items';
+import { onBoost, pile } from '../../hub/boosts';
 import {
   AUTO_BUYER, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
@@ -556,6 +557,7 @@ const game: GameModule = {
     }
 
     // ---------- build bar ----------
+    onBoost('cash', () => { if (mode !== 'play') return false; g.money += pile(100, g.earned); renderBar(); });
     function renderBar() {
       const btn = (t: string, inner: string, n: number | null, on: boolean, label: string) =>
         `<button class="rp-tool ${on ? 'on' : ''}" data-tool="${t}" title="${label}">${inner}${n !== null ? `<b>${n}</b>` : ''}</button>`;

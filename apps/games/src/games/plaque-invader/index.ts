@@ -11,6 +11,7 @@ import { joinRoom, openRoom, cleanCode, type Host, type Link } from '../coop/net
 import { playerName, recordStat } from '../../hub/account';
 import { advanced, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { aimAt, type AimPoint } from '../../hub/mods/aim';
+import { roundOver } from '../../hub/ocoins';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CAVITIES_TO_WIN, COLORS, Game, H, MAX_PLAQUE, MIN_PLAQUE, PLAQUE_HP, PLAQUE_R, RESPAWN, ROUND, SHIELD_TIME, SPOT_HIT, W, ZONE_HP, ZONE_R,
@@ -450,6 +451,7 @@ const game: GameModule = {
       ended = true;
       const side = mySide();
       const won = side === w;
+      if (side) roundOver(won);
       if (side && won) recordStat(GAME_ID, side === 'brush' ? 'Wins as toothbrush' : 'Wins as plaque');
       partyRoundOver(GAME_ID);
       const kills = view?.k ?? 0;

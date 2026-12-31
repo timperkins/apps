@@ -410,6 +410,7 @@ function finish(w,tie){
  showEnd(w,tie,sc);
 }
 function showEnd(w,tie,sc){
+ try{if(parent!==window)parent.dispatchEvent(new CustomEvent('games:over',{detail:{won:w===me&&!tie,level:many()?0:diff}}))}catch(e){} // pays O-coins
  $('endT').textContent=tie?(w===me?'You tied for first!':"It's a tie!"):w===me?'You win!':nm(w)+' wins!';
  $('endS').textContent=BIRDS.map((b,i)=>nm(i)+' '+sc[i]).join('  ·  ')+'   ('+DIFF[diff].name+')';
  $('end').hidden=false;$('pause').hidden=true;

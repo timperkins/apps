@@ -296,6 +296,7 @@ $('saveList').addEventListener('click', e => {
 });
 
 function gameOver(r: SurvivalResult) {
+  parent.dispatchEvent(new CustomEvent('games:over', { detail: { won: false } })); // pays O-coins
   gameFinished(undefined, Math.round(r.time));
   const best = store.get<number>('best', 0);
   const isBest = r.time > best;
