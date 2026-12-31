@@ -129,7 +129,7 @@
   "updates": [
    {
     "d": "2026-12-30",
-    "t": "Castle Wars is 2 player: battle a friend live, castle against castle"
+    "t": "Castle Wars 2 player, battle a friend live castle against castle"
    },
    {
     "d": "2026-12-23",
@@ -450,8 +450,13 @@
   "out": "2026-12-23",
   "updates": [
    {
+    "d": "2026-12-31",
+    "t": "Build Royale: Hunt mode"
+   },
+   {
     "d": "2026-12-30",
-    "t": "Build Royale: a lobby, the 9 vs 1 level and the Clogger"
+    "t": "Build Royale: a lobby, the 9 vs 1 level and the Clogger",
+    "pr": 680
    },
    {
     "d": "2026-12-26",
@@ -528,6 +533,16 @@
  "war": {
   "out": "2026-12-15",
   "updates": [
+   {
+    "d": "2026-12-31",
+    "t": "Extractors start at 1.5 times the price",
+    "pr": 683
+   },
+   {
+    "d": "2026-12-30",
+    "t": "Menders and poison, 8 banner rows, 20 drills, 1% extractors",
+    "pr": 681
+   },
    {
     "d": "2026-12-29",
     "t": "A mini version of every troop, 25 times faster",
