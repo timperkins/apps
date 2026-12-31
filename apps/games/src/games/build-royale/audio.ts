@@ -77,6 +77,7 @@ export function sound(name: string) {
     case 'thump': tone(190, 0.16, 'sine', 0.25, 0.45); noise(0.08, 0.12, 900); break;
     case 'reload': tone(420, 0.04, 'square', 0.05); noise(0.05, 0.1, 2500); tone(640, 0.05, 'square', 0.05, 1, 0.12); break;
     case 'heal': [440, 554, 659].forEach((f, i) => tone(f, 0.16, 'sine', 0.1, 1, i * 0.07)); break;
+    case 'revive': [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.22, 'sine', 0.12, 1, i * 0.08)); break;
     case 'boing': tone(170, 0.35, 'sine', 0.25, 3.2); break;
     case 'jump': noise(0.5, 0.16, 1400); break;
     case 'wave': noise(1.8, 0.5, 700); tone(70, 1.2, 'sine', 0.3, 2.4); break;

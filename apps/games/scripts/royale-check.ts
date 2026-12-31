@@ -255,6 +255,38 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   check(h.out.some(({ m }) => m.t === 'over' && m.team === TEAM.nine), 'knock out the powerful player and the team wins');
   run(12); check(h.phase === 'lobby' && ![...h.players.values()].some((p) => p.bot), 'then everyone is back in the lobby');
 }
+// Reviving a fallen ally.
+{
+  const { REVIVE_SECS, REVIVE_HP, FALLEN_SECS } = await import('../src/games/build-royale/sim');
+  const h = new Host(), run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
+  h.level = LEVEL.nine;
+  const a = h.join('Ann'), b = h.join('Ben');
+  do h.newRound(); while (h.players.get(a)!.team === TEAM.boss || h.players.get(b)!.team === TEAM.boss ? !(h.players.get(a)!.team = h.players.get(b)!.team = TEAM.nine) : false);
+  const bots = [...h.players.values()].filter((p) => p.bot), boss = bots[0], helper = bots[1];
+  boss.team = TEAM.boss; boss.hp = BOSS_HP;
+  run(9.5);
+  const pa = h.players.get(a)!, pb = h.players.get(b)!, sx = w.spots[0][0], sz = w.spots[0][2], sy = w.spots[0][1];
+  for (const p of h.players.values()) { p.mode = 3; if (p.ai) { p.ai.think = Infinity; p.ai.target = -1; } p.x = p.body.x = p.ai ? p.ai.gx = 90 + p.id % 7 : sx; p.z = p.body.z = p.ai ? p.ai.gz = 90 : sz; p.y = p.body.y = p.ai ? w.floorAt(90, 90, 60) : sy; }
+  const hurt = (q: typeof pa, by: typeof pa | null = boss) => (h as unknown as { hurt: (q: unknown, n: number, by: unknown, wp: unknown) => void }).hurt(q, 99999, by, WEAPONS[1]);
+  hurt(pb); run(0.1);
+  check(pb.dead && pb.fallen && h.out.some(({ m }) => m.t === 'fallen' && m.fs[0] === b), 'a knocked out ally can be revived where they fell');
+  h.handle(b, { t: 'p', x: sx, y: 60, z: sz + 30, yaw: 0, pitch: 0, slot: 0, m: 3 });
+  h.handle(a, { t: 'revive', id: b }); run(REVIVE_SECS - 0.5); check(pb.dead && pb.fallen!.by === a, 'it takes a few seconds');
+  h.handle(a, { t: 'revive', id: -1 }); run(1); check(pb.dead && pb.fallen!.by === -1, 'letting go of E stops it');
+  h.handle(a, { t: 'revive', id: b }); run(1); pa.x += 9; run(REVIVE_SECS); check(pb.dead, 'and so does walking away'); pa.x = sx;
+  h.handle(a, { t: 'revive', id: b }); run(1); h.attack(pa, pa.x, pa.y + 1.4, pa.z, 0, 0, 1); run(REVIVE_SECS); check(pb.dead, 'and attacking');
+  h.out = []; h.handle(a, { t: 'revive', id: b }); run(REVIVE_SECS + 0.1);
+  check(!pb.dead && !pb.fallen && pb.hp === REVIVE_HP && Math.hypot(pb.x - sx, pb.z - sz) < 0.1 && h.out.some(({ to, m }) => to === b && m.t === 'back'), `then they're back with ${REVIVE_HP} health`);
+  h.handle(b, { t: 'p', x: sx, y: 60, z: sz + 30, yaw: 0, pitch: 0, slot: 0, m: 3 }); check(pb.y < 59, 'late news from their cloud doesn’t move them');
+  hurt(boss, null); check(!boss.fallen, 'nobody can revive the powerful player'); boss.dead = 0; boss.hp = BOSS_HP;
+  boss.x = pb.x; boss.z = pb.z; boss.y = pb.y; hurt(pb); h.handle(boss.id, { t: 'revive', id: b }); h.revive(boss, b); check(boss.busyKind !== 'revive', 'and enemies can’t revive you');
+  boss.x = boss.body.x = 90; boss.z = boss.body.z = 90;
+  pa.x = 60; helper.x = helper.body.x = sx + 1; helper.z = helper.body.z = sz; helper.y = helper.body.y = sy; helper.ai!.think = 0; helper.shield = 100;
+  run(REVIVE_SECS + 4); check(!pb.dead, 'bots revive their allies by themselves'); helper.ai!.think = Infinity;
+  hurt(pb); helper.x = helper.body.x = helper.ai!.gx = 90; helper.z = helper.body.z = helper.ai!.gz = 90;
+  run(FALLEN_SECS + 1); check(pb.dead && !pb.fallen, `after ${FALLEN_SECS} seconds it's too late`);
+  h.level = LEVEL.royale; h.newRound(); run(9.5); hurt(pb, null); check(!pb.fallen, 'in Battle Royale there are no allies, so nobody is revived');
+}
 // 9 vs 1 with only bots, to see that it ends and that either side can win.
 {
   const wins = [0, 0, 0], secs: number[] = [];

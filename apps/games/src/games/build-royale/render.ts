@@ -72,6 +72,10 @@ export class View {
   private piecesAt = -1;
   /** New, chipped and nearly broken. */
   private pieceMats = ['#ffffff', '#d9b9a0', '#b98d78'].map((color) => toon({ vertexColors: true, color }));
+  /** Where fallen allies can be revived. */
+  private hearts = new Map<number, { g: THREE.Group; tag: THREE.Sprite; name: string }>();
+  private heartGlow = new THREE.MeshBasicMaterial({ color: '#ff5c86', transparent: true, opacity: 0.55, depthWrite: false });
+  private heartBeam = new THREE.MeshBasicMaterial({ color: '#ff8fae', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
   private ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }));
   private squares: THREE.Mesh[] = [];
   private gridOf = '';
@@ -436,6 +440,33 @@ export class View {
     if (!this.surf) return 0;
     const { s, at } = this.surf, dx = x - s[0], dz = z - s[1];
     return waveY(at.h, dx * s[2] + dz * s[3] - at.crest, dz * s[2] - dx * s[3]);
+  }
+
+  /** Fallen allies: a glowing spot with their name on it, that you can find from far away. */
+  setFallen(list: { id: number; name: string; x: number; y: number; z: number; busy: boolean }[]) {
+    for (const [id, h] of this.hearts) {
+      const f = list.find((q) => q.id === id);
+      if (f && f.name === h.name) continue;
+      this.scene.remove(h.g); h.tag.material.map?.dispose(); h.tag.material.dispose(); this.hearts.delete(id);
+    }
+    for (const f of list) {
+      let h = this.hearts.get(f.id);
+      if (!h) {
+        const g = new THREE.Group(), glow = new THREE.Mesh(this.glowGeo, this.heartGlow), beam = new THREE.Mesh(this.beamGeo, this.heartBeam), tag = nameTag(`❤️ ${f.name}`, '#ffb3c6');
+        glow.position.y = 0.06; glow.scale.setScalar(1.7); beam.scale.set(2.4, 1.8, 2.4);
+        for (const m of [glow, beam]) m.material.userData.outlineParameters = { visible: false };
+        g.add(glow, beam, tag);
+        this.scene.add(g);
+        this.hearts.set(f.id, (h = { g, tag, name: f.name }));
+      }
+      h.g.position.set(f.x, f.y, f.z);
+      const beat = 1 + Math.sin(this.time * (f.busy ? 12 : 4)) * 0.12;
+      h.g.children[0].scale.setScalar(1.7 * beat);
+      // about as big on the screen from anywhere
+      const far = Math.max(1.6, this.camera.position.distanceTo(h.g.position) * 0.2);
+      h.tag.scale.set(far, (far * 112) / 512, 1);
+      h.tag.position.y = 1.3 + far * 0.12;
+    }
   }
 
   // ---------- effects ----------

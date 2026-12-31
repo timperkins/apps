@@ -103,6 +103,8 @@ const bots = (h: H) => [...h.players.values()].filter((p) => p.bot && !p.dead);
   h.out = []; l.dead = 1; pb.hp = 1; h.attack(s, 0, 0, 0, 0, 0, 1);
   (h as unknown as { hurt: (q: unknown, n: number, by: unknown, wp: unknown) => void }).hurt(pb, 50, s, WEAPONS[1]);
   h.tick(1 / 30);
+  check(h.phase === 'fight' && pb.fallen && !h.out.some(({ m }) => m.t === 'over'), 'a bot friend can still revive the last person, so the hunt goes on');
+  hold(0); put(friend, 101); friend.dead = 1; h.tick(1 / 30);
   check(h.out.some(({ to, m }) => to === b && m.t === 'out' && (m.secs ?? 0) > 60) && h.out.some(({ m }) => m.t === 'over'), 'it’s over when everyone is out, and you see how long you lasted');
   h.openLobby(); check(h.world === small, 'and the lobby is back on the normal island');
   h.level = LEVEL.royale; h.newRound(); check(h.world === small && h.tsunami.length > 0 && h.players.size === 24, 'other levels are the same as before');

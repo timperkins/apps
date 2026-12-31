@@ -29,6 +29,8 @@ export const HUNT_BOTS = 20, HUNT_BACK = 2;
 const SQUAD = 10;
 /** How far away you can ask someone to be friends, and how long they have to answer. */
 export const FRIEND_FAR = 35, ASK_SECS = 9;
+/** Reviving a fallen ally: how long you hold E, how close you stay, the health they come back with, and how long they can be saved. */
+export const REVIVE_SECS = 4, REVIVE_REACH = 2.4, REVIVE_HP = 50, FALLEN_SECS = 60;
 export const NINE = 9, BOSS_HP = 850;
 /** The most health someone on this team can have. */
 export const maxHp = (team: number) => (team === TEAM.boss ? BOSS_HP : HP_MAX);
@@ -130,7 +132,7 @@ export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
 
 // ---------- messages ----------
-export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire' | 'friend';
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire' | 'friend' | 'revive';
 export type ToHost =
   /** Something bought with O-coins for this round. */
   | { t: 'boost'; b: string }
@@ -142,6 +144,8 @@ export type ToHost =
   /** Hunt: ask someone to be friends, or say yes or no to someone who asked. */
   | { t: 'friend'; id: number }
   | { t: 'answer'; id: number; yes: boolean }
+  /** Start reviving a fallen ally, or stop (-1). */
+  | { t: 'revive'; id: number }
   | { t: 'grab'; slot: number }
   | { t: 'swap'; a: number; b: number }
   | { t: 'drop'; slot: number }
@@ -165,6 +169,10 @@ export type ToFriend =
   | { t: 'builds'; all?: boolean; bs: number[]; gone: number[] }
   /** off: how far along the wave you are, while surfing. */
   | { t: 'tp'; x: number; y: number; z: number; m: number; off?: number }
+  /** Everyone who can still be revived: see FS. */
+  | { t: 'fallen'; fs: number[] }
+  /** An ally revived you, here. */
+  | { t: 'back'; x: number; y: number; z: number; by: number }
   | { t: 'kb'; vx: number; vy: number; vz: number }
   | { t: 'slow'; s: number }
   | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; a?: number[]; c?: number; by?: number; w?: number }
@@ -177,6 +185,8 @@ export type ToFriend =
   | { t: 'over'; winner: string; id: number; team: number };
 /** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode, low (see LOW). */
 export const PS = 14, PR = 6, LS = 8;
+/** Fallen row: id, x, y, z (x100), until when they can be revived, who is reviving them (-1 nobody). */
+export const FS = 6;
 /** Piece row: id, kind, ix, iz, d, y (x100), cut-out squares, hp, owner. */
 export const BS = 9;
 
@@ -202,13 +212,17 @@ export interface P {
   /** Meters along the big wave, while surfing. */
   off: number;
   /** Reloading or healing: when it finishes, and which slot. */
-  busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal';
+  busyAt: number; busySlot: number; busyKind: '' | 'reload' | 'heal' | 'revive'; /** Who they're reviving. */ helping: number;
   body: Body; ai: Bot | null; msgT: number; wallT: number;
   team: number;
   /** Until when their gun is clogged, and who did it. */
   clogT: number; clogBy: number;
   /** When they started (Hunt), and when they went out. */
   born: number; outAt: number;
+  /** Where they fell, while an ally can still revive them. */
+  fallen: { x: number; y: number; z: number; until: number; by: number } | null;
+  /** Just revived: until then, news from their cloud is too old to believe. */
+  backT: number;
 }
 interface Ask { from: number; to: number; until: number; /** When a bot answers. */ at: number }
 /** On the same side? (Never, when it's everyone for themselves.) */
@@ -267,6 +281,7 @@ export class Host {
   private nextBot = 1000;
   private nextLoot = 1;
   private start = performance.now();
+  private fallenDirty = false;
   private dirtyMe = new Set<number>();
   private stateDirty = true;
   private rosterDirty = false;
@@ -303,7 +318,7 @@ export class Host {
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: p.mode, off: p.off });
-    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = true;
+    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = this.fallenDirty = true;
     this.dirtyMe.add(id);
     if (id !== 0) this.toast(`${p.name} joined`);
     return id;
@@ -314,7 +329,7 @@ export class Host {
     if (!p) return;
     this.players.delete(id);
     if (!p.dead && this.phase === 'fight') this.spill(p);
-    this.rosterDirty = this.stateDirty = true;
+    this.rosterDirty = this.stateDirty = this.fallenDirty = true;
     this.toast(`${p.name} left`);
   }
 
@@ -322,7 +337,7 @@ export class Host {
     const err = [0.16, 0.11, 0.07][this.skill];
     return {
       id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
-      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, team: TEAM.none, clogT: 0, clogBy: -1, born: this.now(), outAt: 0, mats: MATS_START,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', helping: -1, fallen: null, backT: 0, body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, team: TEAM.none, clogT: 0, clogBy: -1, born: this.now(), outAt: 0, mats: MATS_START,
       ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), asked: new Set(), wary: false, lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
     };
   }
@@ -341,7 +356,7 @@ export class Host {
       if (p.bot) this.players.delete(p.id);
       else { Object.assign(p, this.makePlayer(p.id, p.name, p.look, false)); this.dirtyMe.add(p.id); }
     }
-    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = true;
+    this.rosterDirty = this.stateDirty = this.chestsDirty = this.lootAll = this.buildsAll = this.fallenDirty = true;
   }
   /** Stops the lobby's clock, or starts it again. */
   setHold(on: boolean) { if (this.phase !== 'lobby') return; this.hold = on; this.endAt = on ? 0 : this.now() + 20; this.stateDirty = true; }
@@ -413,7 +428,7 @@ export class Host {
       if (p.ai) this.planLanding(p);
       this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: MODE.surf, off: p.off });
     });
-    this.rosterDirty = this.stateDirty = this.lootAll = this.chestsDirty = true;
+    this.rosterDirty = this.stateDirty = this.lootAll = this.chestsDirty = this.fallenDirty = true;
   }
 
   /** Puts a surfer on the wave. */
@@ -456,7 +471,7 @@ export class Host {
   private huntTick(t: number) {
     const all = [...this.players.values()];
     let bots = 0;
-    for (const p of all) if (p.bot) { if (!p.dead) bots++; else if (t > p.outAt + HUNT_BACK) { this.players.delete(p.id); this.rosterDirty = true; } }
+    for (const p of all) if (p.bot) { if (!p.dead) bots++; else if (t > p.outAt + HUNT_BACK && !p.fallen) { this.players.delete(p.id); this.rosterDirty = true; } }
     const waiting = all.filter((p) => p.bot && p.dead && this.players.has(p.id)).length;
     for (let n = bots + waiting; n < HUNT_BOTS; n++) {
       const used = new Set([...this.players.values()].map((p) => p.name)), names = BOT_NAMES.filter((x) => !used.has(x));
@@ -478,7 +493,7 @@ export class Host {
     if (t > this.tidyAt) { this.tidyAt = t + 3; this.tidy(t); }
     const people = all.filter((p) => !p.bot && !p.dead && p.mode === MODE.foot);
     if (t > this.crateAt && people.length) { this.crateAt = t + 80; const p = people[Math.floor(Math.random() * people.length)]; this.sendDrop(p.x, p.z, 110, t); }
-    if (this.humans() && !this.humansIn()) {
+    if (this.humans() && !this.humansIn() && !all.some((p) => !p.bot && p.fallen)) { // a friend could still save them
       // whoever got the most knockouts, or else lasted the longest
       const best = all.filter((p) => !p.bot).sort((a, b) => b.kills - a.kills || (b.outAt - b.born) - (a.outAt - a.born))[0];
       this.phase = 'over'; this.endAt = t + OVER_SECS; this.winner = best?.name ?? '';
@@ -657,7 +672,7 @@ export class Host {
         }
         p.yaw = m.yaw; p.pitch = m.pitch;
         this.setSlot(p, any(m.slot));
-        if (!Number.isFinite(m.x + m.y + m.z)) return;
+        if (!Number.isFinite(m.x + m.y + m.z) || (this.now() < p.backT && Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z) > 4)) return;
         // on the wave you can only slide along it
         if (this.phase === 'start') { p.off = surfOff(this.surf, m.x, m.z); return; }
         p.x = m.x; p.y = m.y; p.z = m.z; p.mode = m.m; p.low = m.low === LOW.crouch || m.low === LOW.slide || m.low === LOW.climb ? m.low : LOW.stand;
@@ -675,6 +690,7 @@ export class Host {
       case 'open': this.openChest(p); break;
       case 'friend': this.askFriend(p, m.id); break;
       case 'answer': { const a = this.asks.find((q) => q.from === m.id && q.to === p.id); if (a) this.reply(a, !!m.yes); break; }
+      case 'revive': this.revive(p, m.id); break;
       case 'grab': this.grab(p, sl(m.slot)); break;
       case 'swap': { const a = sl(m.a), b = sl(m.b); [p.slots[a], p.slots[b]] = [p.slots[b], p.slots[a]]; p.busyKind = ''; this.dirtyMe.add(id); break; }
       case 'boost':
@@ -699,6 +715,51 @@ export class Host {
   }
 
   private setSlot(p: P, s: number) { if (p.slot !== s) { p.slot = s; p.busyKind = ''; } }
+
+  // ---------- reviving ----------
+  /** Can p revive q from where they are? (A bit further for people, whose screens are ahead of the host.) */
+  private canRevive(p: P, q: P | undefined) {
+    const f = q?.fallen;
+    return !!q && !!f && !p.dead && p.mode === MODE.foot && this.phase === 'fight' && mates(p, q) && Math.hypot(f.x - p.x, f.z - p.z) < REVIVE_REACH + (p.bot ? 0 : 0.8) && Math.abs(f.y - p.y) < 2;
+  }
+  /** Starts reviving someone, or stops (-1). */
+  revive(p: P, id: number) {
+    if (id < 0) { if (p.busyKind === 'revive') p.busyKind = ''; return; }
+    if ((p.busyKind === 'revive' && p.helping === id) || !this.canRevive(p, this.players.get(id))) return;
+    p.busyKind = 'revive'; p.helping = id; p.busyAt = this.now() + REVIVE_SECS;
+  }
+  /** Looks after everyone who's reviving and everyone waiting for it. */
+  private reviveTick(t: number) {
+    const helpers = new Map<number, P>();
+    for (const p of this.players.values()) {
+      if (p.busyKind !== 'revive') continue;
+      const q = this.players.get(p.helping);
+      if (!q || !this.canRevive(p, q)) p.busyKind = '';
+      else if (t >= p.busyAt) { p.busyKind = ''; this.bringBack(q, p); }
+      else if (!helpers.has(q.id)) helpers.set(q.id, p);
+    }
+    for (const q of this.players.values()) {
+      const f = q.fallen;
+      if (!f) continue;
+      const by = helpers.get(q.id)?.id ?? -1;
+      if (by !== f.by) { f.by = by; this.fallenDirty = true; }
+      // someone who's being revived when the time runs out still makes it
+      if ((t > f.until && by < 0) || !this.hasMate(q)) { q.fallen = null; this.fallenDirty = true; }
+    }
+  }
+  /** Is anyone on their side still in the game? */
+  private hasMate(q: P) { for (const p of this.players.values()) if (!p.dead && mates(p, q)) return true; return false; }
+  private bringBack(q: P, by: P) {
+    const { x, y, z } = q.fallen!, t = this.now();
+    Object.assign(q, { x, y, z, fallen: null, dead: DEAD.alive, hp: REVIVE_HP, shield: 0, mode: MODE.foot, low: LOW.stand, busyKind: '', clogT: 0, slowT: 0, cd: t + 0.3, backT: t + 1.5 });
+    q.body = { x, y, z, vy: 0, ground: false };
+    if (q.ai) { q.ai.target = -1; q.ai.think = 0; q.ai.goal = 0; q.ai.gx = x; q.ai.gz = z; }
+    this.send(q.id, { t: 'back', x, y, z, by: by.id });
+    this.fx({ k: 'revive', x, y, z, c: q.id, by: by.id });
+    this.send(-1, { t: 'feed', text: `${by.name} ❤️ ${q.name}` });
+    this.dirtyMe.add(q.id);
+    this.fallenDirty = this.stateDirty = true;
+  }
 
   // ---------- fighting ----------
   held(p: P) { return p.dead ? ZAP : p.slot === PICK_SLOT ? PICK : p.slots[p.slot]?.w ?? FIST; }
@@ -732,6 +793,7 @@ export class Host {
     const t = this.now(), it = p.slots[p.slot] ?? null, wi = this.held(p), wp = WEAPONS[wi];
     if (t < p.cd - 0.05) return;
     if (p.busyKind === 'heal') return;
+    if (p.busyKind === 'revive') p.busyKind = '';
     if (p.busyKind === 'reload') { if (t < p.busyAt - 0.12) { if (!it || it.n < 1) return; p.busyKind = ''; } else this.finishBusy(p); }
     if (wp.kind === 'heal') {
       if ((wp.hp && p.hp >= maxHp(p.team)) || (wp.shield && p.shield >= SHIELD_MAX)) {
@@ -966,6 +1028,7 @@ export class Host {
     q.hp = 0; q.shield = 0; q.dead = DEAD.out; q.outAt = this.now(); q.busyKind = '';
     const place = this.alive() + 1;
     this.spill(q);
+    if (this.hasMate(q)) { q.fallen = { x: q.x, y: Math.max(-0.2, this.world.floorAt(q.x, q.z, q.y + 0.5)), z: q.z, until: q.outAt + FALLEN_SECS, by: -1 }; this.fallenDirty = true; }
     this.dirtyMe.add(q.id);
     const other = by && by.id !== q.id ? by : null;
     if (other) { for (const p of this.players.values()) if (p === other || (this.level === LEVEL.hunt && !p.dead && mates(p, other))) { p.kills++; this.dirtyMe.add(p.id); } this.send(-1, { t: 'feed', text: `${other.name} ${wp?.icon ?? '💥'} ${q.name}` }); }
@@ -1071,7 +1134,7 @@ export class Host {
           p.y = p.body.y = this.world.floorAt(p.x, p.z, 60);
           this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: MODE.foot });
         }
-        if (p.busyKind && t >= p.busyAt) this.finishBusy(p);
+        if (p.busyKind && p.busyKind !== 'revive' && t >= p.busyAt) this.finishBusy(p);
         if (p.bot) this.botTick(p, t, dt, ring);
         if (p.mode !== MODE.foot) continue;
         this.autoPick(p, t);
@@ -1082,6 +1145,7 @@ export class Host {
         }
       }
       this.projTick(dt);
+      this.reviveTick(t);
       const alive = this.alive(), left = [...this.players.values()].filter((p) => !p.dead), nine = left.some((p) => p.team);
       if (this.level === LEVEL.hunt) this.huntTick(t);
       else if (nine ? !left.some((p) => p.team === TEAM.boss) || !left.some((p) => p.team === TEAM.nine) : alive <= 1 && (this.startedWith >= 2 || !alive)) {
@@ -1128,6 +1192,12 @@ export class Host {
       for (const id of this.buildsAll ? all.keys() : this.newPieces) { const q = all.get(id); if (q) bs.push(q.id, q.k, q.ix, q.iz, q.d, Math.round(q.y * 100), q.m, q.hp, q.owner); }
       this.send(-1, { t: 'builds', all: this.buildsAll || undefined, bs, gone: this.buildsAll ? [] : this.gonePieces });
       this.buildsAll = false; this.newPieces.clear(); this.gonePieces = [];
+    }
+    if (this.fallenDirty) {
+      this.fallenDirty = false;
+      const fs: number[] = [], c = (v: number) => Math.round(v * 100);
+      for (const { id, fallen: f } of this.players.values()) if (f) fs.push(id, c(f.x), c(f.y), c(f.z), f.until, f.by);
+      this.send(-1, { t: 'fallen', fs });
     }
     if (this.chestsDirty) { this.chestsDirty = false; this.send(-1, { t: 'chests', open: [...this.opened] }); }
     for (const id of this.dirtyMe) { const p = this.players.get(id); if (p && !p.bot) this.send(id, { t: 'me', slots: this.flat(p), ammo: p.ammo, kills: p.kills, mats: p.mats }); }
@@ -1192,6 +1262,7 @@ export class Host {
     const late = dn > ring.nr * 0.9 && (ring.closing || dn - ring.nr > ring.left * 4.5);
     if (dc > ring.r - 2 || (late && !target)) { goal = [ring.nx + Math.sin(p.id) * ring.nr * 0.5, ring.nz + Math.cos(p.id) * ring.nr * 0.5]; key = -1; }
     else if (target) {
+      if (p.busyKind === 'revive' && p.busyAt - t > 1) p.busyKind = ''; // fight first, unless it's nearly done
       const dx = target.x - p.x, dz = target.z - p.z, d = Math.hypot(dx, dz) || 1;
       const slot = this.botWeapon(p, d, t < target.clogT);
       if (slot >= 0) this.setSlot(p, slot); else { const e = p.slots.indexOf(null); if (e >= 0) this.setSlot(p, e); }
@@ -1219,6 +1290,16 @@ export class Host {
         const d = Math.hypot(x - p.x, z - p.z) - 4;
         if (d < gd) { gd = d; goal = [x, z]; key = -10 - i; ai.chest = i; }
       });
+      // a fallen ally comes before any loot, and real people come before bots
+      let fd = 60;
+      if (p.team) for (const q of this.players.values()) {
+        const f = q.fallen, k = -100000 - q.id;
+        if (!f || !mates(p, q) || ai.skip.has(k) || (f.by >= 0 && f.by !== p.id)) continue;
+        const d = Math.hypot(f.x - p.x, f.z - p.z) - (q.bot ? 0 : 60);
+        if (d >= fd || d > 0 && !q.bot) continue;
+        fd = d; key = k; ai.chest = -1;
+        if (this.canRevive(p, q)) { goal = [p.x, p.z]; if (!p.busyKind || p.busyKind === 'reload') this.revive(p, q.id); } else goal = [f.x, f.z];
+      }
       if (!goal && this.level === LEVEL.hunt) {
         const g = this.huntGoal(p, ai);
         if (g) { goal = g; key = -4; }
@@ -1236,7 +1317,7 @@ export class Host {
       }
     }
     if (key !== ai.goal) { ai.goal = key; ai.goalT = t; }
-    else if (key && t - ai.goalT > (key === -2 || key === -4 ? 40 : 14)) { if (key > 0 || key <= -10) ai.skip.add(key); ai.goal = 0; }
+    else if (key && t - ai.goalT > (key === -2 || key === -4 ? 40 : key <= -100000 ? 24 : 14)) { if (key > 0 || key <= -10) ai.skip.add(key); ai.goal = 0; }
     if (goal) { ai.gx = goal[0]; ai.gz = goal[1]; }
     if (Math.hypot(p.x - ai.lastX, p.z - ai.lastZ) < 0.2 && Math.hypot(ai.gx - p.x, ai.gz - p.z) > 1) ai.stuckT += 0.3; else ai.stuckT = 0;
     ai.lastX = p.x; ai.lastZ = p.z;

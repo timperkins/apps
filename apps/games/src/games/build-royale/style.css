@@ -168,6 +168,7 @@
 .ri-out.mini { padding: 6px 8px; background: rgba(20, 30, 60, .6); top: 86px; } .ri-out.mini .big { display: none; }
 .ri-gone .ri-slots, .ri-gone .ri-build, .ri-gone .ri-life, .ri-gone .ri-hint, .ri-gone .ri-tuse, .ri-gone .ri-trel, .ri-gone .ri-tlow { display: none !important; }
 .ri-out { width: max-content; max-width: min(92vw, 560px); box-sizing: border-box; } .ri-out .keys { color: #bfe6ff; } .ri-out.mini button { font-size: 15px; padding: 6px 12px; }
+.ri-out .rev { color: #ffb3c6; font-size: 16px; font-weight: 800; margin: 2px 0 8px; }
 .ri.touch .ri-out { top: 72px; font-size: 17px; padding: 8px 12px; max-width: 300px; } .ri.touch .ri-out small { font-size: 12px; margin: 2px 0 5px; }
 /* something being dragged out of your slots */
 .ri-slot.lifted { opacity: .35; }
