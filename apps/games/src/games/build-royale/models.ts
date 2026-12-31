@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { toon } from '../zombie-invasion/models';
 import { CONE_H, KIND, TILE, THICK, WALL_H, cells, partsOf } from './builds';
 import { WEAPONS } from './sim';
-import { GHALF, GN, GRID, LAND, WAVE_HALF, biomeAt, noise, rng, waveY, type Box, type TreeAt, type World } from './world';
+import { LAND, WAVE_HALF, noise, rng, waveY, type Box, type TreeAt, type World } from './world';
 
 export { toon };
 type Geo = THREE.BufferGeometry;
@@ -356,11 +356,11 @@ function boxParts(b: Box, i: number): Geo[] {
   }
 }
 
-function treeParts(t: TreeAt, i: number): Geo[] {
+function treeParts(w: World, t: TreeAt, i: number): Geo[] {
   const { x, y, z, h, k } = t, r = 0.9 + ((i * 37) % 10) / 22, top = y + h;
   const trunk = (c: string, a = 0.2, b = 0.32) => paint(at(new THREE.CylinderGeometry(a, b, h, 7), x, y + h / 2, z), c);
   if (k === 'round') { const c = ['#4fa53c', '#62b545', '#3f9444'][i % 3]; return [trunk('#7a5230'), paint(at(new THREE.IcosahedronGeometry(1.7 * r, 1), x, top + 0.5, z), c), paint(at(new THREE.IcosahedronGeometry(1.1 * r, 1), x + 0.9, top + 1.2, z - 0.5), c, 1.1)]; }
-  if (k === 'pine') { const snow = biomeAt(x, z) === 'snow'; return [trunk('#6a4a30'), ...[0, 1, 2].map((j) => paint(at(new THREE.ConeGeometry((1.75 - j * 0.42) * r, 1.9, 8), x, top - 0.7 + j * 1.05, z), snow ? ['#4d8f7a', '#a9d3d0', '#f4f9fc'][j] : '#3b7f4c', 1 + j * 0.05))]; }
+  if (k === 'pine') { const snow = w.biome(x, z) === 'snow'; return [trunk('#6a4a30'), ...[0, 1, 2].map((j) => paint(at(new THREE.ConeGeometry((1.75 - j * 0.42) * r, 1.9, 8), x, top - 0.7 + j * 1.05, z), snow ? ['#4d8f7a', '#a9d3d0', '#f4f9fc'][j] : '#3b7f4c', 1 + j * 0.05))]; }
   if (k === 'palm') return [trunk('#b08a5c', 0.15, 0.25), ...[0, 1, 2, 3, 4, 5].map((j) => paint(at(new THREE.BoxGeometry(0.55, 0.07, 2.3).translate(0, 0, 1.15).rotateX(0.38), x, top, z, (j / 6) * Math.PI * 2 + i), j % 2 ? '#4bb35a' : '#3b9c4c')), ball(0.2, x + 0.22, top - 0.2, z, '#6a4426')];
   if (k === 'cactus') { const c = '#55a04e'; return [paint(at(new THREE.CapsuleGeometry(0.36, h - 0.5, 4, 9), x, y + h / 2, z), c), ...[-1, 1].flatMap((s) => [paint(at(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 7).rotateZ(Math.PI / 2), x + s * 0.55, y + h * (0.5 + s * 0.08), z), c), paint(at(new THREE.CapsuleGeometry(0.17, 0.55, 3, 7), x + s * 0.8, y + h * (0.5 + s * 0.08) + 0.35, z), c)]), ball(0.14, x, top + 0.02, z, '#ff7fb0')]; }
   if (k === 'mush') return [trunk('#f3e8d8', 0.3, 0.42), paint(at(new THREE.SphereGeometry(1.45 * r, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), x, top - 0.1, z), ['#e2574c', '#9a6be0', '#f0a63c'][i % 3]), ...[0, 1, 2, 3].map((j) => ball(0.2, x + Math.cos(j * 1.6) * 0.8 * r, top + 0.5 * r, z + Math.sin(j * 1.6) * 0.8 * r, '#fff6e8', 1, 0.6, 1))];
@@ -370,18 +370,20 @@ function treeParts(t: TreeAt, i: number): Geo[] {
 const DEEP = new THREE.Color('#1f7fb8');
 /** The color of the land at a spot (also used for the map). */
 export function landColor(w: World, x: number, z: number, out: THREE.Color) {
-  const h = w.height(x, z), b = biomeAt(x, z);
+  const h = w.height(x, z), b = w.biome(x, z);
   const n = noise(x / 6 + 9, z / 6) * 0.14 + noise(x / 24, z / 24 + 5) * 0.1;
   out.set(h < 1.25 && b !== 'snow' ? LAND.sand : b === 'grass' && h > 15 ? LAND.rock : LAND[b]).multiplyScalar(0.86 + n);
   if (h < -0.6) out.lerp(DEEP, Math.min(1, (-0.6 - h) / 2.8));
   return out;
 }
 
-const CHUNK = 54;
 export function buildIsland(w: World) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), CHUNK = w.S > 1 ? 80 : 54;
+  /** Chunks of the big island, to leave out the ones lost in the haze. */
+  const far: { m: THREE.Mesh; x: number; z: number }[] = [];
+  const keep = (k: string, m: THREE.Mesh) => { const [i, j] = k.split(',').map(Number); if (w.S > 1) far.push({ m, x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK }); g.add(m); };
   // the ground
-  const N = GN + 1, pos = new Float32Array(N * N * 3), cl = new Float32Array(N * N * 3), idx: number[] = [], c = new THREE.Color();
+  const { gs: GRID, gn: GN, gh: GHALF } = w, N = GN + 1, pos = new Float32Array(N * N * 3), cl = new Float32Array(N * N * 3), idx: number[] = [], c = new THREE.Color();
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const o = (j * N + i) * 3, x = i * GRID - GHALF, z = j * GRID - GHALF;
     pos[o] = x; pos[o + 1] = w.heights[j * N + i]; pos[o + 2] = z;
@@ -396,10 +398,10 @@ export function buildIsland(w: World) {
   const ground = new THREE.Mesh(geo, flatMat);
   ground.receiveShadow = true;
   g.add(ground);
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: '#35a5dc', transparent: true, opacity: 0.8 }));
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(900 * w.S, 48).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: '#35a5dc', transparent: true, opacity: 0.8 }));
   sea.material.userData.outlineParameters = { visible: false };
   g.add(sea);
-  const deep = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2).translate(0, -4.2, 0), new THREE.MeshBasicMaterial({ color: '#1f7fb8' }));
+  const deep = new THREE.Mesh(new THREE.CircleGeometry(900 * w.S, 48).rotateX(-Math.PI / 2).translate(0, -4.2, 0), new THREE.MeshBasicMaterial({ color: '#1f7fb8' }));
   g.add(deep);
   // everything standing on it, merged into square chunks so far-off ones can be skipped
   const chunks = new Map<string, Geo[]>();
@@ -408,8 +410,8 @@ export function buildIsland(w: World) {
   w.deco.forEach((b) => put((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, boxParts(b, 0)));
   // tufts of grass and little flowers
   const r = rng(77), tufts = new Map<string, Geo[]>();
-  for (let i = 0; i < 3200; i++) {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 176, x = Math.cos(a) * d, z = Math.sin(a) * d, y = w.height(x, z), bio = biomeAt(x, z);
+  for (let i = 0; i < (w.S > 1 ? 9000 : 3200); i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 176 * w.S, x = Math.cos(a) * d, z = Math.sin(a) * d, y = w.height(x, z), bio = w.biome(x, z);
     if (y < 1.4 || y > 15 || (bio !== 'grass' && bio !== 'farm' && bio !== 'mush')) continue;
     const s = 0.7 + r() * 0.8, c = bio === 'mush' ? '#6f5cab' : i % 2 ? '#5da53c' : '#8acb5c';
     const parts = [-1, 0, 1].map((k) => paint(new THREE.ConeGeometry(0.06 * s, 0.42 * s, 3).rotateZ(k * 0.4).translate(x + k * 0.1, y + 0.17 * s, z), c));
@@ -418,12 +420,12 @@ export function buildIsland(w: World) {
     if (l) l.push(...parts); else tufts.set(k, parts);
   }
   // no outlines or shadows on these, they're tiny
-  for (const parts of tufts.values()) g.add(new THREE.Mesh(mergeGeometries(parts)!, flatMat));
-  w.trees.forEach((t, i) => put(t.x, t.z, treeParts(t, i)));
+  for (const [k, parts] of tufts) keep(k, new THREE.Mesh(mergeGeometries(parts)!, flatMat));
+  w.trees.forEach((t, i) => put(t.x, t.z, treeParts(w, t, i)));
   for (const [x, y, z] of w.pads) put(x, z, [paint(new THREE.SphereGeometry(1.35, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 1).translate(x, y, z), '#ff4f7b'), ...[0, 1, 2, 3, 4].map((k) => ball(0.22, x + Math.cos(k * 1.26) * 0.75, y + 0.35, z + Math.sin(k * 1.26) * 0.75, '#fff6e8', 1, 0.4, 1)), ball(0.28, x, y + 0.42, z, '#fff6e8', 1, 0.4, 1)]);
-  for (const parts of chunks.values()) g.add(solid(parts));
+  for (const [k, parts] of chunks) keep(k, solid(parts));
   const chests = w.chests.map(([x, y, z], i) => { const v = buildChest(); v.g.position.set(x, y, z); v.g.rotation.y = (i * 1.3) % 6.28; g.add(v.g); return v; });
-  return { g, chests, sea };
+  return { g, chests, sea, far };
 }
 
 export function skyTexture() {

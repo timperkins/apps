@@ -36,7 +36,9 @@ export class View {
   camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1100);
   world: World = island();
   fov = 70;
-  private chests: ChestV[];
+  private chests: ChestV[] = [];
+  /** The islands drawn so far: the normal one, and the big one once someone hunts. */
+  private islands = new Map<World, ReturnType<typeof buildIsland>>();
   private people = new Map<number, PersonV>();
   private loot = new Map<number, LootV>();
   private pools = new Map<string, THREE.Group[]>();
@@ -109,9 +111,8 @@ export class View {
     sc.left = sc.bottom = -48; sc.right = sc.top = 48; sc.near = 10; sc.far = 220;
     this.sun.shadow.bias = -0.001; this.sun.shadow.normalBias = 0.07;
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffd080, 0, 6); this.scene.add(l); this.flashes.push({ l, until: 0 }); }
-    const isl = buildIsland(this.world);
-    this.chests = isl.chests;
-    this.scene.add(isl.g, this.wave.m);
+    this.scene.add(this.wave.m);
+    this.setWorld(this.world);
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.0045 : 0.003, defaultColor: [0.08, 0.08, 0.13], defaultAlpha: 1 });
     this.tsunami = buildTsunami(this.world);
     this.next = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 14, 80, 1, true).translate(0, 3, 0), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
@@ -119,6 +120,17 @@ export class View {
     (this.ghost.material as THREE.Material).userData.outlineParameters = { visible: false };
     this.scene.add(this.tsunami.m, this.next, this.ghost);
     this.resize();
+  }
+
+  /** Builds an island's models ahead of time, so switching to it doesn't take a moment. */
+  prepare(w: World) { let i = this.islands.get(w); if (!i) this.islands.set(w, (i = buildIsland(w))); return i; }
+  /** Shows another island. */
+  setWorld(w: World) {
+    for (const [o, i] of this.islands) if (o !== w) i.g.removeFromParent();
+    const isl = this.prepare(w);
+    this.world = w; this.chests = isl.chests;
+    this.scene.add(isl.g);
+    this.piecesAt = -1;
   }
 
   resize() {
@@ -562,6 +574,8 @@ export class View {
     this.camera.lookAt(eye.x + fx * cp * far, eye.y + sp * far, eye.z + fz * cp * far);
     const me = [...this.people.values()].length ? cam : null;
     if (me) { const sx = Math.round(cam.x / 2) * 2, sz = Math.round(cam.z / 2) * 2, sy = Math.max(0, ground); this.sun.target.position.set(sx, sy, sz); this.sun.position.set(sx - 45, sy + 90, sz + 38); }
+    const see = this.phone ? 330 : 480;
+    for (const c of this.islands.get(this.world)!.far) c.m.visible = Math.hypot(c.x - this.camera.position.x, c.z - this.camera.position.z) < see;
     this.lootTick();
     this.fxTick(dt);
     if (this.useOutline) this.outline.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera);
@@ -601,7 +615,7 @@ export class View {
   }
 
   dispose() {
-    this.scene.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && !g.userData.keep) g.dispose(); });
+    for (const o of [this.scene, ...[...this.islands.values()].map((i) => i.g)]) o.traverse((q) => { const g = (q as THREE.Mesh).geometry; if (g && !g.userData.keep) g.dispose(); });
     this.renderer.dispose();
   }
 }

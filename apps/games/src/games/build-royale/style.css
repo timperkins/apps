@@ -192,3 +192,12 @@
 /* your gun is clogged */
 .ri-clog { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; font-size: clamp(22px, 4vw, 38px); font-weight: 900; color: #7ff5e4; text-shadow: 0 3px 0 #0b3d38, 0 0 14px rgba(0,0,0,.6); animation: ri-blink .5s 4; }
 .ri-clog small { display: block; font-size: 16px; color: #fff; }
+/* Hunt: someone wants to be friends */
+.ri-ask { position: absolute; left: 50%; top: 23%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 24px); padding: 9px 10px 12px 15px; border-radius: 14px; background: rgba(10, 12, 16, .84); color: #fff; font-weight: 700; font-size: 16px; pointer-events: auto; overflow: hidden; }
+.ri-ask[hidden] { display: none; }
+.ri-ask button { border: 0; border-radius: 10px; padding: 8px 13px; font: inherit; font-weight: 800; color: #10240f; background: #8dff9a; cursor: pointer; white-space: nowrap; }
+.ri-ask button.no { background: #ff8a7c; color: #330c06; }
+.ri-ask button b { background: #fff; color: #14202e; border-radius: 6px; padding: 1px 7px; margin-right: 6px; }
+.ri-ask i { position: absolute; left: 0; bottom: 0; height: 4px; background: #ffd23a; }
+@media (max-width: 760px), (max-height: 480px) { .ri-levels button:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .ri-ask { font-size: 14px; } }

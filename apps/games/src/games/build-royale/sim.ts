@@ -6,7 +6,7 @@
 // counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import { COST, FULL, KIND, MATS_MAX, MATS_START, MAX_PIECES, REACH, TILE, WALL_H, aim, type Piece, type Spec } from './builds';
-import { EDGE, GLIDE_AT, FLING_UP, LOW, LOW_H, MODE, PLACES, PLAYER_H, SKY_LOW, SKY_TOP, chute, fall, island, isLow, step, surfOff, surfer, type Body, type Surf, type World } from './world';
+import { GLIDE_AT, FLING_UP, LOW, LOW_H, MODE, PLAYER_H, SKY_LOW, SKY_TOP, chute, fall, island, isLow, step, surfOff, surfer, type Body, type Surf, type World } from './world';
 
 export const MAX_PLAYERS = 12;
 export const SLOTS = 5;
@@ -15,13 +15,20 @@ export const PICK_SLOT = SLOTS;
 export const AMMO_BOX = 600, AMMO_MAX = 6 * AMMO_BOX, HP_MAX = 100, SHIELD_MAX = 100;
 export const PLAYER_SPEED = 5.8;
 /** The levels, picked in the lobby. In 9 vs 1 everyone teams up against one powerful player. */
-export const LEVEL = { royale: 0, nine: 1 } as const;
-export type Level = 0 | 1;
+export const LEVEL = { royale: 0, nine: 1, hunt: 2 } as const;
+export type Level = 0 | 1 | 2;
 export const LEVELS = [
   { name: 'Battle Royale', icon: '🏝️', about: 'Everyone for themselves. Last one standing wins!' },
   { name: '9 vs 1', icon: '👑', about: '9 people team up against 1 powerful player with 850 health and 5 weapons.' },
+  { name: 'Hunt', icon: '🏹', about: 'A 5x bigger island and always 20 bots. Survive as long as you can, get the most knockouts, and make friends.' },
 ];
 export const TEAM = { none: 0, nine: 1, boss: 2 } as const;
+/** Hunt: this many bots at all times, each back this long after it's knocked out. */
+export const HUNT_BOTS = 20, HUNT_BACK = 2;
+/** In Hunt, friends are a team, numbered from here. */
+const SQUAD = 10;
+/** How far away you can ask someone to be friends, and how long they have to answer. */
+export const FRIEND_FAR = 35, ASK_SECS = 9;
 export const NINE = 9, BOSS_HP = 850;
 /** The most health someone on this team can have. */
 export const maxHp = (team: number) => (team === TEAM.boss ? BOSS_HP : HP_MAX);
@@ -123,13 +130,16 @@ export type Skill = 0 | 1 | 2;
 export const SKILLS = ['Easy', 'Normal', 'Tough'];
 
 // ---------- messages ----------
-export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire';
+export type FxKind = 'boom' | 'hit' | 'shot' | 'open' | 'pick' | 'ko' | 'swing' | 'drop' | 'heal' | 'boing' | 'build' | 'break' | 'chip' | 'mats' | 'edit' | 'clog' | 'backfire' | 'friend';
 export type ToHost =
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number; m: number; low?: number }
   | { t: 'atk'; slot: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
   | { t: 'reload'; slot: number }
   | { t: 'open' }
+  /** Hunt: ask someone to be friends, or say yes or no to someone who asked. */
+  | { t: 'friend'; id: number }
+  | { t: 'answer'; id: number; yes: boolean }
   | { t: 'grab'; slot: number }
   | { t: 'swap'; a: number; b: number }
   | { t: 'drop'; slot: number }
@@ -157,8 +167,10 @@ export type ToFriend =
   | { t: 'slow'; s: number }
   | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; a?: number[]; c?: number; by?: number; w?: number }
   | { t: 'msg'; text: string }
+  /** Someone wants to be friends. */
+  | { t: 'ask'; id: number }
   | { t: 'feed'; text: string }
-  | { t: 'out'; place: number; by: string; byId: number }
+  | { t: 'out'; place: number; by: string; byId: number; /** Hunt: how long you survived. */ secs?: number }
   /** team: the side that won, in 9 vs 1. */
   | { t: 'over'; winner: string; id: number; team: number };
 /** Snapshot row: id, x, y, z, yaw, pitch (x100), hp, shield, weapon, rarity, swing, dead, mode, low (see LOW). */
@@ -179,7 +191,7 @@ export function grounded(w: World, s: Spec) {
   return false;
 }
 
-interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; /** Noticed that its gun is clogged. */ wary: boolean; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
+interface Bot { gx: number; gz: number; think: number; target: number; seenAt: number; strafe: number; strafeT: number; stuckT: number; lastX: number; lastZ: number; detour: number; detourT: number; err: number; chest: number; goal: number; goalT: number; skip: Set<number>; /** People it has asked to be friends. */ asked: Set<number>; /** Noticed that its gun is clogged. */ wary: boolean; lx: number; lz: number; /** Lets go of the parachute once the spot is this close (meters across for each meter up). */ drop: number }
 export interface P {
   id: number; name: string; look: Character; bot: boolean;
   x: number; y: number; z: number; yaw: number; pitch: number; slot: number; mode: number;
@@ -193,10 +205,13 @@ export interface P {
   team: number;
   /** Until when their gun is clogged, and who did it. */
   clogT: number; clogBy: number;
+  /** When they started (Hunt), and when they went out. */
+  born: number; outAt: number;
 }
+interface Ask { from: number; to: number; until: number; /** When a bot answers. */ at: number }
 /** On the same side? (Never, when it's everyone for themselves.) */
 const mates = (a: P, b: P) => a.id !== b.id && a.team > 0 && a.team === b.team;
-interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number }
+interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number; /** Dropped or popped out of a chest, not lying at a loot spot. */ loose?: boolean }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number; done?: boolean }
 
 const BOT_NAMES = ['Biscuit', 'Noodle', 'Captain Sock', 'Waffles', 'Pickle', 'Sir Hops', 'Bonkers', 'Mango', 'Turbo Tim', 'Gravy', 'Zippy', 'Dr. Moo', 'Pebble', 'Flapjack', 'Ninja Nan', 'Beans', 'Comet', 'Wobble', 'Tofu', 'Rascal', 'Muffin', 'Yeti Betty', 'Sprocket', 'Kiwi', 'Bandit', 'Peanut', 'Doodle', 'Crumbs', 'Olive', 'Tank Tina', 'Jellybean', 'Socks'];
@@ -219,6 +234,13 @@ export class Host {
   /** The Aimbot mod: everyone's (but not the bots') shots find the closest person to their crosshair. */
   aimbot = false;
   phase: Phase = 'start';
+  /** Hunt: who is waiting for an answer, who said no (until when), the next free team number, and when to tidy up and send a crate. */
+  private asks: Ask[] = [];
+  private noes = new Map<string, number>();
+  private nextSquad = SQUAD;
+  private tidyAt = 0;
+  private crateAt = 0;
+  private shutAt = new Map<number, number>();
   level: Level = LEVEL.royale;
   /** Rounds end back in the lobby. Off (in checks), the next one just starts. */
   private lobby = false;
@@ -268,6 +290,7 @@ export class Host {
     const bots = [...this.players.values()].filter((q) => q.bot && !q.dead);
     // someone is waiting now, so don't leave them there for ever
     if (this.phase === 'lobby') { if (id !== 0 && !this.endAt && !this.hold) this.endAt = this.now() + 30; }
+    else if (this.level === LEVEL.hunt && this.phase === 'fight') this.skyIn(p, true);
     else if (this.phase !== 'over' && bots.length) {
       // take a bot's place, so nobody has to sit and wait for the next round
       const b = bots.find((q) => q.mode === MODE.surf) ?? bots[Math.floor(Math.random() * bots.length)];
@@ -297,8 +320,8 @@ export class Host {
     const err = [0.16, 0.11, 0.07][this.skill];
     return {
       id, name, look, bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, slot: 0, mode: MODE.surf, hp: HP_MAX, shield: 0, dead: DEAD.alive, swing: 0, cd: 0,
-      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, team: TEAM.none, clogT: 0, clogBy: -1, mats: MATS_START,
-      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), wary: false, lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
+      slots: Array(SLOTS).fill(null), ammo: 0, kills: 0, slowT: 0, off: 0, busyAt: 0, busySlot: -1, busyKind: '', body: { x: 0, y: 0, z: 0, vy: 0, ground: false }, msgT: 0, wallT: 0, low: 0, team: TEAM.none, clogT: 0, clogBy: -1, born: this.now(), outAt: 0, mats: MATS_START,
+      ai: bot ? { gx: 0, gz: 0, think: Math.random() * 0.3, target: -1, seenAt: 0, strafe: 1, strafeT: 0, stuckT: 0, lastX: 0, lastZ: 0, detour: 0, detourT: 0, err: err * (0.7 + Math.random() * 0.8), chest: -1, goal: 0, goalT: 0, skip: new Set(), asked: new Set(), wary: false, lx: 0, lz: 0, drop: 0.2 + Math.random() * 0.45 } : null,
     };
   }
 
@@ -311,6 +334,7 @@ export class Host {
     this.winner = '';
     this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
     this.world.builds.clear(); this.newPieces.clear(); this.gonePieces = [];
+    this.world = island();
     for (const p of [...this.players.values()]) {
       if (p.bot) this.players.delete(p.id);
       else { Object.assign(p, this.makePlayer(p.id, p.name, p.look, false)); this.dirtyMe.add(p.id); }
@@ -341,13 +365,16 @@ export class Host {
     this.projs = []; this.drops = []; this.opened.clear(); this.loot.clear(); this.newLoot = []; this.goneLoot = [];
     this.world.builds.clear(); this.newPieces.clear(); this.gonePieces = []; this.buildsAll = true;
     this.stage = -1;
+    const hunt = this.level === LEVEL.hunt, edge = (this.world = island(hunt)).edge;
+    this.world.builds.clear();
+    this.asks = []; this.noes.clear(); this.shutAt.clear(); this.nextSquad = SQUAD; this.tidyAt = t0 + 10; this.crateAt = t0 + 60;
     // the wave comes in from any side, heading for somewhere near the middle
-    const a = Math.random() * Math.PI * 2, aim = a + (Math.random() - 0.5) * 0.3, L = EDGE + 14;
+    const a = Math.random() * Math.PI * 2, aim = a + (Math.random() - 0.5) * 0.3, L = edge + 14;
     this.surf = [-Math.sin(a) * L, -Math.cos(a) * L, Math.sin(aim), Math.cos(aim), t0];
     // each circle sits inside the one before it, on dry land
     this.tsunami = [];
-    let t = t0, x = 0, z = 0, r = EDGE + 16;
-    for (const [wait, shrink, nr] of RINGS) {
+    let t = t0, x = 0, z = 0, r = edge + 16;
+    if (!hunt) for (const [wait, shrink, nr] of RINGS) { // no tsunami in Hunt
       let nx = x, nz = z;
       for (let k = 0; k < 60; k++) {
         const b = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * Math.max(0, Math.min(r - nr, 130));
@@ -358,12 +385,7 @@ export class Host {
       this.tsunami.push(t + wait, t + wait + shrink, x, z, r, nx, nz, nr);
       t += wait + shrink; x = nx; z = nz; r = nr;
     }
-    for (const [lx, ly, lz] of this.world.spots) {
-      const k = Math.random();
-      if (k < 0.08) continue;
-      if (k < 0.74) this.addWeapon(rollWeapon(), rollRarity(ODDS.ground), lx, ly, lz);
-      else this.addLoot(LOOT.ammo, 0, 0, 1, lx, ly, lz);
-    }
+    for (const s of this.world.spots) if (Math.random() >= 0.08) this.stock(s);
     const humans = [...this.players.values()].filter((p) => !p.bot);
     this.players.clear();
     for (const p of humans) {
@@ -372,7 +394,7 @@ export class Host {
       this.dirtyMe.add(p.id);
     }
     // in 9 vs 1 there are always (at least) 9 on the team
-    const nine = this.level === LEVEL.nine, bots = Math.max((nine ? NINE + 1 : this.fill) - humans.length, humans.length < 2 ? 1 : 0);
+    const nine = this.level === LEVEL.nine, bots = hunt ? HUNT_BOTS : Math.max((nine ? NINE + 1 : this.fill) - humans.length, humans.length < 2 ? 1 : 0);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     for (let i = 0; i < bots; i++) {
       const b = this.makePlayer(this.nextBot++, names[i % names.length], randomCharacter(), true);
@@ -409,7 +431,109 @@ export class Host {
     }
   }
 
+  // ---------- Hunt ----------
+  /** Drops someone in by parachute: somewhere on the island, or not far from a person who is hunting. */
+  private skyIn(p: P, near: boolean) {
+    const wd = this.world, people = [...this.players.values()].filter((q) => !q.bot && !q.dead && q !== p && q.mode === MODE.foot), by = near && people.length ? people[Math.floor(Math.random() * people.length)] : null;
+    let to = wd.spots[0];
+    for (let k = 0; k < 80; k++) {
+      const list = Math.random() < 0.5 ? wd.chests : wd.spots;
+      to = list[Math.floor(Math.random() * list.length)];
+      // never on top of anyone, but close enough to meet
+      const d = Math.min(Infinity, ...people.map((q) => Math.hypot(to[0] - q.x, to[2] - q.z)));
+      if (d > 55 && (!by || Math.hypot(to[0] - by.x, to[2] - by.z) < 190)) break;
+    }
+    const a = Math.random() * Math.PI * 2, d = 20 + Math.random() * 40, m = Math.hypot(to[0], to[2]), k = m > wd.edge - 80 ? (wd.edge - 80) / m : 1;
+    const x = to[0] * k + Math.cos(a) * d, z = to[2] * k + Math.sin(a) * d, y = wd.floorAt(x, z, 60) + 50 + Math.random() * 25;
+    p.x = x; p.y = y; p.z = z; p.mode = MODE.glide;
+    p.body = { x, y, z, vy: -5, ground: false };
+    if (p.ai) { p.ai.lx = to[0]; p.ai.lz = to[2]; }
+  }
+
+  /** Keeps 20 bots on the island, answers for the ones who were asked to be friends, and ends the hunt when nobody is left. */
+  private huntTick(t: number) {
+    const all = [...this.players.values()];
+    let bots = 0;
+    for (const p of all) if (p.bot) { if (!p.dead) bots++; else if (t > p.outAt + HUNT_BACK) { this.players.delete(p.id); this.rosterDirty = true; } }
+    const waiting = all.filter((p) => p.bot && p.dead && this.players.has(p.id)).length;
+    for (let n = bots + waiting; n < HUNT_BOTS; n++) {
+      const used = new Set([...this.players.values()].map((p) => p.name)), names = BOT_NAMES.filter((x) => !used.has(x));
+      const b = this.makePlayer(this.nextBot++, names[Math.floor(Math.random() * names.length)] ?? 'Hunter', randomCharacter(), true);
+      this.skyIn(b, Math.random() < 0.7);
+      // it's late to go looking for a weapon, so they bring one
+      b.slots[0] = this.roll(ODDS.ground, true); b.ammo = AMMO_BOX;
+      this.players.set(b.id, b);
+      this.rosterDirty = this.stateDirty = true;
+    }
+    for (const a of [...this.asks]) {
+      const from = this.players.get(a.from), to = this.players.get(a.to);
+      if (!from || !to || from.dead || to.dead || mates(from, to)) this.asks = this.asks.filter((q) => q !== a);
+      else if (to.bot && t >= a.at) {
+        const squad = from.team ? all.filter((q) => q.bot && !q.dead && q.team === from.team).length : 0;
+        this.reply(a, Math.random() < [0.8, 0.6, 0.4][this.skill] * 0.75 ** squad * (to.ai!.target === from.id ? 0.5 : 1));
+      } else if (t > a.until) this.reply(a, false);
+    }
+    if (t > this.tidyAt) { this.tidyAt = t + 3; this.tidy(t); }
+    const people = all.filter((p) => !p.bot && !p.dead && p.mode === MODE.foot);
+    if (t > this.crateAt && people.length) { this.crateAt = t + 80; const p = people[Math.floor(Math.random() * people.length)]; this.sendDrop(p.x, p.z, 110, t); }
+    if (this.humans() && !this.humansIn()) {
+      // whoever got the most knockouts, or else lasted the longest
+      const best = all.filter((p) => !p.bot).sort((a, b) => b.kills - a.kills || (b.outAt - b.born) - (a.outAt - a.born))[0];
+      this.phase = 'over'; this.endAt = t + OVER_SECS; this.winner = best?.name ?? '';
+      this.send(-1, { t: 'over', winner: this.winner, id: best?.id ?? -1, team: TEAM.none });
+      this.stateDirty = true;
+    }
+  }
+
+  /** A hunt can go on for a long time: loot and chests come back where nobody is, and old mess goes away. */
+  private tidy(t: number) {
+    const away = (x: number, z: number, d: number) => { for (const p of this.players.values()) if (!p.bot && !p.dead && Math.hypot(p.x - x, p.z - z) < d) return false; return true; };
+    for (const l of [...this.loot.values()]) if (l.loose && t - l.at > 150 && away(l.x, l.z, 30)) this.take(l);
+    for (let i = 0; i < 6; i++) {
+      const s = this.world.spots[Math.floor(Math.random() * this.world.spots.length)];
+      if (!away(s[0], s[2], 45)) continue;
+      let free = true;
+      for (const l of this.loot.values()) if (Math.abs(l.x - s[0]) < 1 && Math.abs(l.z - s[2]) < 1) { free = false; break; }
+      if (free) this.stock(s);
+    }
+    for (const [i, at] of this.shutAt) if (t > at && away(this.world.chests[i][0], this.world.chests[i][2], 45)) { this.shutAt.delete(i); this.opened.delete(i); this.chestsDirty = true; }
+    const b = this.world.builds;
+    if (b.all.size > 500) { for (const q of [...b.all.values()].sort((x, y) => x.id - y.id).slice(0, 60)) this.smash(q, true); for (const l of b.loose()) this.smash(l, true); }
+  }
+
+  /** Someone asks to be friends. */
+  private askFriend(p: P, id: number) {
+    const q = this.players.get(id), t = this.now();
+    if (!q || q === p || this.level !== LEVEL.hunt || this.phase !== 'fight' || p.dead || q.dead || mates(p, q) || p.mode !== MODE.foot || q.mode !== MODE.foot || Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > FRIEND_FAR + 5) return;
+    const back = this.asks.find((a) => a.from === q.id && a.to === p.id);
+    if (back) { this.reply(back, true); return; } // they asked first
+    if (this.asks.some((a) => a.from === p.id && a.to === q.id)) return;
+    if ((this.noes.get(`${p.id},${q.id}`) ?? 0) > t) { this.send(p.id, { t: 'msg', text: `${q.name} already said NO. Try again later` }); return; }
+    this.asks.push({ from: p.id, to: q.id, until: t + ASK_SECS, at: t + 0.7 + Math.random() * 0.8 });
+    this.send(q.id, { t: 'ask', id: p.id });
+    this.send(p.id, { t: 'msg', text: `🤝 You asked ${q.name} to be friends…` });
+  }
+
+  private reply(a: Ask, yes: boolean) {
+    this.asks = this.asks.filter((q) => q !== a);
+    const from = this.players.get(a.from), to = this.players.get(a.to);
+    if (!from || !to || from.dead || to.dead) return;
+    this.fx({ k: 'friend', x: to.x, y: to.y + 1.2, z: to.z, c: to.id, by: from.id, r: yes ? 1 : 0 });
+    if (!yes) { this.noes.set(`${from.id},${to.id}`, this.now() + 30); return; }
+    // friends of friends are friends too
+    const team = from.team || to.team || this.nextSquad++, old = [from.team, to.team].filter((n) => n && n !== team);
+    from.team = to.team = team;
+    for (const p of this.players.values()) if (old.includes(p.team)) p.team = team;
+    for (const p of this.players.values()) if (p.ai && p.team === team) { const q = this.players.get(p.ai.target); if (q && mates(p, q)) p.ai.target = -1; p.ai.think = 0; }
+    this.rosterDirty = true;
+  }
+
   // ---------- loot ----------
+  /** Puts something at a loot spot. */
+  private stock([x, y, z]: [number, number, number]) {
+    if (Math.random() < 0.72) this.addWeapon(rollWeapon(), rollRarity(ODDS.ground), x, y, z);
+    else this.addLoot(LOOT.ammo, 0, 0, 1, x, y, z);
+  }
   private addLoot(type: number, wi: number, r: number, n: number, x: number, y: number, z: number, from = -1) {
     const l: Loot = { id: this.nextLoot++, type, w: wi, r, n, x, y, z, from, at: this.now() };
     this.loot.set(l.id, l);
@@ -429,8 +553,7 @@ export class Host {
       let lx = x + Math.sin(a) * d, lz = z + Math.cos(a) * d;
       if (this.world.blocked(lx, lz, y, 0.2)) { lx = x + Math.sin(a0) * 0.8; lz = z + Math.cos(a0) * 0.8; if (this.world.blocked(lx, lz, y, 0.2)) { lx = x; lz = z; } }
       const ly = Math.max(-0.2, this.world.floorAt(lx, lz, y + 0.5));
-      if (it === 'ammo') this.addLoot(LOOT.ammo, 0, 0, 1, lx, ly, lz, from);
-      else this.addLoot(LOOT.weapon, it.w, it.r, it.n, lx, ly, lz, from);
+      (it === 'ammo' ? this.addLoot(LOOT.ammo, 0, 0, 1, lx, ly, lz, from) : this.addLoot(LOOT.weapon, it.w, it.r, it.n, lx, ly, lz, from)).loose = true;
     });
   }
   private roll(odds: number[], gun = false): Item { const wi = rollWeapon(gun), wp = WEAPONS[wi]; return { w: wi, r: wp.id === 'juice' ? 2 : wp.stack > 1 ? 1 : rollRarity(odds), n: countOf(wp) }; }
@@ -446,6 +569,7 @@ export class Host {
     });
     if (best < 0) return;
     this.opened.add(best);
+    if (this.level === LEVEL.hunt) this.shutAt.set(best, this.now() + 120);
     this.chestsDirty = true;
     const [x, y, z] = this.world.chests[best];
     const items: (Item | 'ammo')[] = [this.roll(ODDS.chest, true), 'ammo'];
@@ -547,6 +671,8 @@ export class Host {
       case 'edit': this.edit(p, m.id, m.m); break;
       case 'reload': this.setSlot(p, any(m.slot)); this.reload(p); break;
       case 'open': this.openChest(p); break;
+      case 'friend': this.askFriend(p, m.id); break;
+      case 'answer': { const a = this.asks.find((q) => q.from === m.id && q.to === p.id); if (a) this.reply(a, !!m.yes); break; }
       case 'grab': this.grab(p, sl(m.slot)); break;
       case 'swap': { const a = sl(m.a), b = sl(m.b); [p.slots[a], p.slots[b]] = [p.slots[b], p.slots[a]]; p.busyKind = ''; this.dirtyMe.add(id); break; }
       case 'drop': {
@@ -745,7 +871,7 @@ export class Host {
     s.y = Math.round(s.y * 100) / 100;
     if (s.k === KIND.wall) s.d &= 1; else if (s.k !== KIND.ramp) s.d = 0;
     const x = s.ix * TILE + (s.k === KIND.wall && s.d ? 0 : TILE / 2), z = s.iz * TILE + (s.k === KIND.wall && !s.d ? 0 : TILE / 2);
-    if (Math.hypot(x - p.x, z - p.z) > REACH || Math.abs(s.y - p.y) > WALL_H * 2.2 || x * x + z * z > EDGE * EDGE || b.taken(s)) return false;
+    if (Math.hypot(x - p.x, z - p.z) > REACH || Math.abs(s.y - p.y) > WALL_H * 2.2 || x * x + z * z > wd.edge * wd.edge || b.taken(s)) return false;
     const ground = grounded(wd, s);
     if (!ground && !b.neighbours(s).length) return false;
     p.mats -= COST;
@@ -779,10 +905,11 @@ export class Host {
     for (const l of b.loose()) this.smash(l);
   }
 
-  private smash(q: Piece) {
+  private smash(q: Piece, quiet = false) {
     this.world.builds.remove(q.id);
     this.newPieces.delete(q.id);
     this.gonePieces.push(q.id);
+    if (quiet) return;
     this.fx({ k: 'break', x: (q.ix + (q.k === KIND.wall && q.d ? 0 : 0.5)) * TILE, y: q.y + (q.k === KIND.wall || q.k === KIND.ramp ? 1.6 : 0.2), z: (q.iz + (q.k === KIND.wall && !q.d ? 0 : 0.5)) * TILE });
   }
 
@@ -824,14 +951,14 @@ export class Host {
       if (by && !by.dead && q.bot && q.ai && by.id !== q.id) { if (q.ai.target < 0) q.ai.seenAt = this.now(); q.ai.target = by.id; if (q.hp > 0) this.panicWall(q, by); } // bots fight back
     } else q.hp -= dmg;
     if (q.hp > 0) return;
-    q.hp = 0; q.shield = 0; q.dead = DEAD.out; q.busyKind = '';
+    q.hp = 0; q.shield = 0; q.dead = DEAD.out; q.outAt = this.now(); q.busyKind = '';
     const place = this.alive() + 1;
     this.spill(q);
     this.dirtyMe.add(q.id);
     const other = by && by.id !== q.id ? by : null;
-    if (other) { other.kills++; this.dirtyMe.add(other.id); this.send(-1, { t: 'feed', text: `${other.name} ${wp?.icon ?? '💥'} ${q.name}` }); }
+    if (other) { for (const p of this.players.values()) if (p === other || (this.level === LEVEL.hunt && !p.dead && mates(p, other))) { p.kills++; this.dirtyMe.add(p.id); } this.send(-1, { t: 'feed', text: `${other.name} ${wp?.icon ?? '💥'} ${q.name}` }); }
     else this.send(-1, { t: 'feed', text: by ? `${q.name} 💥 (oops!)` : `${q.name} ${cause || '💫'}` });
-    this.send(q.id, { t: 'out', place, by: other?.name ?? '', byId: other?.id ?? -1 });
+    this.send(q.id, { t: 'out', place, by: other?.name ?? '', byId: other?.id ?? -1, secs: Math.round(q.outAt - q.born) });
     this.fx({ k: 'ko', x: q.x, y: q.y, z: q.z, c: q.id, by: other?.id ?? -1 });
     this.stateDirty = true;
   }
@@ -900,7 +1027,7 @@ export class Host {
     const t = this.now();
     if (this.phase === 'lobby') { if (this.endAt && t >= this.endAt) this.newRound(); }
     else if (!this.round) this.newRound();
-    if (this.phase === 'start' && t >= this.endAt) { this.phase = 'fight'; this.startedWith = this.alive(); this.stateDirty = true; }
+    if (this.phase === 'start' && t >= this.endAt) { this.phase = 'fight'; this.startedWith = this.alive(); this.stateDirty = true; for (const p of this.players.values()) { p.born = t; if (p.bot && this.level === LEVEL.hunt) this.skyIn(p, false); } }
     if (this.phase === 'over' && t >= this.endAt) { if (this.lobby) this.openLobby(25); else this.newRound(); }
     if (this.phase === 'start') for (const p of this.players.values()) {
       // bots weave a little
@@ -927,7 +1054,7 @@ export class Host {
           if (p.bot) { p.mode = MODE.fling; p.body.vy = FLING_UP; }
         }
         // someone whose screen is asleep still comes down
-        if (!p.bot && p.mode !== MODE.foot && t > this.surf[4] + 50) {
+        if (!p.bot && p.mode !== MODE.foot && t > p.born + 50) {
           p.mode = MODE.foot;
           p.y = p.body.y = this.world.floorAt(p.x, p.z, 60);
           this.send(p.id, { t: 'tp', x: p.x, y: p.y, z: p.z, m: MODE.foot });
@@ -944,7 +1071,8 @@ export class Host {
       }
       this.projTick(dt);
       const alive = this.alive(), left = [...this.players.values()].filter((p) => !p.dead), nine = left.some((p) => p.team);
-      if (nine ? !left.some((p) => p.team === TEAM.boss) || !left.some((p) => p.team === TEAM.nine) : alive <= 1 && (this.startedWith >= 2 || !alive)) {
+      if (this.level === LEVEL.hunt) this.huntTick(t);
+      else if (nine ? !left.some((p) => p.team === TEAM.boss) || !left.some((p) => p.team === TEAM.nine) : alive <= 1 && (this.startedWith >= 2 || !alive)) {
         const won = left[0], team = won?.team ?? TEAM.none;
         this.phase = 'over';
         this.endAt = t + OVER_SECS;
@@ -1021,19 +1149,27 @@ export class Host {
     return best;
   }
 
+  /** Is this bot waiting for them to say yes or no? Then it doesn't shoot. */
+  private talking(p: P, q: P) { return this.asks.some((a) => a.from === p.id && a.to === q.id); }
+
   private botThink(p: P, ai: Bot, t: number, ring: ReturnType<typeof ringAt>) {
     ai.think = t + 0.25 + Math.random() * 0.12;
     const armed = p.slots.some((it) => { if (!it) return false; const wp = WEAPONS[it.w]; return wp.kind === 'melee' || (wp.mag > 0 && (it.n > 0 || spare(wp, p.ammo) > 0)); });
     // who to fight: whoever hit us, else the closest one we can see
     let target = this.players.get(ai.target);
-    if (!target || target.dead || target.mode === MODE.surf || Math.hypot(target.x - p.x, target.z - p.z) > 80 || (t - ai.seenAt > 4 && !this.sees(p, target))) target = undefined;
+    if (!target || target.dead || target.mode === MODE.surf || mates(p, target) || Math.hypot(target.x - p.x, target.z - p.z) > 80 || (t - ai.seenAt > 4 && !this.sees(p, target))) target = undefined;
     if (!target) {
       // everyone is busy looting at first, so the early fights are only up close
       let bd = armed ? Math.min(48, 10 + Math.max(0, t - this.surf[4] - LAND_SECS) * 0.45) : 7;
       for (const q of this.players.values()) {
         if (q.id === p.id || q.dead || q.mode !== MODE.foot || mates(p, q)) continue;
         const d = Math.hypot(q.x - p.x, q.z - p.z);
-        if (d < bd && this.sees(p, q)) { bd = d; target = q; }
+        if (d < bd && !this.talking(p, q) && this.sees(p, q)) { bd = d; target = q; }
+      }
+      // in Hunt some bots would rather be friends
+      if (target && !target.bot && this.level === LEVEL.hunt && !ai.asked.has(target.id) && Math.hypot(target.x - p.x, target.z - p.z) < 28) {
+        ai.asked.add(target.id);
+        if (Math.random() < [0.35, 0.25, 0.15][this.skill]) { this.askFriend(p, target.id); if (this.talking(p, target)) target = undefined; }
       }
       if (target) ai.seenAt = t;
     }
@@ -1071,21 +1207,24 @@ export class Host {
         const d = Math.hypot(x - p.x, z - p.z) - 4;
         if (d < gd) { gd = d; goal = [x, z]; key = -10 - i; ai.chest = i; }
       });
-      if (!goal && armed && p.team && t > this.surf[4] + LAND_SECS + 20) {
+      if (!goal && this.level === LEVEL.hunt) {
+        const g = this.huntGoal(p, ai);
+        if (g) { goal = g; key = -4; }
+      } else if (!goal && armed && p.team && t > this.surf[4] + LAND_SECS + 20) {
         // 9 vs 1: go and find the other side
         let bd = Infinity;
         for (const q of this.players.values()) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (!q.dead && q.team !== p.team && d < bd) { bd = d; goal = [q.x + Math.sin(p.id * 2.4) * 9, q.z + Math.cos(p.id * 2.4) * 9]; key = -3; } }
       }
       if (!goal) {
         if (Math.hypot(ai.gx - p.x, ai.gz - p.z) < 3 || ai.goal !== -2) {
-          const pl = Math.random() < 0.5 && ring.i < 2 ? PLACES[Math.floor(Math.random() * PLACES.length)] : null, a = Math.random() * 6.3, d = Math.random() * ring.nr * 0.8;
+          const pl = Math.random() < 0.5 && ring.i < 2 ? this.world.places[Math.floor(Math.random() * this.world.places.length)] : null, a = Math.random() * 6.3, d = Math.random() * ring.nr * 0.8;
           goal = pl && Math.hypot(pl.x - ring.x, pl.z - ring.z) < ring.r - 12 ? [pl.x + Math.cos(a) * pl.r * 0.6, pl.z + Math.sin(a) * pl.r * 0.6] : [ring.nx + Math.cos(a) * d, ring.nz + Math.sin(a) * d];
         } else goal = [ai.gx, ai.gz];
         key = -2;
       }
     }
     if (key !== ai.goal) { ai.goal = key; ai.goalT = t; }
-    else if (key && t - ai.goalT > (key === -2 ? 40 : 14)) { if (key > 0 || key <= -10) ai.skip.add(key); ai.goal = 0; }
+    else if (key && t - ai.goalT > (key === -2 || key === -4 ? 40 : 14)) { if (key > 0 || key <= -10) ai.skip.add(key); ai.goal = 0; }
     if (goal) { ai.gx = goal[0]; ai.gz = goal[1]; }
     if (Math.hypot(p.x - ai.lastX, p.z - ai.lastZ) < 0.2 && Math.hypot(ai.gx - p.x, ai.gz - p.z) > 1) ai.stuckT += 0.3; else ai.stuckT = 0;
     ai.lastX = p.x; ai.lastZ = p.z;
@@ -1096,6 +1235,18 @@ export class Host {
       if (this.world.builds.ray(p.x, p.y + 1.2, p.z, dx / d, 0, dz / d, 1.6).p) { this.setSlot(p, PICK_SLOT); ai.detourT = 0; this.attack(p, p.x, p.y + 1.2, p.z, dx / d, 0, dz / d); }
     }
     if (ai.chest >= 0) { const [cx, cy, cz] = this.world.chests[ai.chest]; if (Math.hypot(cx - p.x, cz - p.z) < 2.2 && Math.abs(cy - p.y) < 1.6) this.openChest(p); }
+  }
+
+  /** Hunt: friends stay with you, and everyone else wanders between loot spots, often toward someone. */
+  private huntGoal(p: P, ai: Bot): [number, number] {
+    let near: P | null = null, bd = Infinity;
+    for (const q of this.players.values()) if (!q.bot && !q.dead && q.mode === MODE.foot) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && (!p.team || mates(p, q))) { bd = d; near = q; } }
+    if (near && p.team) return bd > 7 ? [near.x + Math.sin(p.id * 2.4) * 4.5, near.z + Math.cos(p.id * 2.4) * 4.5] : [p.x, p.z];
+    if (ai.goal === -4 && Math.hypot(ai.gx - p.x, ai.gz - p.z) > 4) return [ai.gx, ai.gz];
+    const to = near && bd < 260 && Math.random() < 0.55 ? near : p, far = to === p ? 110 : 35;
+    let s = this.world.spots[0];
+    for (let k = 0; k < 60; k++) { s = this.world.spots[Math.floor(Math.random() * this.world.spots.length)]; const d = Math.hypot(s[0] - to.x, s[2] - to.z); if (d < far && Math.hypot(s[0] - p.x, s[2] - p.z) > 8) break; }
+    return [s[0], s[2]];
   }
 
   private botTick(p: P, t: number, dt: number, ring: ReturnType<typeof ringAt>) {
