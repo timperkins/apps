@@ -17,7 +17,7 @@ import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import { takeBoost } from '../../hub/boosts';
 import {
-  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS, LEVEL, LEVELS, TEAM, BOSS_HP, CLOG_SECS, HUNT_BOTS, FRIEND_FAR, ASK_SECS,
+  AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS, LEVEL, LEVELS, TEAM, BOSS_HP, CLOG_SECS, HUNT_BOTS, FRIEND_FAR, ASK_SECS, FS, REVIVE_SECS, REVIVE_REACH,
   clogs, maxHp, grounded, reloadTime, ringAt, wid, spare, type Item, type Level, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
 import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, cellAt, gridAt, swipe, type Piece, type Spec } from './builds';
@@ -128,8 +128,12 @@ const game: GameModule = {
     /** On the wave: meters along it, how fast you're sliding, and a hop (height and speed). */
     let off = 0, slide = 0, hop = 0, hopV = 0;
     let yaw = 0, pitch = -0.1, slot: number = PICK_SLOT, cdUntil = 0, swing = 0, zoom = false, slowUntil = 0, lastPlace = '';
-    let busy: { kind: 'reload' | 'heal'; slot: number; from: number; until: number } | null = null;
+    let busy: { kind: 'reload' | 'heal' | 'revive'; slot: number; from: number; until: number } | null = null;
     let kbx = 0, kbz = 0, bag = false;
+    /** Everyone who can still be revived, who you're reviving, and until when to ignore old news that you're out. */
+    const fallen = new Map<number, { x: number; y: number; z: number; until: number; by: number }>();
+    let reviving = -1, backUntil = 0;
+    const nameOf = (id: number) => roster.get(id)?.name ?? 'your friend';
     /** Crouching or sliding, and how far the camera has come down with you. */
     let low: number = LOW.stand, sliding: (Slide & { /** It started in the air, so it keeps going without Ctrl. */ free?: boolean; /** Space is still down from the jump. */ held?: boolean }) | null = null, dip = 0, touchLow = false, seenY = 0;
     /** You left the ground sprinting, and pressed Ctrl before you landed: you'll land in a slide. */
@@ -188,7 +192,7 @@ const game: GameModule = {
             if (m.ps[i] !== myId) continue;
             const hp = m.ps[i + 6], sh = m.ps[i + 7];
             if (hp + sh < myHp + myShield && !myDead) { hurtEl.classList.add('on'); setTimeout(() => hurtEl.classList.remove('on'), 60); }
-            myHp = hp; myShield = sh; myDead = m.ps[i + 11];
+            myHp = hp; myShield = sh; myDead = now() < backUntil ? 0 : m.ps[i + 11];
           }
           break;
         }
@@ -218,6 +222,21 @@ const game: GameModule = {
           break;
         }
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: false }; mode = m.m; kbx = kbz = 0; off = m.off ?? 0; slide = hop = hopV = 0; if (mode === MODE.surf) faceIsland(); break;
+        case 'fallen': {
+          const before = new Set(fallen.keys());
+          fallen.clear();
+          for (let i = 0; i < m.fs.length; i += FS) {
+            const [id, x, y, z, until, by] = m.fs.slice(i, i + FS);
+            fallen.set(id, { x: x / 100, y: y / 100, z: z / 100, until, by });
+            if (!before.has(id) && isMate(id) && !myDead) { toast(`💔 ${nameOf(id)} is down! Go to the ❤️ and hold ${touchMode ? '✋' : 'E'}`); sound('ko'); }
+          }
+          break;
+        }
+        case 'back': // an ally revived you
+          body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: false }; mode = MODE.foot; seenY = m.y; kbx = kbz = 0;
+          myDead = 0; backUntil = now() + 0.6; watching = false; outEl.hidden = true; zoom = false; busy = null; setSlot(PICK_SLOT); fallen.delete(myId);
+          banner(`❤️ ${nameOf(m.by)} revived you!`, 'You’re back with half your health. Your things are on the ground.', 4);
+          break;
         case 'kb': if (m.vy) { body.vy = Math.max(body.vy, m.vy); body.ground = false; } kbx += m.vx; kbz += m.vz; break;
         case 'slow': slowUntil = now() + m.s; break;
         case 'fx': {
@@ -248,6 +267,7 @@ const game: GameModule = {
             if (m.c === myId) asks = asks.filter((a) => a.id !== m.by);
             if (mine) { sound(yes ? 'chest' : 'empty'); if (yes) toast(`🤝 You and ${who} are friends! You share knockouts`); else if (m.by === myId) toast(`${who} said NO!`); }
           }
+          else if (m.k === 'revive') { clogged.delete(m.c ?? -1); if (near) { view.sparkle(m.x, m.y, m.z, 0xff8fae, 22); sound('revive'); } if (m.by === myId) { toast(`❤️ You revived ${nameOf(m.c ?? -1)}!`); recordStat(GAME_ID, 'Allies revived'); } }
           else if (m.k === 'open') { view.sparkle(m.x, m.y, m.z); if (near) sound('chest'); }
           else if (m.k === 'pick') { if (near) view.sparkle(m.x, m.y, m.z, 0xffffff, 4); }
           else if (m.k === 'ko') {
@@ -270,6 +290,7 @@ const game: GameModule = {
         case 'feed': feed(m.text); break;
         case 'out': {
           outEl.hidden = false;
+          const first = !wasOut; // you can go out again after someone revives you
           watchId = m.byId; wasOut = true;
           asks = [];
           if (hunting()) {
@@ -277,11 +298,11 @@ const game: GameModule = {
             recordBest(GAME_ID, 'Longest hunt (seconds)', huntSecs);
             if (huntSecs > huntBest) { huntBest = huntSecs; localStorage.setItem(HUNT_KEY, String(huntBest)); }
           }
-          outEl.innerHTML = `<div class="big">${hunting() ? `You survived ${clock(huntSecs)}!` : teamOf(myId) ? 'You’re out!' : `You placed #${m.place}!`}<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><small class="keys">☁️ ${cloudKeys}</small></div><button data-a="watch"></button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
+          outEl.innerHTML = `<div class="big">${hunting() ? `You survived ${clock(huntSecs)}!` : teamOf(myId) ? 'You’re out!' : `You placed #${m.place}!`}<small>${m.by ? `${esc(m.by)} knocked you out. ` : ''}${kills} knockout${kills === 1 ? '' : 's'} this round.</small><small class="keys">☁️ ${cloudKeys}</small></div><small class="rev" hidden></small><button data-a="watch"></button><button class="go" data-a="next-now" hidden>▶ New round now</button>`;
           outEl.classList.remove('mini'); clearTimeout(outTimer); outTimer = window.setTimeout(() => outEl.classList.add('mini'), 6000);
           watching = false; drawOut();
           setBag(false); zoom = false; busy = null; building = -1; editing = null;
-          recordStat(GAME_ID, 'Rounds played');
+          if (first) recordStat(GAME_ID, 'Rounds played');
           break;
         }
         case 'over': {
@@ -402,7 +423,7 @@ const game: GameModule = {
       host = null;
       keyToId.clear(); idToSend.clear(); roster.clear(); openChests.clear(); loot.clear(); view.clearLoot();
       others = []; pr = []; code = ''; myId = -1; clockOffset = null; drops = []; busy = null;
-      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); useWorld(false); asks = []; round = 0; mode = MODE.surf; clogged.clear();
+      phase = 'start'; myDead = 0; slots = Array(SLOTS).fill(null); ammo = 0; slot = PICK_SLOT; building = -1; editing = null; mats = MATS_START; world.builds.clear(); useWorld(false); asks = []; round = 0; mode = MODE.surf; clogged.clear(); fallen.clear(); reviving = -1; backUntil = 0;
       screen.classList.remove('room');
       outEl.hidden = true;
     }
@@ -525,7 +546,7 @@ const game: GameModule = {
         const row = Math.floor(i / 6), inRow = Math.min(6, l.length - row * 6), side = (i % 6 - (inRow - 1) / 2) * 1.5 + row * 0.75, x = STAGE.x - fz * side - fx * row * 1.6, z = STAGE.z + fx * side - fz * row * 1.6;
         return { id, me: false, name: r.name, look: r.look, x, y: world.floorAt(x, z, 60), z, yaw: STAGE.yaw, pitch: 0, hp: HP_MAX, shield: 0, weapon: 0, swing: 0, dead: false, mode: MODE.foot, low: 0, ghost: false, team: 0, mate: id === myId, clogged: false };
       }), dt);
-      view.setChests(openChests); view.setProjectiles([]); view.setBuilds(dt); view.setGhost(null); view.setSquares(null);
+      view.setChests(openChests); view.setFallen([]); view.setProjectiles([]); view.setBuilds(dt); view.setGhost(null); view.setSquares(null);
       view.setTsunami({ x: 0, z: 0, r: 330, nx: 0, nz: 0, nr: 0 }, 0, false);
       view.setWave(null, 0);
       view.fov = 50;
@@ -683,10 +704,21 @@ const game: GameModule = {
         if (others[i + 11] || !isMate(others[i])) continue;
         c.beginPath(); c.arc(X(others[i + 1] / 100), Z(others[i + 3] / 100), big ? 9 : 7, 0, 7); c.fillStyle = '#6dff7c'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#0d3a18'; c.stroke();
       }
+      // whoever can be revived, you too
+      if (phase === 'fight') for (const [id, f] of fallen) if (id === myId || isMate(id)) c.fillText('❤️', X(f.x), Z(f.z));
       const w = myDead && watching ? shown(watchId) : null, mx = w ? w.x : body.x, mz = w ? w.z : body.z;
       c.save(); c.translate(X(mx), Z(mz)); c.rotate(Math.PI - (w ? w.yaw : yaw)); c.scale(big ? 1.5 : 1.35, big ? 1.5 : 1.35);
       c.fillStyle = '#ffe14a'; c.strokeStyle = '#1b2433'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
     }
+
+    /** Who you could revive from here. */
+    function nearAlly(): number {
+      if (myDead || phase !== 'fight' || mode !== MODE.foot) return -1;
+      let best = -1, bd = REVIVE_REACH - 0.2;
+      for (const [id, f] of fallen) { const d = Math.hypot(f.x - body.x, f.z - body.z); if (isMate(id) && d < bd && Math.abs(f.y - body.y) < 1.8) { bd = d; best = id; } }
+      return best;
+    }
+    function stopReviving() { if (reviving < 0) return; reviving = -1; if (busy?.kind === 'revive') busy = null; send({ t: 'revive', id: -1 }); }
 
     async function showInvite() {
       if (!code) { toast(friend ? 'Ask the host to invite your friends' : 'Friends can’t join right now'); return; }
@@ -833,7 +865,7 @@ const game: GameModule = {
       // Ctrl is crouch here, so Ctrl+S, D, R, F and so on are just moving and building
       if (e.ctrlKey && !hud.hidden && !popOpen()) e.preventDefault();
       const k = e.key.toLowerCase();
-      if (e.type === 'keyup') { keys.delete(k); return; }
+      if (e.type === 'keyup') { keys.delete(k); if (k === 'e') stopReviving(); return; }
       if (hud.hidden) return;
       if (k === 'escape') {
         if (!mapEl.hidden) mapEl.hidden = true;
@@ -868,7 +900,7 @@ const game: GameModule = {
     };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKey);
-    const onBlur = () => { keys.clear(); atkHeld = false; };
+    const onBlur = () => { keys.clear(); stopReviving(); atkHeld = false; };
     addEventListener('blur', onBlur);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
@@ -922,7 +954,7 @@ const game: GameModule = {
     hold('.ri-tatk', () => { atkHeld = atkFresh = true; if (myDead && watching) nextWatch(); }, () => { atkHeld = false; });
     hold('.ri-tjump', () => { touchJump = jumpFresh = true; }, () => { touchJump = false; });
     hold('.ri-tlow', () => { touchLow = !touchLow; }, () => {});
-    hold('.ri-tuse', () => use(), () => {});
+    hold('.ri-tuse', () => use(), () => stopReviving());
     hold('.ri-trel', () => reload(), () => {});
     hold('.ri-tzoom', () => { zoom = !zoom; }, () => {});
 
@@ -992,9 +1024,16 @@ const game: GameModule = {
 
     function setSlot(n: number) { const was = building >= 0 || !!editing; building = -1; editing = null; if (n < SLOTS) gunSlot = n; if (was) { drawSlots(); drawBuild(); } if (slot !== n) { slot = n; zoom = false; busy = null; cdUntil = Math.max(cdUntil, now() + 0.15); drawSlots(); sound('tick2'); } }
 
-    /** E: open the chest in front of you, or swap for what's at your feet. */
+    /** E: revive a fallen ally (hold it), open the chest in front of you, or swap for what's at your feet. */
     function use() {
       if (myDead || phase !== 'fight' || mode !== MODE.foot) return;
+      const ally = nearAlly();
+      if (ally >= 0) {
+        building = -1; editing = null; zoom = false; reviving = ally;
+        busy = { kind: 'revive', slot, from: now(), until: now() + REVIVE_SECS };
+        send({ t: 'revive', id: ally }); sound('tick2'); drawSlots(); drawBuild();
+        return;
+      }
       const near = nearThing(), who = askable(!!near);
       if (who) { askedUntil.set(who.id, now() + ASK_SECS); send({ t: 'friend', id: who.id }); sound('tick2'); return; }
       if (near?.k === 'chest') send({ t: 'open' });
@@ -1097,6 +1136,7 @@ const game: GameModule = {
       const t = now(), wp = held(), it = slots[slot];
       if (t < cdUntil || myDead || phase !== 'fight' || myId < 0 || mode !== MODE.foot) return;
       if (busy?.kind === 'heal') return;
+      if (busy?.kind === 'revive') stopReviving();
       if (!wp.auto && !atkFresh && wp.kind !== 'melee') return;
       atkFresh = false;
       const ox = body.x - Math.cos(yaw) * 0.25, oy = body.y + (low ? 0.9 : 1.4), oz = body.z + Math.sin(yaw) * 0.25;
@@ -1263,7 +1303,9 @@ const game: GameModule = {
       // steps are half a meter each: glide up them instead of hopping
       seenY = mode === MODE.foot && body.ground && Math.abs(body.y - seenY) < 1.2 ? seenY + (body.y - seenY) * Math.min(1, dt * 15) : body.y;
       jumpFresh = false;
-      if (busy && t >= busy.until) busy = null;
+      if (busy && busy.kind !== 'revive' && t >= busy.until) busy = null;
+      // it's done when the host says so, and it stops if you walk away or do something else
+      if (reviving >= 0 && (busy?.kind !== 'revive' || nearAlly() < 0 || !fallen.has(reviving))) stopReviving();
       if (!canBuild()) { building = -1; editing = null; }
       // while you shoot or zoom, the camera is pulled toward them; with the Aimbot mod it swings right onto them
       trackPeople(t);
@@ -1317,6 +1359,7 @@ const game: GameModule = {
       }
       view.setChests(openChests);
       view.setProjectiles(pr);
+      view.setFallen(phase === 'fight' ? [...fallen].filter(([id]) => id === myId || isMate(id)).map(([id, f]) => ({ id, name: nameOf(id), x: f.x, y: f.y, z: f.z, busy: f.by >= 0 })) : []);
       view.fov = zooming ? held().zoom : flying() ? 76 : (mode === MODE.dive || mode === MODE.fling) && !myDead ? 82 : mode === MODE.surf ? 76 : sliding ? 78 : 70;
       crossEl.classList.toggle('scope', scoped);
       crossEl.hidden = myDead ? !flying() : mode !== MODE.foot;
@@ -1326,16 +1369,23 @@ const game: GameModule = {
       } else view.frame(dt, { x: body.x, y: seenY, z: body.z, yaw, pitch, dist: flying() ? (zoom ? 2 : 5) : mode === MODE.surf || mode === MODE.fling ? 11 : mode !== MODE.foot ? 9 : scoped ? 0.1 : zoom ? 1.7 : 3.5, side: (mode === MODE.foot || flying()) && !scoped ? 0.75 : 0, up: 1.6 - dip, wave: !myDead && mode === MODE.surf });
 
       busyEl.hidden = !busy || !!myDead;
-      if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
+      if (busy) { busyEl.querySelector('b')!.textContent = busy.kind === 'reload' ? 'Reloading…' : busy.kind === 'revive' ? `Reviving ${nameOf(reviving)}…` : `Using ${held().name}…`; busyEl.querySelector<HTMLElement>('i')!.style.width = `${Math.min(100, ((t - busy.from) / (busy.until - busy.from)) * 100)}%`; }
       const stuck = myDead ? 0 : (clogged.get(myId) ?? 0) - ht;
       clogEl.hidden = stuck <= 0;
       if (stuck > 0) { const s = `${Math.ceil(stuck)}`, b = clogEl.querySelector('b')!; if (b.textContent !== s) b.textContent = s; }
       if (t - lastHud < 0.1) return;
       lastHud = t;
       drawTop(); drawSlots(); drawBuild(); drawAsk();
+      const revEl = outEl.querySelector<HTMLElement>('.rev'), mine = fallen.get(myId);
+      if (revEl) {
+        const s = mine && myDead ? mine.by >= 0 ? `❤️ ${nameOf(mine.by)} is reviving you!` : `❤️ An ally can revive you (${Math.max(0, Math.ceil(mine.until - ht))}s)` : '';
+        revEl.hidden = !s;
+        if (revEl.textContent !== s) revEl.textContent = s;
+      }
+      const ally = reviving < 0 ? nearAlly() : -1;
       const near = phase === 'fight' ? nearThing() : null, friendly = askable(!!near), E = `<b>${touchMode ? '✋' : 'E'}</b>`, F = touchMode ? '✏️' : 'F';
       const climbable = canBuild() && body.ground && building < 0 && !low && !!ledgeAhead(world, body, Math.sin(yaw), Math.cos(yaw));
-      const say = editing ? `${autoConfirm ? '' : `<b>${F}</b>`}${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : `${touchMode ? 'Hold 💥 and swipe' : 'Click or swipe'} the squares to cut out`}${autoConfirm ? '' : `, then ${F} to finish`}${touchMode || cutting?.k === KIND.ramp ? '' : ' · right-click fills it back in'}` : friendly ? `${E}Ask <span style="color:#8dff9a">${esc(friendly.name)}</span> to be friends` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
+      const say = editing ? `${autoConfirm ? '' : `<b>${F}</b>`}${cutting?.k === KIND.ramp ? 'Click to turn the ramp' : `${touchMode ? 'Hold 💥 and swipe' : 'Click or swipe'} the squares to cut out`}${autoConfirm ? '' : `, then ${F} to finish`}${touchMode || cutting?.k === KIND.ramp ? '' : ' · right-click fills it back in'}` : reviving >= 0 ? '' : ally >= 0 ? `${E}Hold to revive <span style="color:#ffb3c6">${esc(nameOf(ally))}</span>` : friendly ? `${E}Ask <span style="color:#8dff9a">${esc(friendly.name)}</span> to be friends` : !near ? climbable ? `<b>${touchMode ? '⤒' : 'Space'}</b>Climb up` : '' : near.k === 'chest' ? `${E}Open the chest` : `${E}${near.swap ? `Swap ${esc(WEAPONS[slots[gunSlot]?.w ?? 0].name)} for` : 'Take'} <span style="color:${RARITY[near.r].color}">${WEAPONS[near.w].icon} ${esc(WEAPONS[near.w].name)}</span>`;
       promptEl.hidden = !say;
       hintEl.hidden = !!editing; // they'd be on top of each other
       if (promptEl.dataset.t !== say) { promptEl.dataset.t = say; promptEl.innerHTML = say; }
@@ -1366,7 +1416,7 @@ const game: GameModule = {
     // for testing by hand and in scripts
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('ritest')) {
       (window as unknown as { __ri: unknown }).__ri = {
-        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, aloft, watching, hp: myHp, shield: myShield, dead: myDead, phase, myId }),
+        host: () => host, view, me: () => ({ ...body, mode, yaw, pitch, slot, slots, ammo, mats, building, editing, low, locked, aimbot, aloft, watching, hp: myHp, shield: myShield, dead: myDead, phase, myId, reviving, fallen: [...fallen] }),
         go: (x: number, z: number, y?: number, ya = yaw, pi = pitch) => { mode = MODE.foot; yaw = ya; pitch = pi; body = { x, y: y ?? world.floorAt(x, z, 60), z, vy: 0, ground: true }; },
         stop: () => cancelAnimationFrame(raf), frame,
       };

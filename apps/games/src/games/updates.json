@@ -451,6 +451,10 @@
   "updates": [
    {
     "d": "2026-12-31",
+    "t": "Revive fallen allies in Build Royale"
+   },
+   {
+    "d": "2026-12-31",
     "t": "Build Royale: Hunt mode, a 5x bigger island with 20 bots and friends",
     "pr": 684
    },
