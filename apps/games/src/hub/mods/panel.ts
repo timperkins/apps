@@ -8,6 +8,8 @@ import { GROUPS, LOOKS, MODS, type Mod } from './list';
 import { bigCanvas } from './effects';
 import { EXTRAS } from './special';
 import { isTouch, onTap } from './tap';
+import { openShop } from '../shop';
+import { getOcoins, OCOIN_SVG } from '../ocoins';
 import { isPower, modPicked, modsOn, setMod, setMods, setSetting, settings, withOthers, type Quality } from './state';
 
 let box: HTMLElement | null = null;
@@ -64,6 +66,7 @@ export function openModsPanel(entry: GameEntry) {
         <button data-adv="1" class="${s.advanced ? 'on' : ''}" aria-pressed="${s.advanced}"><b>🔥 Advanced</b><small>${lv > 1 ? `You’re level ${lv}, ${titleOf(lv)}. ` : ''}${adv.map(esc).join('. ')}.</small></button>
       </div>
       ${s.advanced !== wasAdv && extra?.advanced ? '<p class="mods-new"><button class="hub-btn small" data-a="restart">🔁 Start the game again to switch</button></p>' : ''}
+      <p class="oc-open"><button class="hub-btn small" data-a="shop">${OCOIN_SVG} O-coin shop <b>${getOcoins()}</b></button></p>
       <h3>Settings</h3>
       <div class="mods-row"><span>Graphics</span>${q('basic', 'Basic')}${q('pretty', 'Pretty')}${q('ultra', 'Ultra glow')}</div>
       ${range('bright', 'Brightness', 50, 150)}${range('color', 'Colors', 0, 200)}${range('volume', 'Game sound', 0, 100)}
@@ -83,6 +86,7 @@ export function openModsPanel(entry: GameEntry) {
     if (!b) return;
     const d = b.dataset;
     if (d.a === 'close') { closeModsPanel(); return; }
+    if (d.a === 'shop') { closeModsPanel(); openShop(entry.id); return; }
     if (d.a === 'restart') { closeModsPanel(); restart(); return; }
     if (d.adv) setAdvanced(d.adv === '1');
     if (d.q) setSetting('quality', d.q as Quality);

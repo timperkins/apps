@@ -6,6 +6,8 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { advanced, gameEvent, modOn } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'moonlight-mayhem';
@@ -378,6 +380,7 @@ const game: GameModule = {
       const pal = friends.others().find((o) => o.view)?.view;
       if (pal) { run.x = pal.x + 40; run.y = pal.y + 20; }
       save.totals.runs++; persist();
+      if (takeBoost('life')) run.revives++;
       recordStat(GAME_ID, 'Nights played');
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
     }
@@ -639,6 +642,7 @@ const game: GameModule = {
     function endRun(won: boolean) {
       const r = run;
       if (!r || mode === 'over') return;
+      roundOver(won);
       mode = 'over';
       dropRun(GAME_ID);
       friends.playing(false);

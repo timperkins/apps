@@ -7,6 +7,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import { onCharacterChange } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { onBoost, pile } from '../../hub/boosts';
 import { together } from '../../net/together';
 import { makeAudio } from './audio';
 import { BUILD, BUILDS, fmt, STANDS, TOWNS, UPS, type BuildId, type UpId } from './data';
@@ -55,6 +56,7 @@ const game: GameModule = {
 
     // ---------- friends ----------
     let startEarned = sim.earned, myCups = 0;
+    onBoost('cash', () => { if (!playing) return false; sim.money += pile(50, sim.earned); });
     const friends = together<Seen>(root, { game: ID, unit: '', format: (n) => `$${fmt(n)}`, onChange: () => { if (playing) friends.playing(true); } }); // a new room: say again that you're playing, on its course
     friends.listen<number>('crowd', (from) => { sim.crowd(4); friends.say(`🥤 ${from.name} sent you 4 customers!`); });
     friends.listen<string>('built', (from, id) => { const b = BUILD[id as BuildId]; if (b) friends.say(`${b.icon} ${from.name} got: ${b.name}!`); });

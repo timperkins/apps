@@ -4,6 +4,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { onBoost } from '../../hub/boosts';
 import {
   BIOME_NAME, BUILDS, DAY_LEN, type BuildId, CARS, DESTINATIONS, FOOD_MENU, HOMES, ITEMS, MAX_HP, MOBS, PETS, RECIPE, RECIPES, SHOP_NAME, SILO_CARGO, SPACE_UNITS_TO_LAUNCH,
   STORE_STOCK, TECH, TECHS, WEAPONS, WORLD, type Tech, type CarId, type ItemId, type Recipe, type ShopKind,
@@ -167,6 +168,7 @@ const game: GameModule = {
       for (const m of [...g.mobs.values()]) if (m.owner === slot) g.mobs.delete(m.id);
       for (const c of [...g.cars.values()]) if (c.owner === slot) g.cars.delete(c.id);
     };
+    onBoost('cash', () => { if (!g || !playing || net?.role === 'friend') return false; g.me.money += 200; });
     const startHosting = (s: HostSession) => {
       if (!g) return;
       net = s;

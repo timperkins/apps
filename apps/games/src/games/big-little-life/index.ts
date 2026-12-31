@@ -8,6 +8,7 @@ import { characterSvg, type Character } from '../../hub/character';
 import { onTap } from '../../hub/mods/tap';
 import { gameEvent, modOn } from '../../hub/mods/state';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { onBoost } from '../../hub/boosts';
 import { together } from '../../net/together';
 import type { GameModule } from '../types';
 import { closeSound, mumble, sound } from './audio';
@@ -151,6 +152,7 @@ const game: GameModule = {
     }
     const marks = () => { view.setMarkers(targets()); view.setFuns(FUNS.map((f) => ({ id: f.id, icon: f.icon, x: FUN_AT.get(f.at)!.tx, z: FUN_AT.get(f.at)!.tz, done: !!L?.funs.includes(f.id) }))); };
 
+    onBoost('cash', () => { if (!L || mode !== 'play') return false; L.money += 60; refresh(); });
     function play(life: Life) {
       L = life; hero.x = L.x; hero.z = L.z; hero.y = groundAt(hero.x, hero.z); hero.pose = 'none'; walk = []; goal = null; watch = false; riding = false; pan.x = pan.z = 0; chatted = new Set(); left = '';
       people = []; coons = []; view.dropPet('pet'); view.dropPet('bot'); for (let i = 0; i < 5; i++) view.dropPet(`c${i}`);

@@ -3,6 +3,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 import { closeAudio, isMuted, play, setIntense, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { Game, H, SHIPS, W, drawShipPreview, type Input, type ShipId } from './game';
@@ -243,6 +245,7 @@ const game: GameModule = {
       unlockAudio();
       play('power');
       g = new Game(ship);
+      if (takeBoost('ammo')) g.bombs += 3;
       mode = 'play';
       if (!friends.others().some((o) => o.playing)) friends.send('go');
       friends.playing(true);
@@ -282,6 +285,7 @@ const game: GameModule = {
     }
 
     function gameOver() {
+      roundOver(g.result().bosses > 0);
       mode = 'over';
       friends.playing(false);
       pauseBtn.hidden = true;

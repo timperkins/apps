@@ -1,5 +1,6 @@
 // Jobville: a huge village. Get a job at the job board, earn $, buy upgrades on the shop podiums.
 import { drawBlocky, gait } from '../../hub/blocky';
+import { onBoost, pile } from '../../hub/boosts';
 import './style.css';
 import type { GameModule } from '../types';
 import { JOBS, JOB_BY_ID, UPGRADES, UPGRADE_BY_ID, type JobId, type UpgradeId } from './data';
@@ -372,6 +373,7 @@ function mount(root: HTMLElement, opts: { onExit: () => void }) {
   }
 
   const NEW_IN_TOWN = 250;
+  onBoost('cash', () => { if (paused) return false; save.money += pile(100, save.earned); });
   function earn(base: number, x: number, y: number, extra = '') {
     // new in town: everything pays double until the first few jobs are open, so it isn't sweeping for long
     const amt = Math.max(1, Math.round(base * payMult() * (save.earned < NEW_IN_TOWN ? 2 : 1)));

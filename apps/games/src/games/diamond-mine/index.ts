@@ -8,6 +8,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import { together } from '../../net/together';
 import { aimAt } from '../../hub/mods/aim';
 import { gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
+import { onBoost, pile } from '../../hub/boosts';
 import { myJumper } from '../boing-up/jumper';
 import { close as closeAudio, isMuted, setMuted, sfx, unlock } from './audio';
 import { ARMS, BAGS, BOARDS, BUILDINGS, BUYABLE, CARDS, DISGUISE_COST, GOODS, HIRE_COST, KEEP, LOOT, MINE_STEPS, PICKS, PLAIN, RIVALS, SNACK_COST, STORES, STUFF, TICKET, TROOPS, WALL_COST, WEAPONS, type Good, type Kind, type Step, type Stuff, type TroopKind } from './data';
@@ -76,6 +77,7 @@ const game: GameModule = {
       sim.s.money += tip;
       friends.say(`💰 ${from.name} sold a haul and slipped you $${tip.toLocaleString()}!`);
     });
+    onBoost('cash', () => { if (!playing) return false; sim.s.money += pile(200, sim.s.earned); });
     function meetFriends(dt: number) {
       friends.score(sim.s.earned);
       view.friends = playing ? friends.others() : [];

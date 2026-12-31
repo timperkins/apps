@@ -11,7 +11,9 @@ import type { GameEntry } from './games/types';
 import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
-import { getOcoins, OCOIN_NAME, OCOIN_SVG } from './hub/ocoins';
+import { getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './hub/ocoins';
+import { openShop } from './hub/shop';
+import { readyPack } from './hub/packs';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
 import { datesHtml, showUpdates } from './launcher/updates';
@@ -70,7 +72,7 @@ function shuffle<T>(list: T[]): T[] {
 }
 
 /** Tim's page: a visible O-coins counter before choosing a game. A later page says O-coins should not come from Booty Man. */
-const ocoinsPill = () => `<span class="hub-ocoins" title="${OCOIN_NAME}">${OCOIN_SVG}<b>${getOcoins()}</b> ${OCOIN_NAME}</span>`;
+const ocoinsPill = () => `<button class="hub-ocoins" data-a="ocoins" title="${OCOIN_NAME} shop: texture packs and boosts">${OCOIN_SVG}<b>${getOcoins()}</b> <span>O-coin shop</span></button>`;
 
 /** The heart on every card; in the two top rows there's also a ✕ to take the game out. */
 const heartHtml = (id: string) => {
@@ -304,6 +306,7 @@ function launcher() {
   const updateRows = wireRows(board);
   wireSuggestions(board, search);
   wireNameBox(board);
+  board.querySelector('.hub-top-coins')!.addEventListener('click', () => openShop());
   board.querySelector('[data-a="credits"]')!.addEventListener('click', showCredits);
   board.querySelector('[data-a="settings"]')!.addEventListener('click', showSettings);
   /** Redraws the two top rows and the hearts, keeping `anchor` where it is on the screen. */
@@ -530,7 +533,7 @@ async function route() {
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
   let mod: Awaited<ReturnType<GameEntry['load']>>;
   try {
-    mod = await entry.load();
+    [mod] = await Promise.all([entry.load(), readyPack()]);
     sessionStorage.removeItem(RELOAD_KEY);
   } catch (err) {
     if (isStaleChunk(err) && !sessionStorage.getItem(RELOAD_KEY)) {
@@ -583,6 +586,7 @@ account.onChange(() => {
   refresh?.();
 });
 
+onOcoins(() => { const e = document.querySelector('.hub-top-coins'); if (e) e.innerHTML = ocoinsPill(); });
 startRules();
 startMods();
 startMusic();

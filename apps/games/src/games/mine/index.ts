@@ -20,6 +20,8 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import {
   ARENA, B, BLOCKS, CHIPS, HIT_REACH, HP_MAX, ITEM, ITEMS, ITEM_INDEX, ORES, REACH, SIPS, best, breakTime, type Item,
 } from './data';
@@ -184,6 +186,7 @@ const game: GameModule = {
           } else {
             ensureArena(m.m, m.seed);
             if (where === 'arena') {
+              if (was !== 'arena' && takeBoost('cash')) send({ t: 'boost', b: 'cash' });
               view.setStage(arenaStage!);
               yaw = Math.atan2(ARENA / 2 - m.x, ARENA / 2 - m.z); pitch = -0.1;
               selId = 'pick0';
@@ -252,12 +255,14 @@ const game: GameModule = {
           break;
         case 'feed': feed(m.text); break;
         case 'out': {
+          roundOver(false);
           banner('Knocked out!', `${m.by ? `by ${m.by} · ` : ''}you placed #${m.place}`);
           sound('ko');
           break;
         }
         case 'over': {
           const me = m.id === myId;
+          if (me) roundOver(true);
           banner(me ? '🏆 YOU WIN!' : m.winner ? `🏆 ${m.winner} wins!` : 'Nobody wins!', 'Back to the lobby in a few seconds…');
           sound(me ? 'win' : 'lose');
           if (me) recordStat(GAME_ID, 'Wins');

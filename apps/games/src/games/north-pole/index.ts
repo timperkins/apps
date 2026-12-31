@@ -22,6 +22,7 @@ import type { Snap, Sound } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { gameStarted } from '../../lab';
+import { onBoost } from '../../hub/boosts';
 
 const COOP_PREFIX = 'trom-north-pole-';
 type Buyable = 'tower' | 'belt' | 'grabber' | 'villager';
@@ -229,6 +230,7 @@ const game: GameModule = {
       g.p = g.me;
       refreshBadge();
     };
+    onBoost('cash', () => { if (!playing || net?.role === 'friend') return false; g.inv.gold += 60; });
     const startHosting = (s: HostSession) => {
       net = s;
       netSounds = [];

@@ -8,6 +8,8 @@ import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../h
 import { drawBlocky, lookOf } from '../../hub/blocky';
 import { nameTag, together } from '../../net/together';
 import { ownMusic } from '../../hub/ownmusic';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 
 const GAME_ID = 'beat-bop';
 /** Playing with friends, every this many hits in a row fills their groove a little. */
@@ -267,7 +269,7 @@ const game: GameModule = {
       song = s;
       chart = buildSong(s, diff);
       speed = (diff === 'easy' ? 2.0 : diff === 'normal' ? 1.6 : 1.25) * (modOn('sleepy') ? 1.6 : 1);
-      fever = 0; streak = 0; saves = perk('save') * 2;
+      fever = 0; streak = 0; saves = perk('save') * 2 + (takeBoost('life') ? 5 : 0);
       score = 0; combo = 0; maxCombo = 0; groove = 0.6; evIdx = 0;
       counts = { perfect: 0, great: 0, good: 0, miss: 0 };
       bursts.length = 0; sparks.length = 0; judgeText = null;
@@ -352,6 +354,7 @@ const game: GameModule = {
 
     function finish() {
       state = 'done';
+      roundOver(true, diff === 'hard' ? 2 : diff === 'normal' ? 1 : 0);
       friends.playing(false);
       clearInterval(schedTimer);
       const acc = accuracy();
@@ -375,6 +378,7 @@ const game: GameModule = {
 
     function fail() {
       state = 'done';
+      roundOver(false, diff === 'hard' ? 2 : diff === 'normal' ? 1 : 0);
       friends.playing(false);
       clearInterval(schedTimer);
       master?.gain.setTargetAtTime(0, ac!.currentTime, 0.1);

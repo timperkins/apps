@@ -8,6 +8,7 @@ import { recordBest } from '../../hub/account';
 import { drawBlocky, lookOf } from '../../hub/blocky';
 import { getCharacter } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { onBoost } from '../../hub/boosts';
 import {
   BASE_IDLE, DRAGONS, SCALE_BONUS, UPGRADES, WIN_GOLD, fmt, maxAffordable, priceOf, priceOfMany, scalesFor, type Upgrade,
 } from './data';
@@ -220,6 +221,7 @@ const game: GameModule = {
     }
     // friends' taps add gold here too, and a team meter pays everyone
     const team = clickTeam({ game: GAME_ID, stage: root.querySelector<HTMLElement>('.hf-stage')!, made: () => S.lifetime, perSec: () => gps(), perTap: () => clickValue(), earn: addGold, fmt: (n) => fmt(n) });
+    onBoost('cash', () => addGold(Math.max(100, gps() * 300, clickValue() * 100)));
     const scalesGain = () => Math.max(0, scalesFor(S.lifetime) - S.scales);
 
     function save() {

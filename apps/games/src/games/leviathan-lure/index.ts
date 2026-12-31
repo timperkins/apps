@@ -12,6 +12,8 @@ import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
 import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { onBoost, pile } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 
 const SAVE_KEY = 'leviathan-lure-v1';
 const WW = 480; // world width in units
@@ -243,6 +245,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
 
   const viewH = () => ch / s;
   const toScreenY = (y: number) => (y - camY) * s;
+  onBoost('cash', () => { if (mode !== 'harbor') return false; save.coins += pile(60, save.earned); persist(); hud(); });
   const toScreenX = (x: number) => (x - viewL) * s;
 
   // ---------- HUD ----------
@@ -624,6 +627,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   }
 
   function report() {
+    roundOver(hooked.length > 0);
     panel.hidden = false;
     panel.className = 'll-panel ll-report';
     const counts = new Map<string, number>();

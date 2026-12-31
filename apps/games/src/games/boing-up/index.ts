@@ -6,6 +6,8 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { onCharacterChange, saveCharacter, type Character } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, seeded, together } from '../../net/together';
 import { drawJumper, hasOwnCharacter, JUMPER_DEFAULT, myJumper } from './jumper';
 
@@ -181,7 +183,7 @@ const game: GameModule = {
       camY = -viewH * 0.62;
       seed = friends.seed(); rowNo = 0;
       build();
-      if (modOn('rocketstart')) player.rocket = ROCKET_TIME * 3;
+      if (modOn('rocketstart') || takeBoost('rocket')) player.rocket = ROCKET_TIME * 3;
       mode = 'play';
       friends.playing(true);
       recordStat(ID, 'Games played');
@@ -190,6 +192,7 @@ const game: GameModule = {
     }
 
     function gameOver() {
+      roundOver();
       mode = 'over';
       friends.playing(false);
       const h = height();

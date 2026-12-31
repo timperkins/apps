@@ -6,6 +6,7 @@
 import '../2p-games/style.css';
 import './style.css';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { roundOver } from '../../hub/ocoins';
 import { play, unlockAudio, isMuted, setMuted, type Sound } from '../2p-games/audio';
 import { esc, type Match } from '../2p-games/match';
 import { SnapBuffer, lerp, lerpById } from '../../net/smooth';
@@ -564,6 +565,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
   function endScreen(winner: number, secret: number) {
     ended = true;
     gameFinished(survive ? 'win' : winner === me ? 'win' : 'loss');
+    roundOver(survive || winner === me, match.solo ? [0, 0, 1, 2][match.botLevel] : 0);
     if (survive) {
       play('win');
       const rows = (snap?.score ?? []).sort((a, b) => a[3] - b[3] || b[1] - a[1]).map(([slot, k, , d]) => `<tr><td>${esc(names.get(slot) ?? 'Player')}${slot === winner ? ' 🏅' : ''}</td><td>${d}</td><td>${k}</td></tr>`).join('');

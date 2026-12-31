@@ -14,6 +14,7 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
 import {
   BARREL_SPEED, FISH, NPCS, PEARLS, PLAYER_HP, RING_NAMES, STORIES, SYMBOLS, RING_ANSWER, TALK, TREASURES, UPGRADES, MAP_PRICE, MAX_MAPS, hullMax, pearlCount, pickFish, questFor,
   type Fish, type Flags, type Line, type Ups,
@@ -274,6 +275,7 @@ const game: GameModule = {
       }
     }
 
+    onBoost('cash', () => { if (!host) return false; host.save.coins += 150; host.dirty(); });
     async function startHosting() {
       leaveSession();
       host = new Host(loadSave());

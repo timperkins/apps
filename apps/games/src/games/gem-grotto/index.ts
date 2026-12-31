@@ -6,6 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
 import { together } from '../../net/together';
 
 const GAME_ID = 'gem-grotto';
@@ -559,7 +560,7 @@ const game: GameModule = {
     function startLevel(i: number) {
       levelIdx = i; lv = LEVELS[i];
       friends.playing(true); friends.score(0);
-      moves = lv.moves + perk('moves') * 2 + helpMoves(); quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
+      moves = lv.moves + perk('moves') * 2 + helpMoves() + (takeBoost('moves') ? 5 : 0); quakeIn = 6; score = 0; chain = 0; collected = []; selected = null; hint = null; idleT = 0;
       ice = lv.ice ? lv.ice.map((r) => [...r]) : Array.from({ length: N }, () => Array<number>(N).fill(0));
       particles.length = 0; floaters.length = 0; beams.length = 0;
       if (modOn('noice')) ice = ice.map((row) => row.map(() => 0));

@@ -84,6 +84,8 @@ export type Phase = 'start' | 'fight' | 'over';
 
 // ---------- messages ----------
 export type ToHost =
+  /** Something bought with O-coins for this round. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; slot: number }
   | { t: 'atk'; slot: number; ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }
@@ -318,6 +320,12 @@ export class Host {
         if (this.phase === 'start') { p.yaw = m.yaw; p.pitch = m.pitch; return; }
         p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.pitch = m.pitch;
         p.slot = Math.max(0, Math.min(SLOTS - 1, Math.floor(m.slot) || 0));
+        break;
+      case 'boost':
+        if (p.dead || this.phase !== 'start') return;
+        if (!p.slots.includes(W.pistol) && p.slots.length < SLOTS) p.slots.push(W.pistol);
+        p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX * 2);
+        this.dirtyMe.add(p.id);
         break;
       case 'atk': {
         p.slot = Math.max(0, Math.min(SLOTS - 1, Math.floor(m.slot) || 0));

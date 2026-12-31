@@ -9,6 +9,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { advanced, offerCards, resetPerks, setSetting } from '../../hub/mods/state';
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { hubName } from '../../hub/name';
+import { roundOver } from '../../hub/ocoins';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CARDS, CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
@@ -789,6 +790,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     wrap.querySelector('.st-overlay')?.remove();
     const w = world;
     const me = w.me as Unit;
+    roundOver(w.winner === (me.monster ? 'monsters' : 'army'));
     const won = me.team === w.winner;
     const idx = CITIES.indexOf(w.city);
     const prevBest = save.best[w.city.id] ?? 0;

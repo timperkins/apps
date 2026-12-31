@@ -357,6 +357,8 @@ export function blinkSpot(w: World, ox: number, oy: number, oz: number, dx: numb
 // ---------- messages ----------
 export type Phase = 'rest' | 'wave' | 'over';
 export type ToHost =
+  /** Something bought with O-coins. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number }
   | { t: 'atk'; x: number; y: number; z: number; dx: number; dy: number; dz: number }
@@ -639,6 +641,7 @@ export class Host {
         this.dirtyMe.add(p.id);
         break;
       }
+      case 'boost': p.gems += 40; this.dirtyMe.add(p.id); break;
       case 'skip':
         if (id === 0 && this.phase === 'rest') this.endAt = t;
         break;

@@ -5,6 +5,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
 import { nameTag, seeded, together } from '../../net/together';
 
 const GAME_ID = 'waddle-road';
@@ -106,7 +107,7 @@ const game: GameModule = {
     let rows: Row[] = [];
     let state: 'menu' | 'play' | 'dead' = 'menu';
     const duck = { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0 as 0 | 1 | 2 | 3, onLog: null as Mover | null, dead: '' as '' | 'car' | 'water' | 'hawk' | 'train', deadT: 0 };
-    let featherUsed = 0, ringUsed = 0, safe = 0, nextCard = 25;
+    let lucky = false, featherUsed = 0, ringUsed = 0, safe = 0, nextCard = 25;
     let maxRow = 0, camR = 0, creep = 0, runCrumbs = 0;
     let hawkMissed = false;
     let hawk: { x: number; y: number; t: number } | null = null;
@@ -197,7 +198,7 @@ const game: GameModule = {
       ensureRows(30);
       Object.assign(duck, { r: 0, x: 5, fr: 0, fx: 5, t: 1, face: 0, onLog: null, dead: '', deadT: 0 });
       maxRow = 0; camR = 0; creep = 0; runCrumbs = 0; hawk = null; hawkMissed = false;
-      featherUsed = ringUsed = safe = 0; nextCard = 25; resetPerks(); feathers = []; ripples.length = 0;
+      featherUsed = ringUsed = safe = 0; nextCard = 25; resetPerks(); lucky = takeBoost('life'); feathers = []; ripples.length = 0;
       state = 'play';
       overlay.classList.remove('show');
       hud();
@@ -255,8 +256,8 @@ const game: GameModule = {
       }
       else if (modOn('god') || safe > 0 || (how === 'water' && modOn('float'))) return true;
       if (how === 'water' && ringUsed < perk('ring') * 3) { ringUsed++; sfx.splash(); return true; }
-      if (featherUsed >= perk('feather')) return false;
-      featherUsed++; safe = 2.5;
+      if (featherUsed < perk('feather')) featherUsed++; else if (lucky) lucky = false; else return false;
+      safe = 2.5;
       if (how === 'hawk') camR = creep = duck.r - 1;
       sfx.buy();
       for (let i = 0; i < 14; i++) feathers.push({ x: duck.x + 0.5, y: duck.r, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, life: 1.4 });

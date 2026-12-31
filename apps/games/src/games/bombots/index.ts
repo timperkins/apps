@@ -7,6 +7,8 @@ import { nameTag, together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, startMusic, stopMusic, unlockAudio } from './audio';
 import { BOT_INFO, LEVELS, WORLDS, type BotKind } from './levels';
 import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { CANNON, CARDS, MAX_PULL, launchVelocity, Sim } from './sim';
 import { Renderer, type Camera } from './render';
 
@@ -240,6 +242,7 @@ const game: GameModule = {
 
     function showWon() {
       if (!sim) return;
+      roundOver(true);
       setScreen('won');
       const used = sim.shotsFired;
       const left = sim.queue.length;
@@ -289,6 +292,7 @@ const game: GameModule = {
 
     let misses = 0, missedOn = -1;
     function showLost() {
+      roundOver(false);
       if (missedOn !== levelIdx) { missedOn = levelIdx; misses = 0; }
       misses++;
       const canSkip = misses >= SKIP_AFTER && levelIdx + 1 < LEVELS.length && !unlocked(progress, levelIdx + 1);
@@ -315,6 +319,7 @@ const game: GameModule = {
       friends.playing(true);
       const lv = LEVELS[i];
       sim = new Sim(lv, true);
+      if (takeBoost('ammo')) sim.queue.push(sim.queue[0], sim.queue[sim.queue.length - 1]);
       R.reset();
       setScreen('play');
       screenEl.innerHTML = '';

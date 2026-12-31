@@ -9,6 +9,7 @@ import * as account from '../../hub/account';
 import { autoKeep, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { COLORS, CREATURES, RARITIES, fmt } from './data';
 import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
+import { onBoost, pile } from '../../hub/boosts';
 import { CARDS, action, addPlayer, fromSnap, income, movePlayer, newState, priceFor, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
 import { botName, botStep, forgetBot } from './bots';
@@ -332,6 +333,7 @@ const game: GameModule = {
       } else addPlayer(s, 0, name, COLORS[0], false);
       for (let i = 0; i < botCount; i++) addPlayer(s, 100 + i, botName(i), COLORS[(i + 1) % COLORS.length], true);
       if (!kept) resetPerks();
+      onBoost('cash', () => { const p = s.players.find((x) => x.id === 0); if (!p || !alive) return false; p.cash += pile(200, p.cash * 5); });
       if (advanced() && botCount) {
         s.king = 100;
         s.players.find((p) => p.id === 100)!.name = '👑 Snatch King';

@@ -13,6 +13,7 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
 import {
   BELL, BK, BUILDINGS, HEIRS, KEEP, MAREN, MAX_PLAYERS, NODES, NODE_INFO, PLOTS, SHARDS, TOWN_R, WORLD_R, heightAt, step, type Body,
 } from './world';
@@ -336,6 +337,7 @@ const game: GameModule = {
       }
     }
 
+    onBoost('cash', () => { if (!host) return false; host.gift(); });
     async function startHosting(fresh = false) {
       leaveSession();
       host = new Host(fresh ? undefined : loadKingdom());

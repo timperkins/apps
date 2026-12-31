@@ -19,6 +19,8 @@ export const HELD = { none: -1, soda: -2, chips: -3, remote: -4 } as const;
 
 // ---------- messages ----------
 export type ToHost =
+  /** Something bought with O-coins for this round. */
+  | { t: 'boost'; b: string }
   | { t: 'hi'; name: string; look?: Character }
   | { t: 'p'; x: number; y: number; z: number; yaw: number; pitch: number; h: number; q: number }
   | { t: 'dig'; x: number; y: number; z: number }
@@ -433,6 +435,7 @@ export class Host {
       case 'put': this.put(p, m.x | 0, m.y | 0, m.z | 0, String(m.item)); break;
       case 'hit': { const q = this.players.get(m.id); if (q) this.melee(p, q); break; }
       case 'shoot': this.shoot(p, m); break;
+      case 'boost': p.coins += 30; p.items.apple = (p.items.apple ?? 0) + 2; this.dirtyInv.add(p.id); break;
       case 'swing': p.swing++; break;
       case 'buy': this.buy(p, String(m.item)); break;
       case 'sell': this.sell(p, String(m.ore)); break;

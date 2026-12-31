@@ -158,6 +158,8 @@ export class Host {
   private nextE = 1;
   private nextItem = 1;
   private start = performance.now();
+  /** A present for the kingdom, bought with O-coins. */
+  gift() { this.k.gold += 150; this.k.wood += 100; this.k.stone += 100; this.kDirty = true; }
   private kDirty = true;
   private lastK = -10;
   private rosterDirty = false;

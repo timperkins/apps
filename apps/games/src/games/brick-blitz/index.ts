@@ -5,6 +5,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 
 const GAME_ID = 'brick-blitz';
@@ -194,7 +196,7 @@ const game: GameModule = {
     }
 
     function newGame(level: number) {
-      score = 0; lives = 3; streak = 0;
+      score = 0; lives = takeBoost('life') ? 5 : 3; streak = 0;
       resetPerks();
       paddle.x = paddle.target = VW / 2;
       loadLevel(level);
@@ -306,6 +308,7 @@ const game: GameModule = {
     }
 
     function gameOver() {
+      roundOver(false);
       state = 'over';
       friends.playing(false);
       const newBest = score > save.best;
@@ -319,6 +322,7 @@ const game: GameModule = {
     }
 
     function levelDone() {
+      roundOver(true);
       sfx.win();
       gameEvent('win');
       score += lives * 100;

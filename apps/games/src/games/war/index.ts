@@ -8,6 +8,8 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX_TEXT, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
@@ -356,7 +358,7 @@ const game: GameModule = {
     function onPhase(prev: Phase) {
       overEl.hidden = true;
       if (phase === 'count') { renderer.clear(); big('3', 0.9); tone(440, 0.2); follow = true; }
-      if (phase === 'war' && prev === 'count') { big('⚔️ WAR! ⚔️', 1.4); tone(880, 0.35, 'square'); panelKey = ''; }
+      if (phase === 'war' && prev === 'count') { big('⚔️ WAR! ⚔️', 1.4); tone(880, 0.35, 'square'); panelKey = ''; if (takeBoost('cash')) send({ t: 'do', a: 'boost' }); }
       if (phase === 'end' && prev === 'war') warOver();
       if (phase === 'lobby') { lobbyKey = ''; panelKey = ''; }
     }
@@ -378,6 +380,7 @@ const game: GameModule = {
       if (won) save.wins++;
       store();
       recordStat(GAME_ID, 'Wars played');
+      roundOver(won, bots ? det.set.diff : 0);
       if (won) recordStat(GAME_ID, 'Wars won');
       if (p.kills) recordStat(GAME_ID, 'Soldiers defeated', p.kills);
       if (p.castles) recordStat(GAME_ID, 'Castles destroyed', p.castles);

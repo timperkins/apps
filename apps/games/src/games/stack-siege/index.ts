@@ -5,6 +5,8 @@ import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/s
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { onBoost, pile } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, unlockAudio } from './audio';
 import {
@@ -565,12 +567,14 @@ const game: GameModule = {
       return { angle, power, len };
     }
 
+    onBoost('cash', () => { save.gold += pile(100, save.gold * 5); persist(); updateGold(); if (screen === 'build') refreshBuild(); });
     function battleOver() {
       if (!battle || resultShown) return;
       if (duel) return duelOver();
       resultShown = true;
       const won = battle.winner === 0;
       const K = KINGDOMS[level];
+      roundOver(won, foe ? 0 : Math.min(3, Math.floor((level / KINGDOMS.length) * 4)));
       const broke = battle.broken[1];
       const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke) * (1 + 0.5 * Math.min(4, save.losses ?? 0))) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
       gameEvent('ko', broke);
@@ -617,6 +621,7 @@ const game: GameModule = {
       resultShown = true;
       const d = duel;
       const won = battle.winner === 0;
+      roundOver(won);
       const broke = battle.broken[1];
       const reward = won ? 150 + broke * 3 : 60 + broke * 2;
       save.gold += reward;

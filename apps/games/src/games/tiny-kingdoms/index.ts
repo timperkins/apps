@@ -12,6 +12,8 @@ import { LETTERS, PLANS, recallText, type Mail } from './letters';
 import { Renderer, artUrl, loadArt, type Overlay } from './render';
 import { gameFinished, gameStarted } from '../../lab';
 import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
+import { onBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 
 const COOP_PREFIX = 'trom-tiny-kingdoms-';
 const KEEP_ID = 'tiny-kingdoms';
@@ -414,6 +416,7 @@ const game: GameModule = {
       ended = true;
       const won = s.ffa ? s.win === me : s.state === 'won';
       gameFinished(won ? 'win' : 'loss');
+      roundOver(won, { easy: 0, normal: 1, hard: 2 }[g?.diff ?? 'easy']);
       let best = '';
       if (won && g && !s.ffa) {
         const key = `tiny-kingdoms-best-${g.diff}`;
@@ -600,6 +603,7 @@ const game: GameModule = {
       else toast(setup.black ? 'Build, train an army, then knock down the Black castle in the middle! And watch for letters from the Black King.' : setup.bots ? 'No Black castle: beat the computer kingdoms in the other corners!' : 'No Black castle: invite friends (Esc) or add a computer kingdom to have someone to beat.');
       orderBtn.innerHTML = `${ORDER_ICON.follow} ${ORDER_TEXT.follow}`;
     };
+    onBoost('cash', () => { const k = g?.kingdoms.find((x) => x.slot === me); if (!playing || !k || net?.role === 'friend') return false; k.stock.gold += 60; k.stock.wood += 60; k.stock.meat += 40; });
     const beginPlay = () => {
       playing = true; paused = false; ended = false; lastSnap = null;
       gameStarted();

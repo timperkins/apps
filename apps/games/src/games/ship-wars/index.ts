@@ -23,6 +23,7 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
 import {
   BOAT, BOMB_SLOT, cleanKit, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
   newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
@@ -117,6 +118,7 @@ const game: GameModule = {
     const moveMode = () => (slot === PLANE_SLOT && has(PLANE_SLOT) ? PLANE : slot === 1 || inBoat ? BOAT : WALK);
     const onPlatform = () => Math.abs(body.x) <= PLAT + 1 && Math.abs(body.z) <= PLAT + 1 && body.y > PLAT_Y - 1.5;
 
+    onBoost('cash', () => { if (hud.hidden || phase !== 'round' || myOut) return false; send({ t: 'boost', b: 'cash' }); });
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
       else if (friend) (fast ? friend.sendFast(m) : friend.send(m));

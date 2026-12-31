@@ -6,6 +6,8 @@ import './style.css';
 import type { GameModule } from '../types';
 import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import { recordBest, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { nameTag, together } from '../../net/together';
 import { ENEMIES, ENEMY_ORDER, LAST_WAVE, MAPS, ORBS, TILE, TOWER, TOWERS, WORLD_H, WORLD_W, waveGroups, type MapDef, type TowerId } from './data';
 import { Game, towerStats } from './sim';
@@ -169,6 +171,7 @@ const game: GameModule = {
       if (!kept) resetPerks();
       g = new Game(map);
       if (kept) g.restore(kept);
+      else if (takeBoost('cash')) g.coins += 150;
       g.onSfx = play;
       g.onEvent = onEvent;
       bg = drawBackground(g);
@@ -455,6 +458,7 @@ const game: GameModule = {
         refreshButtons();
         return;
       }
+      roundOver(e === 'won');
       if (e === 'won') {
         save(winKey(m.id), 1);
         recordStat(GAME_ID, 'Wins');

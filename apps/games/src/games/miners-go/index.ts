@@ -6,6 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { nameTag, together } from '../../net/together';
 import { recordBest, recordStat } from '../../hub/account';
+import { onBoost } from '../../hub/boosts';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
   MAKER_STORE, BACKPACK, BOOTS, HELPER_COST, MINE_NAMES, N_MINES, MINE_COLORS, mineMult, mineCost, STATUE_SAME, VISITOR_EVERY, TICKET,
@@ -234,6 +235,7 @@ const game: GameModule = {
     const helperTnt = () => TNT_TYPES[helperTntKind(save.tnt, save.helperTnt)];
     syncHelpers();
 
+    onBoost('cash', () => earn(Math.max(100, visitorPays() * 50, Math.min(save.money * 0.5, 1e90)), 480, 200));
     function earn(n: number, x: number, y: number, c = '#7dff6a') {
       save.money += n; save.earned += n;
       pops.push({ x, y, t: 1.3, text: '+' + money(n), c });

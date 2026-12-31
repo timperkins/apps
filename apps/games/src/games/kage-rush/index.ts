@@ -4,6 +4,7 @@ import { resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
 import { isMuted, play, setMuted, setSfx, startMusic, stopMusic, unlockAudio } from './audio';
 import { SKINS, UPGRADES, type UpgradeId } from './data';
 import { H, PX_PER_M, Run, type Hint } from './game';
@@ -331,6 +332,7 @@ const game: GameModule = {
       run.live = true;
       resetPerks();
       run.p.jumpsLeft = run.maxJumps();
+      if (takeBoost('life')) { run.p.maxHearts += 2; run.p.hearts += 2; }
       run.W = W;
       touch.hidden = !isTouch;
       pauseBtn.hidden = false;

@@ -15,6 +15,7 @@ import { getCharacter, type Character } from '../../hub/character';
 import { aimAt } from '../../hub/mods/aim';
 import { advanced, modOn, resetPerks, setSetting } from '../../hub/mods/state';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { takeBoost } from '../../hub/boosts';
 import {
   AMMO_BOX, AMMO_MAX, HP_MAX, Host, maxHpOf, quickness, DIVE_FALL, DIVE_SPEED, GRAPPLE, ROBOT, ROBOT_GUN, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, SLOTS, W, WEAPONS, shotsOf,
   type Phase, type ToFriend, type ToHost,
@@ -133,6 +134,7 @@ const game: GameModule = {
             outEl.hidden = true;
             watchId = -1;
             kills = lastKills = 0;
+            if (takeBoost('ammo')) send({ t: 'boost', b: 'ammo' });
           }
           if (phase === 'fight' && was === 'start') { banner('FIGHT!', 'Grab a weapon!'); sound('go'); }
           drawTop();

@@ -3,6 +3,7 @@
 // chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
 import { drawBlocky, stride, type BlockyLook } from '../../hub/blocky';
+import { onBoost, pile } from '../../hub/boosts';
 import './style.css';
 import type { GameModule } from '../types';
 import { nameTag, together } from '../../net/together';
@@ -528,6 +529,7 @@ const game: GameModule = {
         fx.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.6 + Math.random() * 0.4, color });
       }
     }
+    onBoost('cash', () => { if (!S || overlay === 'make') return false; S.money += pile(COST * 2, S.earned); hud(); });
     function hud() {
       moneyEl.hidden = pileEl.hidden = !S;
       if (!S) return;

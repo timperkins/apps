@@ -6,6 +6,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { visits } from '../../net/visit';
 import { gait } from '../../hub/blocky';
+import { onBoost, pile } from '../../hub/boosts';
 import { drawJumper } from '../boing-up/jumper';
 import { isMusicOff, isSoundOff, play, setMusicOff, setNight, setSoundOff, stopAudio, unlockAudio } from './audio';
 import { COLS, DAY_LENGTH, DECOR, PLANTS, ROWS, decorById, plantById, type DecorDef, type PlantDef } from './data';
@@ -315,6 +316,7 @@ const game: GameModule = {
         if (Array.isArray(list)) for (const [i, t] of list.slice(0, 9)) if (Number.isInteger(i) && i >= 0 && i < on.length) on[i] = cleanTile(t);
       },
     });
+    onBoost('cash', () => { S.petals += pile(50, S.petals * 5); updatePetals(true); });
     friends.listen<{ o: number; n: number }>('picked', (from, d) => {
       const n = clamp(Math.round(Number(d?.n) || 0), 0, 500);
       if (d?.o !== friends.me || !n) return;

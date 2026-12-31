@@ -10,6 +10,7 @@ import { H, MAP_ROWS, NPCS, SIGNS, W, isSolid, tileAt, wildZone, zoneAt, type Np
 import { creatureCanvas, drawPerson, drawTile } from './draw';
 import { nameTag, together } from '../../net/together';
 import { drawBlocky, lookOf, stride } from '../../hub/blocky';
+import { onBoost } from '../../hub/boosts';
 import { runBattle, trainerTeam, type BattleResult } from './battle';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordResult } from '../../stats';
@@ -82,6 +83,7 @@ function mount(root: HTMLElement, { onExit }: { onExit: () => void }) {
   const held: number[] = []; // directions being held, newest last
   let battleCleanup: (() => void) | null = null;
 
+  onBoost('cash', () => { save.coins += 120; persist(); hud(); });
   function hud() {
     coinsEl.innerHTML = `🪙 ${save.coins}`;
     const z = zoneAt(save.y);

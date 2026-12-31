@@ -16,6 +16,7 @@ import { artQ, mathQ, readQ, scienceQ, spellQ, tierFor, type Question } from './
 import { ROOMS, SECRET, TILE, W, H, tileX } from './world';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { recordBest, recordStat } from '../../hub/account';
+import { onBoost } from '../../hub/boosts';
 import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'school-life-v1';
@@ -48,6 +49,7 @@ const mod: GameModule = {
     // Tim: every game for 4 or more. Everyone lives their own school life in the same school.
     const tgBox = document.createElement('div');
     const friends = together<AtSchool>(tgBox, { game: 'school-life', unit: ' ⭐', onChange: () => { if (game) friends.playing(true); } });
+    onBoost('cash', () => { if (!game) return false; game.me.money += 100; });
     friends.listen<{ g?: string }>('grade', (from, d) => {
       if (!game) return;
       game.me.money += 20;

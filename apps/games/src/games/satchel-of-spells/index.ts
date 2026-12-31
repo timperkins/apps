@@ -7,6 +7,8 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { ACTS, CARD, CARDS, CHARM, CHARMS, EVENTS, HEROES, MONS, UNLOCK_TEXT, xpForLevel } from './data';
 import type { CardDef, EventDef, Fx, HeroId, Intent, Look, MonDef } from './data';
 
@@ -328,7 +330,8 @@ const game: GameModule = {
       const maxSpice = Math.min(10, (save.spice[save.hero] ?? -1) + 1);
       const spice = Math.min(maxSpice, (save as unknown as { pickSpice?: number }).pickSpice ?? maxSpice);
       let uid = 1;
-      run = { hero: h.id, hp: h.hp - spice * 2, maxHp: h.hp - spice * 2, gold: 99, deck: h.deck.map((id) => ({ id, up: false, uid: uid++ })), charms: [], act: 0, floor: 0, spice, choices: [], elites: 0, bosses: 0, fights: 0, nextUid: uid };
+      const bonus = takeBoost('cash') ? 100 : 0;
+      run = { hero: h.id, hp: h.hp - spice * 2, maxHp: h.hp - spice * 2, gold: 99 + bonus, deck: h.deck.map((id) => ({ id, up: false, uid: uid++ })), charms: [], act: 0, floor: 0, spice, choices: [], elites: 0, bosses: 0, fights: 0, nextUid: uid };
       run.choices = makeChoices();
       resetPerks();
       save.run = run; save.runs++; persist();
@@ -760,6 +763,7 @@ const game: GameModule = {
       return Math.round(((r.act * (FLOORS + 1) + r.floor) * 6 + r.elites * 15 + r.bosses * 40 + (won ? 120 : 0)) * (1 + 0.15 * r.spice));
     }
     function endRunScreen(won: boolean) {
+      roundOver(won, Math.min(3, run!.spice));
       const r = run!, before = lvl(), xp = runXp(won);
       save.xp += xp;
       if (won) { save.wins++; save.spice[r.hero] = Math.max(save.spice[r.hero] ?? -1, r.spice); }

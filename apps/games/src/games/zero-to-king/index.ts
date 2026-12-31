@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { gait } from '../../hub/blocky';
+import { onBoost } from '../../hub/boosts';
 import { drawJumper } from '../boing-up/jumper';
 import { makeSounds } from './audio';
 import { ASKS, BUY_AT, CASTLES, CASTLE_PEOPLE, KINGDOMS, RANKS, SHOP, kingdom, sizeOf, type ItemId, type KId } from './data';
@@ -65,6 +66,7 @@ const game: GameModule = {
       mix: (a, b, f) => (a.p !== b.p || Math.hypot(b.x - a.x, b.y - a.y) > 300 ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
     });
     friends.playing(true);
+    onBoost('cash', () => { if (!playing) return false; G.s.coins += 40; });
     friends.listen<{ p: string }>('favor', (from, d) => {
       if (!playing || d?.p !== G.place) return;
       G.s.coins += 3;

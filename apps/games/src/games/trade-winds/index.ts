@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { nameTag, together } from '../../net/together';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
+import { onBoost, pile } from '../../hub/boosts';
 
 /** Advanced mode's power cards. They last until you leave the game. */
 const CARDS: Card[] = [
@@ -320,6 +321,7 @@ const game: GameModule = {
       },
     });
     friends.playing(true);
+    onBoost('cash', () => { save.gold += pile(150, save.earned); persist(); renderHud(); });
     friends.listen<{ x: number; y: number; g: number }>('sunk', (from, d) => {
       const gold = Math.min(6000, Math.max(0, Math.round(Number(d?.g) || 0)));
       if (!gold || Math.hypot(d.x - px, d.y - py) > 900) return;
