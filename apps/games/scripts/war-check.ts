@@ -94,7 +94,7 @@ function war(n: number) {
 }
 { // extractors go up 1% each, and 20 drills start at 25 gold and double
   const { h, me } = war(2);
-  ok('each extractor costs 1% more', extCost(0) === 50 && extCost(100) === Math.round(50 * 1.01 ** 100), extCost(100));
+  ok('extractors start at 75 gold and each costs 1% more', extCost(0) === 75 && extCost(100) === Math.round(75 * 1.01 ** 100), extCost(100));
   me.gold = 1e9; h.act(me.id, 'ext', 10); h.act(me.id, 'ext');
   ok('buy one or ten', me.ext === 11, me.ext);
   let n = 0; while (!h.act(me.id, 'drill')) n++;

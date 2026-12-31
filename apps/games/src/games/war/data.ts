@@ -110,7 +110,9 @@ export const BASE_INCOME = 4;
 export const EXT_INCOME = 1.5;
 /** Tim: "extractors should increase by 1.0%": each one costs 1% more than the last. */
 export const EXT_GROW = 1.01;
-export const extCost = (n: number) => Math.round(50 * EXT_GROW ** n);
+/** Tim: "extractors cost 1.50x to start": the first one is 75 gold (it was 50). */
+export const EXT_START = 75;
+export const extCost = (n: number) => Math.round(EXT_START * EXT_GROW ** n);
 /** Price of the next `count` extractors for someone who has `n`, with their banner's discount. */
 export function extPrice(n: number, banner: number, count = 1) {
   let sum = 0;
