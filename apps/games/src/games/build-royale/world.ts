@@ -14,6 +14,8 @@ export type Biome = 'grass' | 'snow' | 'desert' | 'sand' | 'mush' | 'farm' | 'ci
 export interface Place { name: string; icon: string; x: number; z: number; r: number; biome: Biome; y: number }
 
 export const ISLAND_R = 185, EDGE = 214, SWIM_Y = -0.9;
+/** Hunt's island is this much longer and wider, so 5 times bigger, and so is every place on it. Its houses are twice the size. */
+export const HUNT_SCALE = Math.sqrt(5), HUNT_HOUSE = 2;
 export const PLAYER_R = 0.35, PLAYER_H = 1.75, LOW_H = 1.15, STEP_UP = 0.7;
 export const GRAV = 22, JUMP = 8;
 /** How far above your feet a ledge can be for you to climb onto it. A jump plus this is just under one wall. */
@@ -71,8 +73,6 @@ function shape(x: number, z: number) {
   return h;
 }
 
-export const GRID = 2.5, GN = Math.ceil((EDGE * 2 + 60) / GRID), GHALF = (GN * GRID) / 2;
-
 /** Which kind of land this is, for its color and its trees. */
 export function biomeAt(x: number, z: number): Biome {
   let best: Biome = 'grass', bd = 1;
@@ -103,86 +103,106 @@ class Builder {
   /** Every staircase, for the checks: where it starts, which way it goes, how many steps, how wide, and its ground. */
   flights: { x: number; z: number; dx: number; dz: number; n: number; w: number; y: number }[] = [];
   y = 0;
-  constructor(public h: (x: number, z: number) => number, public r: () => number) {}
+  /** How much structures (walls, piers, giant mushrooms) grow. 1 for loose things like crates, which stay their size. */
+  private q: number;
+  /** Bigger places get more things in them. */
+  many = 1;
+  /** Everything is placed in the normal island's meters. S spreads it out, H makes houses bigger. h: the ground there. */
+  constructor(public h: (x: number, z: number) => number, public r: () => number, private S = 1, private H = 1) { this.q = S; }
 
-  box(x: number, z: number, w: number, d: number, h: number, c: string, up = 0, k: Shape = 'box') {
+  box(x: number, z: number, w: number, d: number, h: number, c: string, up = 0, k: Shape = 'box') { const q = this.q; this.put(x * this.S, z * this.S, w * q, d * q, h * q, c, up * q, k); }
+  /** A box in real meters. */
+  private put(x: number, z: number, w: number, d: number, h: number, c: string, up = 0, k: Shape = 'box') {
     const y0 = this.y + up;
     this.boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y0, y1: y0 + h, k, c });
   }
-  crate(x: number, z: number, s = 1.3, stack = 1) { for (let i = 0; i < stack; i++) this.box(x, z, s, s, s, '#c08a4c', i * s, 'crate'); }
-  chest(x: number, z: number, up = 0) { this.chests.push([x, this.y + up, z]); }
-  spot(x: number, z: number, up = 0) { this.spots.push([x, this.y + up, z]); }
-  car(x: number, z: number, along: boolean, c: string) { this.box(x, z, along ? 4.2 : 1.9, along ? 1.9 : 4.2, 1.45, c, 0, 'car'); }
+  crate(x: number, z: number, s = 1.3, stack = 1) { for (let i = 0; i < stack; i++) this.put(x * this.S, z * this.S, s, s, s, '#c08a4c', i * s, 'crate'); }
+  chest(x: number, z: number, up = 0) { this.chests.push([x * this.S, this.y + up * this.q, z * this.S]); }
+  spot(x: number, z: number, up = 0) { this.spots.push([x * this.S, this.y + up * this.q, z * this.S]); }
+  pad(x: number, z: number) { this.pads.push([x * this.S, this.y, z * this.S]); }
+  car(x: number, z: number, along: boolean, c: string) { this.put(x * this.S, z * this.S, along ? 4.2 : 1.9, along ? 1.9 : 4.2, 1.45, c, 0, 'car'); }
   tree(x: number, z: number, k: Tree, h: number) {
     const y = this.h(x, z) - 0.3, w = k === 'cactus' ? 0.75 : k === 'mush' ? 0.9 : 0.6;
+    x *= this.S; z *= this.S;
     this.boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - w / 2, z1: z + w / 2, y0: y, y1: y + h, k: 'trunk', c: '' });
     this.trees.push({ x, y, z, h, k });
   }
   rock(x: number, z: number, r: number, c = '#8f8c88') {
     const y = this.h(x, z) - 0.4;
+    x *= this.S; z *= this.S;
     this.boxes.push({ x0: x - r, x1: x + r, z0: z - r * 0.85, z1: z + r * 0.85, y0: y, y1: y + r * 1.35 + 0.4, k: 'rock', c });
   }
 
-  stairs(x: number, z: number, dx: number, dz: number, n: number, w: number, c: string) {
+  private stairs(x: number, z: number, dx: number, dz: number, n: number, w: number, c: string) {
     this.flights.push({ x, z, dx, dz, n, w, y: this.y });
-    for (let i = 0; i < n; i++) this.box(x + dx * (i + 0.5) * 0.75, z + dz * (i + 0.5) * 0.75, dx ? 0.75 : w, dz ? 0.75 : w, (i + 1) * 0.5, c);
+    for (let i = 0; i < n; i++) this.put(x + dx * (i + 0.5) * 0.75, z + dz * (i + 0.5) * 0.75, dx ? 0.75 : w, dz ? 0.75 : w, (i + 1) * 0.5, c);
   }
 
   /** A house: doors on two sides, windows on the others, a flat roof with stairs up the outside, a chest inside. */
   house(x: number, z: number, w: number, d: number, h: number, doors: 'ns' | 'ew', c: string, roof: string, stairs = true) {
-    const t = 0.35;
+    const t = 0.35, H = this.H;
+    x *= this.S; z *= this.S; w *= H; d *= H; h *= H;
     for (const s of ['n', 's', 'e', 'w']) {
       const alongX = s === 'n' || s === 's', len = (alongX ? w : d) + t;
       const cx = s === 'e' ? x + w / 2 : s === 'w' ? x - w / 2 : x, cz = s === 's' ? z + d / 2 : s === 'n' ? z - d / 2 : z;
-      const door = doors.includes(s), gap = door ? 1.9 : 1.7, lo = door ? 0 : 1, hi = door ? 2.4 : 2.2;
+      const door = doors.includes(s), gap = (door ? 1.9 : 1.7) * H, lo = door ? 0 : 1, hi = (door ? 2.4 : 2.2) * H;
       const part = (len - gap) / 2;
-      for (const g of [-1, 1]) { const o = g * (gap / 2 + part / 2); this.box(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? part : t, alongX ? t : part, h, c); }
+      for (const g of [-1, 1]) { const o = g * (gap / 2 + part / 2); this.put(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? part : t, alongX ? t : part, h, c); }
       if (door && part > 2.2) for (const g of [-1, 1]) for (const [w2, h2, up, th, cc] of [[1.5, 1.3, 1.1, 0.14, '#fbf7ec'], [1.2, 1, 1.25, 0.2, '#8fd8f5'], [0.1, 1, 1.25, 0.26, '#fbf7ec']] as const) {
         const o = g * (gap / 2 + part / 2);
-        this.box(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? w2 : t + th, alongX ? t + th : w2, h2, cc, up);
+        const lw = cc === '#fbf7ec' && w2 < 1 ? w2 : w2 * H;
+        this.put(alongX ? cx + o : cx, alongX ? cz : cz + o, alongX ? lw : t + th, alongX ? t + th : lw, h2 * H, cc, up * H);
         this.deco.push(this.boxes.pop()!);
       }
-      if (lo) this.box(cx, cz, alongX ? gap : t, alongX ? t : gap, lo, c);
-      this.box(cx, cz, alongX ? gap : t, alongX ? t : gap, h - hi, c, hi);
+      if (lo) this.put(cx, cz, alongX ? gap : t, alongX ? t : gap, lo, c);
+      this.put(cx, cz, alongX ? gap : t, alongX ? t : gap, h - hi, c, hi);
     }
-    this.box(x, z, w + 0.9, d + 0.9, 0.3, roof, h);
-    this.chest(x + w * 0.27, z - d * 0.27);
-    this.spot(x - w * 0.25, z + d * 0.2);
+    this.put(x, z, w + 0.9, d + 0.9, 0.3, roof, h);
+    const chest = (u: number, v: number) => this.chests.push([x + w * u, this.y, z + d * v]), spot = (u: number, v: number, up = 0) => this.spots.push([x + w * u, this.y + up, z + d * v]);
+    chest(0.27, -0.27); spot(-0.25, 0.2);
+    // a bigger house has more in it, and something to hide behind
+    if (H > 1) { chest(-0.3, 0.32); spot(0.3, 0.28); spot(-0.3, -0.3); this.put(x + w * 0.06, z + d * 0.1, 1.5, 1.5, 1.5, '#c08a4c', 0, 'crate'); this.put(x - w * 0.12, z - d * 0.12, 1.3, 1.3, 1.3, '#c08a4c', 0, 'crate'); }
     if (stairs) {
-      const n = Math.round(h / 0.5), up = doors === 'ns' ? -1 : 1;
+      const n = Math.round(h / 0.5), up = doors === 'ns' ? -1 : 1, sw = 1.3 * H, out = 0.45 + sw / 2;
       // beside a wall without a door, ending level with the roof
-      if (up < 0) this.stairs(x + w / 2 + 1.1, z - d / 2 + n * 0.75, 0, -1, n, 1.3, roof);
-      else this.stairs(x - w / 2 + n * 0.75, z + d / 2 + 1.1, -1, 0, n, 1.3, roof);
-      this.spot(x - w / 4, z - d / 4, h + 0.3);
+      if (up < 0) this.stairs(x + w / 2 + out, z - d / 2 + n * 0.75, 0, -1, n, sw, roof);
+      else this.stairs(x - w / 2 + n * 0.75, z + d / 2 + out, -1, 0, n, sw, roof);
+      spot(-0.25, -0.25, h + 0.3);
     }
   }
 
   /** A lookout on four posts with stairs and something good on top. */
   tower(x: number, z: number, h: number, c: string, top: string) {
-    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(x + px * 1.7, z + pz * 1.7, 0.5, 0.5, h, c);
-    this.box(x, z, 4.4, 4.4, 0.3, top, h);
-    for (const s of [-1, 1]) this.box(x, z + s * 2.1, 4.4, 0.2, 0.8, c, h + 0.3);
-    this.box(x - 2.1, z, 0.2, 4.4, 0.8, c, h + 0.3);
+    const H = this.H, w = 4.4 * H;
+    x *= this.S; z *= this.S; h *= H;
+    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.put(x + px * 1.7 * H, z + pz * 1.7 * H, 0.5 * H, 0.5 * H, h, c);
+    this.put(x, z, w, w, 0.3, top, h);
+    for (const s of [-1, 1]) this.put(x, z + s * (w / 2 - 0.1), w, 0.2, 0.8, c, h + 0.3);
+    this.put(x - (w / 2 - 0.1), z, 0.2, w, 0.8, c, h + 0.3);
     const n = Math.round(h / 0.5);
-    this.stairs(x + 2.95, z - 1 + n * 0.75, 0, -1, n, 1.4, top);
-    this.chest(x - 0.9, z, h + 0.3);
+    this.stairs(x + 2.95 * H, z - H + n * 0.75, 0, -1, n, 1.4 * H, top);
+    this.chests.push([x - 0.9 * H, this.y + h + 0.3, z]);
   }
 
   clear(x: number, z: number, m = 1.2) {
+    x *= this.S; z *= this.S;
     for (const b of this.boxes) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) return false;
     return true;
   }
   /** n of something at clear places inside a circle. */
   scatter(n: number, cx: number, cz: number, r0: number, r1: number, f: (x: number, z: number) => void, m = 2) {
-    for (let i = 0; i < n; i++) for (let k = 0; k < 30; k++) {
+    this.q = 1;
+    for (let i = 0; i < Math.round(n * this.many); i++) for (let k = 0; k < 30; k++) {
       const a = this.r() * Math.PI * 2, d = Math.sqrt(r0 * r0 + this.r() * (r1 * r1 - r0 * r0));
       const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
       if (this.clear(x, z, m) && this.h(x, z) > 0.6) { f(x, z); break; }
     }
+    this.q = this.S;
   }
 }
 
-function build(b: Builder) {
+function build(b: Builder, S: number) {
+  b.many = S > 1 ? 3 : 1;
   const r = b.r, at = (i: number) => { const p = PLACES[i]; b.y = p.y; return p; };
   const pickOf = <T,>(l: T[]) => l[Math.floor(r() * l.length)];
   {
@@ -252,7 +272,7 @@ function build(b: Builder) {
   {
     const p = at(8); // Boing Hollow: giant mushrooms; the red pads fling you into the air
     for (const [x, z, h] of [[-9, -7, 3], [8, -10, 4.5], [12, 8, 3.5], [-6, 11, 5], [-17, 4, 4]] as const) { b.box(p.x + x, p.z + z, 1.5, 1.5, h, '#f1e7d6', 0, 'barrel'); b.box(p.x + x, p.z + z, 6, 6, 1.1, h % 1 ? '#e2574c' : '#f0a63c', h, 'cap'); b.spot(p.x + x, p.z + z, h + 1.1); }
-    for (const [x, z] of [[0, 0], [15, -2], [-13, -13], [2, 18], [-15, 13], [2, -17]]) b.pads.push([p.x + x, p.y, p.z + z]);
+    for (const [x, z] of [[0, 0], [15, -2], [-13, -13], [2, 18], [-15, 13], [2, -17]]) b.pad(p.x + x, p.z + z);
     b.house(p.x + 1, p.z + 7, 6, 6, 3, 'ew', '#f1e7d6', '#e2574c', false);
     b.chest(p.x - 9, p.z - 3); b.chest(p.x + 8, p.z - 6); b.scatter(9, p.x, p.z, 3, 23, (x, z) => b.spot(x, z), 1);
   }
@@ -271,6 +291,7 @@ function build(b: Builder) {
     let lo = b.y; for (const [u, v] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) lo = Math.min(lo, b.h(x + u, z + v));
     b.y = lo; b.house(x, z, 7, 6, 3.5, 'ns', c, f, false);
   }
+  b.many = S * S;
   // the wilds: trees, rocks, chests and loot
   const inTown = (x: number, z: number) => PLACES.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 1);
   b.scatter(520, 0, 0, 10, 178, (x, z) => {
@@ -291,17 +312,29 @@ const cellKey = (cx: number, cz: number) => (cx + 500) * 1000 + cz + 500;
 export class World {
   boxes: Box[]; deco: Box[]; trees: TreeAt[]; chests: [number, number, number][]; spots: [number, number, number][]; pads: [number, number, number][];
   flights: Builder['flights'];
-  heights = new Float32Array((GN + 1) * (GN + 1));
+  /** The ground's grid: how big its squares are, how many there are along a side, and half of how wide it is. */
+  gs: number; gn: number; gh: number;
+  heights: Float32Array;
+  /** How far from the middle anyone can go. */
+  edge: number;
+  places: Place[];
+  /** How hard the red pads fling you. */
+  padV: number;
   private grid = new Map<number, number[]>();
   /** What people have built this round. */
   builds = new Builds();
   /** The built piece the last ray() or solid() ended at, if it was one. */
   lastHit: Piece | null = null;
 
-  constructor() {
-    for (let j = 0; j <= GN; j++) for (let i = 0; i <= GN; i++) this.heights[j * (GN + 1) + i] = shape(i * GRID - GHALF, j * GRID - GHALF);
-    const b = new Builder((x, z) => this.height(x, z), rng(4242));
-    build(b);
+  /** S: how much longer and wider than the normal island it is. H: how much bigger its houses are. */
+  constructor(public S = 1, H = 1) {
+    this.edge = EDGE * S; this.padV = 19 * Math.sqrt(S);
+    this.places = PLACES.map((p) => ({ ...p, x: p.x * S, z: p.z * S, r: p.r * S }));
+    const gs = this.gs = S > 1 ? 4 : 2.5, gn = this.gn = Math.ceil((this.edge * 2 + 60) / gs), gh = this.gh = (gn * gs) / 2;
+    this.heights = new Float32Array((gn + 1) * (gn + 1));
+    for (let j = 0; j <= gn; j++) for (let i = 0; i <= gn; i++) this.heights[j * (gn + 1) + i] = shape((i * gs - gh) / S, (j * gs - gh) / S);
+    const b = new Builder((x, z) => this.height(x * S, z * S), rng(4242), S, H);
+    build(b, S);
     this.boxes = b.boxes; this.deco = b.deco; this.trees = b.trees; this.pads = b.pads; this.flights = b.flights;
     this.boxes.forEach((bx, i) => {
       for (let cx = Math.floor((bx.x0 - 1) / CELL); cx <= Math.floor((bx.x1 + 1) / CELL); cx++) for (let cz = Math.floor((bx.z0 - 1) / CELL); cz <= Math.floor((bx.z1 + 1) / CELL); cz++) {
@@ -316,10 +349,13 @@ export class World {
 
   private near(x: number, z: number) { return this.grid.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE; }
 
+  biome(x: number, z: number) { return biomeAt(x / this.S, z / this.S); }
+
   boxesAt(x: number, z: number) { return this.near(x, z).map((i) => this.boxes[i]).filter((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); }
 
   /** The height of the ground, not counting boxes (below 0 is under the sea). Matches the drawn triangles. */
   height(x: number, z: number) {
+    const { gs: GRID, gn: GN, gh: GHALF } = this;
     const gx = Math.max(0, Math.min(GN - 0.001, (x + GHALF) / GRID)), gz = Math.max(0, Math.min(GN - 0.001, (z + GHALF) / GRID));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, o = j * (GN + 1) + i, h = this.heights;
     const a = h[o], b = h[o + 1], c = h[o + GN + 1], d = h[o + GN + 2];
@@ -345,7 +381,7 @@ export class World {
 
   /** Would a person with feet at y bump into something at (x, z)? */
   blocked(x: number, z: number, y: number, r = PLAYER_R, h = PLAYER_H) {
-    if (x * x + z * z > EDGE * EDGE) return true;
+    if (x * x + z * z > this.edge * this.edge) return true;
     for (const i of this.near(x, z)) {
       const b = this.boxes[i];
       if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r && b.y1 > y + STEP_UP && b.y0 < y + h) return true;
@@ -442,13 +478,13 @@ export class World {
   }
 
   /** The name of the place at (x, z), or ''. */
-  placeAt(x: number, z: number) { return PLACES.find((p) => Math.hypot(x - p.x, z - p.z) < p.r + 6) ?? null; }
+  placeAt(x: number, z: number) { return this.places.find((p) => Math.hypot(x - p.x, z - p.z) < p.r + 6) ?? null; }
 }
 const NONE: number[] = [];
 
-let shared: World | null = null;
-/** The island never changes, so the host and the screen share one. */
-export const island = () => (shared ??= new World());
+let shared: World | null = null, sharedBig: World | null = null;
+/** The islands never change, so the host and the screen share them. big: the one for Hunt. */
+export const island = (big = false) => (big ? (sharedBig ??= new World(HUNT_SCALE, HUNT_HOUSE)) : (shared ??= new World()));
 
 export interface Body { x: number; y: number; z: number; vy: number; ground: boolean; climb?: { x0: number; y0: number; z0: number; x: number; y: number; z: number; t: number } | null; /** Crouching or sliding. */ low?: boolean }
 const tall = (b: Body) => (b.low ? LOW_H : PLAYER_H);
@@ -522,7 +558,7 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
   }
   const f = w.floorAt(b.x, b.z, b.y);
   let pad = false;
-  if (b.ground) for (const [px, py, pz] of w.pads) if (Math.abs(b.y - py) < 0.8 && Math.hypot(b.x - px, b.z - pz) < 1.3) { b.vy = 19; b.ground = false; pad = true; }
+  if (b.ground) for (const [px, py, pz] of w.pads) if (Math.abs(b.y - py) < 0.8 && Math.hypot(b.x - px, b.z - pz) < 1.3) { b.vy = w.padV; b.ground = false; pad = true; }
   if (!pad && jump && b.ground) { b.vy = JUMP; b.ground = false; }
   if (b.ground && b.vy <= 0 && b.y - f < STEP_UP) { b.y = f; b.vy = 0; return pad; }
   b.vy -= GRAV * dt;
@@ -542,7 +578,7 @@ export function fly(w: World, b: Body, yaw: number, pitch: number, fwd: number, 
   if (l > 1) { x /= l; y /= l; z /= l; }
   b.x += x * speed * dt; b.z += z * speed * dt; b.y += y * speed * dt;
   const d = Math.hypot(b.x, b.z), low = Math.max(0, w.height(b.x, b.z)) + SKY_LOW;
-  if (d > EDGE) { b.x *= EDGE / d; b.z *= EDGE / d; }
+  if (d > w.edge) { b.x *= w.edge / d; b.z *= w.edge / d; }
   // floats up into the sky first, and over hills
   if (b.y < low) b.y = Math.min(low, b.y + (24 + speed) * dt);
   b.y = Math.min(SKY_TOP, b.y); b.vy = 0; b.ground = false; b.climb = null; b.low = false;
@@ -582,7 +618,7 @@ export function fall(w: World, b: Body, mode: number, mx: number, mz: number, fa
   const nx = b.x + mx * sp * dt, nz = b.z + mz * sp * dt;
   // the wave starts out past the edge, where you can only fly closer
   const d = Math.hypot(nx, nz);
-  if (d > EDGE ? d < Math.hypot(b.x, b.z) : !w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
+  if (d > w.edge ? d < Math.hypot(b.x, b.z) : !w.blocked(nx, nz, b.y)) { b.x = nx; b.z = nz; }
   const f = w.floorAt(b.x, b.z, b.y);
   if (mode === MODE.fling) b.vy -= GRAV * dt;
   else b.vy += ((mode === MODE.dive ? (fast ? -34 : -22) : -5.5) - b.vy) * Math.min(1, dt * 3.5);
