@@ -11,7 +11,7 @@ import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { together } from '../../net/together';
 import { makeAudio } from './audio';
 import { Render, short, type Friend } from './render';
-import { buy, clean, costOf, LASER, mostOf, needFor, perClick, RUN0, Sim, under, WALK, type Cause, type Ware } from './sim';
+import { buy, clean, costOf, JUMP0, jumpHeight, LASER, mostOf, perBounce, needFor, perClick, RUN0, Sim, under, WALK, type Cause, type Many, type Ware } from './sim';
 import { keyboardOf, PER } from './world';
 
 const ID = 'keyboard-escape', SAVE = 'keyboard-escape-v1', MUTE = 'keyboard-escape-mute';
@@ -28,7 +28,7 @@ const game: GameModule = {
     root.innerHTML = `<div class="ke">
       <canvas></canvas><div class="ke-floats"></div>
       <div class="ke-hud" hidden>
-        <div class="ke-stats"><b class="ke-speed"></b><small class="ke-sticky" hidden></small><span class="ke-caps"></span></div>
+        <div class="ke-stats"><b class="ke-speed"></b><small class="ke-jump"></small><small class="ke-sticky" hidden></small><span class="ke-caps"></span></div>
         <div class="ke-goal"></div><div class="ke-mirror" hidden></div>
         <div class="ke-room"><button data-a="shop">🛒 Shop</button><button data-a="speeds">🎚️ My speeds</button></div>
         <div class="ke-run" hidden><button data-a="less" aria-label="Slower">−</button><div class="ke-slots"></div><button data-a="more" aria-label="Faster">+</button></div>
@@ -40,7 +40,7 @@ const game: GameModule = {
       <div class="ke-dim" hidden><div class="ke-card"></div></div>
     </div>`;
     const el = root.querySelector<HTMLElement>('.ke')!, $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
-    const canvas = $<HTMLCanvasElement>('canvas'), floats = $('.ke-floats'), hud = $('.ke-hud'), title = $('.ke-title'), dim = $('.ke-dim'), card = $('.ke-card'), stick = $('.ke-stick'), speedEl = $('.ke-speed'), stickyEl = $('.ke-sticky'), capsEl = $('.ke-caps'), goal = $('.ke-goal'), mirror = $('.ke-mirror'), slotsEl = $('.ke-slots'), runEl = $('.ke-run'), room = $('.ke-room'), homeBtn = $('[data-a=home]'), goBtn = $('[data-a=go]'), jumpBtn = $('[data-a=jump]');
+    const canvas = $<HTMLCanvasElement>('canvas'), floats = $('.ke-floats'), hud = $('.ke-hud'), title = $('.ke-title'), dim = $('.ke-dim'), card = $('.ke-card'), stick = $('.ke-stick'), speedEl = $('.ke-speed'), stickyEl = $('.ke-sticky'), jumpEl = $('.ke-jump'), capsEl = $('.ke-caps'), goal = $('.ke-goal'), mirror = $('.ke-mirror'), slotsEl = $('.ke-slots'), runEl = $('.ke-run'), room = $('.ke-room'), homeBtn = $('[data-a=home]'), goBtn = $('[data-a=go]'), jumpBtn = $('[data-a=jump]');
     let muted = localStorage.getItem(MUTE) === '1', playing = false, page: '' | 'how' | 'shop' | 'speeds' = '';
     const audio = makeAudio(() => muted);
     let old: unknown = null; try { old = JSON.parse(localStorage.getItem(SAVE) ?? 'null'); } catch { /* start fresh */ }
@@ -65,7 +65,7 @@ const game: GameModule = {
     function open(p: typeof page) { page = p; dim.hidden = !p; release(); if (p) { paint(); card.scrollTop = 0; } }
     const head = (t: string) => `<button class="ke-x" data-a="close" aria-label="Close">✕</button><h2>${t}</h2>`;
     function ware(w: Ware, icon: string, name: string, note: string, have: string, many = false) {
-      const one = (n: number, t: string) => { const c = costOf(save, w, n); return `<button data-buy="${w}" data-n="${n}" ${save.caps < c || n < 1 ? 'disabled' : ''}><b>${t}</b>🪙 ${short(c)}</button>`; }, most = many ? mostOf(save, w as 'rate' | 'click') : 0;
+      const one = (n: number, t: string) => { const c = costOf(save, w, n); return `<button data-buy="${w}" data-n="${n}" ${save.caps < c || n < 1 ? 'disabled' : ''}><b>${t}</b>🪙 ${short(c)}</button>`; }, most = many ? mostOf(save, w as Many) : 0;
       return `<div class="ke-ware"><i>${icon}</i><div><b>${name}</b><p>${note}</p>${have ? `<em>${have}</em>` : ''}</div><div class="ke-buy">${have === 'Yours!' ? '✅' : one(1, 'Buy') + (many && most >= 10 ? one(10, '×10') : '') + (many && most > 1 && most !== 10 ? one(most, `Max ×${short(most)}`) : '')}</div></div>`;
     }
     function paint() {
@@ -75,12 +75,13 @@ const game: GameModule = {
         <p>🪙 Every stage you finish gives <b>gold</b>. Higher stages give <b>more gold</b>!</p>
         <p>🏃 Walking is always 100. Running starts at 165. Buy the <b>treadmill</b> in the shop and stand on it to get faster. <b>Click</b> on it for a bonus!</p>
         <p>🤸 <b>Trampolines</b> bounce you up to the high keys. Press jump just before you land to go even <b>higher</b>.</p>
+        <p>🦘 Bounce on the <b>trampoline in the training room</b> to train your jump. Press jump in time for more. Then <b>hold</b> jump to go all the way up, or tap it for a small jump.</p>
         <p>🎚️ Too fast to land? Pick one of your <b>4 speeds</b>. 🍯 <b>Sticky points</b> help you stop.</p>
         <p class="for-keys"><b>WASD or arrows</b> move. <b>Space</b> jumps. Hold <b>Shift, Q or E</b> to run. <b>1 to 4</b> pick a speed, <b>5</b> is MAX, <b>− and +</b> change it.</p>
         <p class="for-touch"><b>Drag</b> on the left to move. <b>🏃 RUN</b> turns running on and off, <b>⬆️ JUMP</b> jumps.</p><div class="ke-row"><button class="ke-big" data-a="close">OK</button></div>`;
       if (page === 'shop') card.innerHTML = `${head('Shop')}<p class="ke-have">🪙 <b>${short(save.caps)}</b> gold</p>${!save.has
-        ? ware('mill', '🏃', 'Treadmill', 'Stand on it to get faster: 1 point of speed every second. Click for more!', '') + '<p>Upgrades come after the treadmill. You get gold for every stage you finish, and higher stages give more.</p>'
-        : ware('rate', '⚡', '+1 speed a second', 'As many as you want!', `Now ${short(save.rate)} a second`, true) + ware('click', '👆', '+25% per click', 'Each click on the treadmill gives more.', `Now ${short(perClick(save))} a click`, true) + ware('start', '🍯', 'Start sticky', 'The treadmill gives 0.1 sticky points a second too. They help you stop quickly.', save.start ? 'Yours!' : '')}`;
+        ? ware('mill', '🏃', 'Treadmill', 'Stand on it to get faster: 1 point of speed every second. Click for more!', '') + '<p>Treadmill upgrades come after you buy it. You get gold for every stage you finish, and higher stages give more.</p>'
+        : ware('rate', '⚡', '+1 speed a second', 'As many as you want!', `Now ${short(save.rate)} a second`, true) + ware('click', '👆', '+25% per click', 'Each click on the treadmill gives more.', `Now ${short(perClick(save))} a click`, true) + ware('start', '🍯', 'Start sticky', 'The treadmill gives 0.1 sticky points a second too. They help you stop quickly.', save.start ? 'Yours!' : '')}${ware('bounce', '🦘', '+1 jump a bounce', 'Bounce on the trampoline in the training room to jump higher.', `Now ${short(perBounce(save, false))} a bounce`, true)}${ware('spring', '🤸', '+25% per timed jump', 'Press jump just before you land on the trampoline to get more.', `Now ${short(perBounce(save, true))} a timed jump`, true)}`;
       if (page === 'speeds') card.innerHTML = `${head('My speeds')}<p>Pick 4 speeds under your top speed (<b>${short(save.max)}</b>). Use them when you need to land on small keys.</p>${save.slots.map((v, i) => `<label class="ke-set"><b>${i + 1}</b><input type="range" min="0" max="1000" value="${Math.round(toBar(v))}" data-slot="${i}" aria-label="Speed ${i + 1}"><input type="number" inputmode="numeric" min="10" max="${Math.ceil(save.max) - 1}" value="${v}" data-slot="${i}" aria-label="Speed ${i + 1} in points"></label>`).join('')}<div class="ke-row"><button class="ke-big" data-a="close">Done</button></div>`;
     }
     // the bar is finer at the slow end, because top speeds get huge
@@ -100,6 +101,7 @@ const game: GameModule = {
       for (const e of sim.events.splice(0)) {
         if (e.k === 'jump') audio.play('jump');
         if (e.k === 'land') { audio.play('land'); if (sim.moving > 14) gfx.bump(0.12); }
+        if (e.k === 'boing' && e.n) { float(`+${short(e.n)} 🦘`, e.timed, 1.2); gameEvent('score'); recordBest(ID, 'Highest jump (cm)', Math.round(jumpHeight(save.jump) * 100)); }
         if (e.k === 'boing') { audio.play('boing'); gfx.puff(sim.x, sim.y + 0.1, sim.d, '#ffe14a', 6, 4, 0.16); }
         if (e.k === 'cap') { audio.play('cap'); float(`+${short(e.n)}`); gfx.puff(sim.x, sim.y + 1, sim.d, '#ffd23f', 5, 4, 0.16); gameEvent('coin'); }
         if (e.k === 'stage') { audio.play('stage'); float(`Stage ${e.n} ✓  +${short(e.pay)} 🪙`, true); gameEvent('score'); recordStat(ID, 'Stages finished'); recordBest(ID, 'Farthest stage', e.n + 1); if (e.n % 5 === 0) offerCards('Checkpoint! Pick a card', CARDS, (id) => { if (id === 'life') sim.boost.lives++; }); }
@@ -130,18 +132,18 @@ const game: GameModule = {
     // ---------- controls ----------
     const keys = new Set<string>(), DIR: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1] }, RUN = ['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'];
     let drag: { id: number; x: number; y: number; dx: number; dy: number; at: number; far: boolean } | null = null, goOn = false;
-    function release() { keys.clear(); drag = null; stick.hidden = true; }
+    function release() { keys.clear(); sim.hold = false; drag = null; stick.hidden = true; }
     const train = () => { const n = sim.click(); if (n) { audio.play('click'); float(`+${short(n)}`, n >= 50, 2.4); gameEvent('score'); } return n > 0; };
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.matches?.('input, textarea') || e.ctrlKey || e.metaKey) return;
       if (!playing) { if (!page && (e.code === 'Enter' || e.code === 'Space') && !e.repeat && !(e.target as HTMLElement).closest?.('button')) { e.preventDefault(); audio.unlock(); play(); } return; }
       if (page) return;
       if (DIR[e.code] || RUN.includes(e.code)) { keys.add(e.code); e.preventDefault(); audio.unlock(); }
-      if (e.code === 'Space') { e.preventDefault(); audio.unlock(); if (!e.repeat) sim.jump(); }
+      if (e.code === 'Space') { e.preventDefault(); audio.unlock(); if (!e.repeat) { sim.jump(); sim.hold = true; } }
       const n = /^(?:Digit|Numpad)([1-5])$/.exec(e.code); if (n && !e.repeat) pick(n[1] === '5' ? -1 : Number(n[1]) - 1);
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') change(-1); if (e.code === 'Equal' || e.code === 'NumpadAdd') change(1);
     };
-    const onUp = (e: KeyboardEvent) => { keys.delete(e.code); };
+    const onUp = (e: KeyboardEvent) => { keys.delete(e.code); if (e.code === 'Space') sim.hold = false; };
     const REACH = 46, knob = () => { (stick.firstElementChild as HTMLElement).style.transform = drag ? `translate(${drag.dx * REACH}px, ${drag.dy * REACH}px)` : ''; }, put = () => { if (!drag) return; const r = el.getBoundingClientRect(); stick.style.left = `${drag.x - r.left}px`; stick.style.top = `${drag.y - r.top}px`; };
     const onDown = (e: PointerEvent) => {
       audio.unlock(); if (!playing || page) return; if (train() && e.pointerType === 'mouse') return; if (drag || e.pointerType === 'mouse') return;
@@ -152,9 +154,9 @@ const game: GameModule = {
       if (l > 1.35) { drag.x += (x - (x / l) * 1.35) * REACH; drag.y += (y - (y / l) * 1.35) * REACH; put(); } if (l > 1) { x /= l; y /= l; } drag.dx = x; drag.dy = y; knob();
     };
     const onLift = (e: PointerEvent) => { if (drag?.id === e.pointerId) { drag = null; stick.hidden = true; } };
-    const onJump = (e: PointerEvent) => { e.preventDefault(); audio.unlock(); if (!page) sim.jump(); }, onGo = (e: PointerEvent) => { e.preventDefault(); audio.unlock(); goOn = !goOn; goBtn.classList.toggle('on', goOn); audio.play('tap'); };
+    const onJump = (e: PointerEvent) => { e.preventDefault(); audio.unlock(); if (page) return; sim.jump(); sim.hold = true; try { jumpBtn.setPointerCapture(e.pointerId); } catch { /* already gone */ } }, offJump = () => { sim.hold = false; }, onGo = (e: PointerEvent) => { e.preventDefault(); audio.unlock(); goOn = !goOn; goBtn.classList.toggle('on', goOn); audio.play('tap'); };
     window.addEventListener('keydown', onKey); window.addEventListener('keyup', onUp); window.addEventListener('blur', release);
-    canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onLift); canvas.addEventListener('pointercancel', onLift); jumpBtn.addEventListener('pointerdown', onJump); goBtn.addEventListener('pointerdown', onGo);
+    canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onLift); canvas.addEventListener('pointercancel', onLift); jumpBtn.addEventListener('pointerdown', onJump); jumpBtn.addEventListener('pointerup', offJump); jumpBtn.addEventListener('pointercancel', offJump); goBtn.addEventListener('pointerdown', onGo);
     const noMenu = (e: Event) => e.preventDefault(); el.addEventListener('contextmenu', noMenu);
     const fit = () => gfx.resize(el.clientWidth || 1, el.clientHeight || 1), ro = new ResizeObserver(fit); ro.observe(el); fit();
     const offChar = onCharacterChange(() => gfx.dress()), onHide = () => { if (document.hidden) { release(); keep(); } }; document.addEventListener('visibilitychange', onHide);
@@ -180,14 +182,14 @@ const game: GameModule = {
     function showHud(dt: number) {
       if ((hudT -= dt) > 0) return; hudT = 0.1;
       const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; }, run = sim.inRun;
-      set(speedEl, `⚡ ${short(save.max)}`); stickyEl.hidden = !save.sticky; set(stickyEl, `🍯 ${save.sticky < 1000 ? save.sticky.toFixed(1) : short(save.sticky)} sticky`); set(capsEl, `🪙 ${short(save.caps)}`);
+      set(speedEl, `⚡ ${short(save.max)}`); set(jumpEl, `🦘 ${short(save.jump)} jump`); stickyEl.hidden = !save.sticky; set(stickyEl, `🍯 ${save.sticky < 1000 ? save.sticky.toFixed(1) : short(save.sticky)} sticky`); set(capsEl, `🪙 ${short(save.caps)}`);
       room.hidden = run; runEl.hidden = !run; homeBtn.hidden = !run; friends.score(run ? sim.check : 0);
-      const left = PER - ((sim.at - 1) % PER); set(goal, run ? `Keyboard ${keyboardOf(sim.at)} · Stage ${sim.at} · ${left === 1 ? 'ESC key ahead!' : `ESC in ${left}`}` : sim.onMill ? `+${short(save.rate * sim.boost.train)} a second · +${short(perClick(save) * sim.boost.train)} a click` : !save.has ? `Treadmill: ${short(Math.min(save.caps, costOf(save, 'mill')))} of ${costOf(save, 'mill')} gold` : save.max < LASER ? `Farthest: stage ${save.best}` : 'Blue laser speed!');
+      const left = PER - ((sim.at - 1) % PER); set(goal, run ? `Keyboard ${keyboardOf(sim.at)} · Stage ${sim.at} · ${left === 1 ? 'ESC key ahead!' : `ESC in ${left}`}` : sim.onMill ? `+${short(save.rate * sim.boost.train)} a second · +${short(perClick(save) * sim.boost.train)} a click` : sim.onTramp ? `+${short(perBounce(save, false) * sim.boost.train)} a bounce · +${short(perBounce(save, true) * sim.boost.train)} if you jump in time` : !save.has ? `Treadmill: ${short(Math.min(save.caps, costOf(save, 'mill')))} of ${costOf(save, 'mill')} gold` : save.max < LASER ? `Farthest: stage ${save.best}` : 'Blue laser speed!');
       const key = `${save.slots.join()}|${sim.slot}|${short(save.max)}`; if (run && key !== slotsKey) { slotsKey = key; slotsEl.innerHTML = [...save.slots, save.max].map((v, i) => `<button data-pick="${i === 4 ? -1 : i}" class="${(i === 4 ? -1 : i) === sim.slot ? 'on' : ''}"><b>${i === 4 ? 'MAX' : i + 1}</b>${short(Math.floor(v))}</button>`).join(''); }
       if (page === 'shop' && sim.onMill) paint();
     }
     raf = requestAnimationFrame(frame);
-    if (import.meta.env.DEV || location.search.includes('ketest')) (window as unknown as { __ke: unknown }).__ke = { sim, gfx, play, friends, tick, open, WALK, RUN0, hold() { cancelAnimationFrame(raf); } };
+    if (import.meta.env.DEV || location.search.includes('ketest')) (window as unknown as { __ke: unknown }).__ke = { sim, gfx, play, friends, tick, open, WALK, RUN0, JUMP0, hold() { cancelAnimationFrame(raf); } };
 
     return () => {
       cancelAnimationFrame(raf); keep(); if (sim.inRun && sim.paid % PER >= 3) roundOver(false);

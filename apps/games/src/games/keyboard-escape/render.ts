@@ -94,6 +94,7 @@ export class Render {
     at(this.mill.all, L.mill.x, 0, L.mill.d); at(signWord('TREADMILL', 5.4), L.mill.x, 4.2, L.mill.d + 2.8);
     at(shop(), L.shop.x, 0, L.shop.d + 2.6); at(signWord('SHOP', 3.6), L.shop.x, 4.8, L.shop.d + 2.4); at(desk(), L.speeds.x, 0, L.speeds.d + 2.2); at(signWord('MY SPEEDS', 4.6), L.speeds.x, 2.9, L.speeds.d + 2.2);
     for (const p of [L.shop, L.speeds]) { const ring = new THREE.Mesh(new THREE.RingGeometry(p.r - 0.3, p.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.9 })); at(ring, p.x, 0.04, p.d); }
+    at(signWord('TRAMPOLINE', 4.6), L.tramp.x, 3.1, L.tramp.d + 2.6);
     const tag = signWord(`🔒 ${TREADMILL} gold\nbuy it in the shop`, 4.4, '#ffe14a'); this.price.add(tag); at(this.price, L.mill.x, 1.2, L.mill.d - 0.5); at(this.again, L.again.x, 0, L.again.d);
     this.scene.add(this.lobby);
   }
@@ -187,9 +188,9 @@ export class Render {
     for (let i = 0; i < BITS; i++) { const b = this.bit[i]; if (b.life <= 0 && b.size === 0) continue; b.life -= dt; b.vy -= 16 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.life <= 0) b.size = 0; this.o.position.set(b.x, b.y, b.z); this.o.rotation.set(b.life * 5, b.life * 7, 0); this.o.scale.setScalar(b.size * Math.min(1, Math.max(0, b.life) * 3)); this.o.updateMatrix(); this.bits.setMatrixAt(i, this.o.matrix); } this.bits.instanceMatrix.needsUpdate = true;
 
     // the camera stays behind you; the faster you go, the wider it sees
-    const tall = Math.max(0, 1 - this.wide), q = Math.min(1, sim.moving / 130), up = Math.max(-0.5, sim.y), want2 = up < 2 ? up * 0.45 : 0.9 + (up - 2) * 0.85, y = this.lift += (want2 - this.lift) * Math.min(1, dt * 10); this.fov += (50 + tall * 16 + q * 26 - this.fov) * Math.min(1, dt * 4);
+    const tall = Math.max(0, 1 - this.wide), q = Math.min(1, sim.moving / 130), up = Math.max(-0.5, sim.y), want2 = up < 2 ? up * 0.45 : 0.9 + (up - 2), y = this.lift += (want2 - this.lift) * Math.min(1, dt * 10); this.fov += (50 + tall * 16 + q * 26 - this.fov) * Math.min(1, dt * 4);
     if (Math.abs(this.camera.fov - this.fov) > 0.05) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
-    if (title) { const a = this.t * 0.1; this.v.set(Math.sin(a) * 9, 7.5 + tall * 3, 41 + tall * 9); this.look.set(0, 2.2, 10); } else { this.v.set(sim.x * 0.72, 5.6 + tall * 2.4 + y, -d + 9.4 + tall * 2.6); this.look.set(sim.x * 0.72, 0.9 + y, -d - 6.5); }
+    if (title) { const a = this.t * 0.1; this.v.set(Math.sin(a) * 9, 7.5 + tall * 3, 41 + tall * 9); this.look.set(0, 2.2, 10); } else { const over = Math.min(7, Math.max(0, y - 4) * 0.4); /* from high up you look down, to see where you land */ this.v.set(sim.x * 0.72, 5.6 + tall * 2.4 + y + over, -d + 9.4 + tall * 2.6); this.look.set(sim.x * 0.72, 0.9 + y - over * 0.75, -d - 6.5 + over * 0.5); }
     if (this.snap || Math.abs(this.cam.z - this.v.z) > 60) this.cam.copy(this.v); else { const k = Math.min(1, dt * 9); this.cam.x += (this.v.x - this.cam.x) * k; this.cam.y += (this.v.y - this.cam.y) * k; this.cam.z = title ? this.cam.z + (this.v.z - this.cam.z) * k : this.v.z; } this.snap = false;
     this.shake = Math.max(0, this.shake - dt * 1.6); const sh = this.shake * 0.45; this.camera.position.set(this.cam.x + (Math.random() - 0.5) * sh, this.cam.y + (Math.random() - 0.5) * sh, this.cam.z); this.camera.lookAt(this.look);
     const sz = title ? 20 : -d - 12; this.sun.position.set(-16, 40, sz + 22); this.sun.target.position.set(0, 0, sz); this.renderer.render(this.scene, this.camera);
