@@ -16,6 +16,7 @@ Served from this site, in `games/<name>/`:
 
 - Motorcycle Run!: `games/motorcycle-run/`
 - Destroy or Destruction: `games/destroy-or-destruction/`
+- Bounty Hunter: `games/bounty-hunter/`
 - Star Wars: `games/star-wars/`
 - Ice Cream Tower: `games/ice-cream-tower/`
 - Shark Tank Escape: `games/shark-tank-escape/`
