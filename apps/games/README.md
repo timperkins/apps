@@ -57,6 +57,7 @@ Tim's page: "In all games once you play and finish you get O-coins. You get more
 
 - **One balance for all games**, in `src/hub/ocoins.ts`. It works for guests, and goes along with a profile's cloud saves.
 - **Getting them** (`src/hub/ocoinpay.ts`): `payFor()` has the numbers. A finished round pays a prize plus 3 a minute, more for a win, and more again for medium, hard and super hard bots. Leaving a game pays for the time you played, so a game that never ends pays too. Only time you're really playing counts (not menus, a hidden tab, or a game left alone for a minute).
+- Cheat: on the page where you choose a game, press O and P (together or one right after the other) for 30 O-coins, as often as you like, but not while typing. Never shown in help or the updates list.
 - **A new game** calls `roundOver(won, level)` from `src/hub/ocoins.ts` when a round ends (level: 0 easy or no bots, 1 medium, 2 hard, 3 super hard). `gameFinished()` and `recordResult()` count as well, and `ENDS` in `ocoinpay.ts` lists games whose profile stats already say it. The same end told twice within a second pays once. With none of these, the game pays when you leave.
 - **The shop** (`src/hub/shop.ts`) opens from the O-coins on the first page, and in a game from the Esc menu or the 🧩 page.
 - **One-time boosts** (`src/hub/boosts.ts`): `BOOSTS` lists what each game sells. A game with rounds asks `takeBoost('ammo')` when a round starts, and a game that never ends has `onBoost('cash', …)`, which runs right away. The boost is used up then. Double O-coins works in every game.
