@@ -6,7 +6,7 @@ import { OutlineEffect } from 'three/examples/jsm/effects/OutlineEffect.js';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import { buildAmmo, buildBoard, buildChute, buildCloud, buildCrown, buildDrop, buildIsland, buildPiece, buildTsunami, buildWave, buildWeapon, skyTexture, toon, type ChestV } from './models';
-import { KIND, PIECE_HP, TILE, cells, partsOf, topOf, type Piece, type Spec } from './builds';
+import { BASE_RANGE, KIND, PIECE_HP, TILE, cells, partsOf, topOf, type Piece, type Spec } from './builds';
 import { LOOT, LS, PR, RARITY, TEAM, WEAPONS, maxHp } from './sim';
 import { LOW, MODE, isLow, island, surfAt, waveY, type Surf, type World } from './world';
 
@@ -70,6 +70,8 @@ export class View {
   private beamMats = RARITY.map((r) => new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
   private pieces = new Map<number, { m: THREE.Mesh; rev: number; shake: number; hp: number }>();
   private piecesAt = -1;
+  private rings = new Map<string, THREE.Mesh>();
+  private ringMats = ['#d8ffe2', '#ff6a5a'].map((color) => { const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }); m.userData.outlineParameters = { visible: false }; return m; });
   /** New, chipped and nearly broken. */
   private pieceMats = ['#ffffff', '#d9b9a0', '#b98d78'].map((color) => toon({ vertexColors: true, color }));
   /** Where fallen allies can be revived. */
@@ -335,6 +337,32 @@ export class View {
       }
     }
     for (const v of this.pieces.values()) if (v.shake > 0) { v.shake = Math.max(0, v.shake - dt); v.m.rotation.z = v.shake ? Math.sin(v.shake * 90) * 0.012 : 0; }
+  }
+
+  /** Rings on the ground that show how far healing bases reach: pale green if it heals you, red if not. */
+  setBases(list: { x: number; y: number; z: number; mine: boolean }[]) {
+    const want = new Set<string>(), w = this.world;
+    for (const b of list) {
+      const key = `${b.x},${b.y},${b.z}`;
+      want.add(key);
+      let m = this.rings.get(key);
+      if (!m) {
+        const N = 72, pos: number[] = [], idx: number[] = [];
+        for (let i = 0; i <= N; i++) for (const r of [BASE_RANGE - 0.3, BASE_RANGE]) {
+          const a = (i / N) * Math.PI * 2, x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r, h = w.height(x, z);
+          pos.push(x, (Math.abs(h - b.y) < 5 ? Math.max(0, h) : b.y) + 0.12, z);
+          if (i < N && r < BASE_RANGE) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        m = new THREE.Mesh(g, this.ringMats[0]);
+        this.scene.add(m);
+        this.rings.set(key, m);
+      }
+      m.material = this.ringMats[b.mine ? 0 : 1];
+    }
+    for (const [key, m] of this.rings) if (!want.has(key)) { this.scene.remove(m); m.geometry.dispose(); this.rings.delete(key); }
   }
 
   /** The see-through piece you're about to put up. */

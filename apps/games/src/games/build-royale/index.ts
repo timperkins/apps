@@ -1,5 +1,5 @@
 // Build Royale, from Tim's ask: a battle royale with all the guns and weapons, where you press 1, 2, 3, 4 or 5 (or
-// click the slot) to switch to what's in it. Z, X, C and V build a wall, floor, ramp or cone, F edits a piece, G is the
+// click the slot) to switch to what's in it. Z, X, C, V and B build a wall, floor, ramp, cone or healing base, F edits a piece, G is the
 // pickaxe, and jumping at a ledge climbs onto it. Shift sprints; Ctrl
 // slides if you're sprinting and crouches if you aren't. Everyone starts on a surfboard, a
 // huge wave throws them over one big island, and they float down, find weapons and fight until one is left. You play as your own My Character.
@@ -20,7 +20,7 @@ import {
   AMMO_BOX, AMMO_MAX, HP_MAX, Host, LOOT, LS, MAX_PLAYERS, PLAYER_SPEED, PS, PICK_SLOT, BS, RARITY, SHIELD_MAX, SKILLS, SLOTS, START_SECS, WEAPONS, LEVEL, LEVELS, TEAM, BOSS_HP, CLOG_SECS, HUNT_BOTS, FRIEND_FAR, ASK_SECS, FS, REVIVE_SECS, REVIVE_REACH,
   clogs, maxHp, grounded, reloadTime, ringAt, wid, spare, type Item, type Level, type Phase, type Skill, type ToFriend, type ToHost, type Tsunami,
 } from './sim';
-import { COST, FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, cellAt, gridAt, swipe, type Piece, type Spec } from './builds';
+import { FULL, KIND, MATS_START, PIECES, REACH, TILE, aim, baseAt, cellAt, costOf, gridAt, inBase, swipe, type Piece, type Spec } from './builds';
 import { FLING_UP, GLIDE_AT, JUMP, LOW, LOW_H, MODE, SKY_FAST, SKY_SPEED, SLIDE_V, SURF_WIDE, chute, fall, island, isLow, ledgeAhead, slide as slideOn, step, surfOff, surfer, fly, type Body, type Slide, type Surf } from './world';
 import { View, type ShownP } from './render';
 import { landColor } from './models';
@@ -32,9 +32,9 @@ const NAME_KEY = 'build-royale-name', FILL_KEY = 'build-royale-fill', SKILL_KEY 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SOUNDS: Record<string, string> = { fists: 'swing', sword: 'swing', hammer: 'swing', smg: 'smg', rifle: 'gun', triple: 'gun', revolver: 'sniper', autoshot: 'shotgun', scout: 'pistol', minigun: 'smg', crossbow: 'twang', bouncer: 'thump', clogger: 'plop', bomb: 'swing', zap: 'laser' };
 const soundOf = (w: number) => { const id = WEAPONS[w]?.id ?? 'fists'; return SOUNDS[id] ?? id; };
-/** Little drawings of the four pieces, the edit tool and the pickaxe. */
+/** Little drawings of the five pieces, the edit tool and the pickaxe. */
 const ICONS = [
-  '<rect x="4" y="5" width="18" height="16"/><path d="M4 10h18M4 16h18M13 5v5M8 10v6M17 10v6M13 16v5"/>', '<path d="M2 15l11-6 11 6-11 6z"/><path d="M7.500 12l11 6"/>', '<path d="M3 21h20V6z"/>', '<path d="M13 5l10 14-10 3L3 19z"/><path d="M13 5v17"/>',
+  '<rect x="4" y="5" width="18" height="16"/><path d="M4 10h18M4 16h18M13 5v5M8 10v6M17 10v6M13 16v5"/>', '<path d="M2 15l11-6 11 6-11 6z"/><path d="M7.500 12l11 6"/>', '<path d="M3 21h20V6z"/>', '<path d="M13 5l10 14-10 3L3 19z"/><path d="M13 5v17"/>', '<path fill="#3fd06a" d="M10 3h6v7h7v6h-7v7h-6v-7H3v-6h7z"/>',
 ].map((p) => `<svg viewBox="0 0 26 26" fill="#e6c98e" stroke="#fff" stroke-width="1.600" stroke-linejoin="round">${p}</svg>`);
 const PICK = wid('pickaxe'), ZAP = wid('zap');
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -546,7 +546,7 @@ const game: GameModule = {
         const row = Math.floor(i / 6), inRow = Math.min(6, l.length - row * 6), side = (i % 6 - (inRow - 1) / 2) * 1.5 + row * 0.75, x = STAGE.x - fz * side - fx * row * 1.6, z = STAGE.z + fx * side - fz * row * 1.6;
         return { id, me: false, name: r.name, look: r.look, x, y: world.floorAt(x, z, 60), z, yaw: STAGE.yaw, pitch: 0, hp: HP_MAX, shield: 0, weapon: 0, swing: 0, dead: false, mode: MODE.foot, low: 0, ghost: false, team: 0, mate: id === myId, clogged: false };
       }), dt);
-      view.setChests(openChests); view.setFallen([]); view.setProjectiles([]); view.setBuilds(dt); view.setGhost(null); view.setSquares(null);
+      view.setChests(openChests); view.setFallen([]); view.setProjectiles([]); view.setBuilds(dt); view.setBases([]); view.setGhost(null); view.setSquares(null);
       view.setTsunami({ x: 0, z: 0, r: 330, nx: 0, nz: 0, nr: 0 }, 0, false);
       view.setWave(null, 0);
       view.fov = 50;
@@ -568,7 +568,7 @@ const game: GameModule = {
       hinted = true;
       hintEl.textContent = touchMode
         ? 'Left: move · drag right: look · 💥 use or build · ⤒ at a ledge to climb'
-        : 'Z wall · X floor · C ramp · V cone · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Jump at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
+        : 'Z wall · X floor · C ramp · V cone · B healing base (50 🪵) · F edit · G pickaxe · Shift sprint · Ctrl slide or crouch · Jump at a ledge to climb · 1 to 5 weapons · R reload · E open · H drop · Right-click zoom · M map';
       setTimeout(() => { hintEl.textContent = ''; }, 24000);
     }
     function toast(text: string) {
@@ -645,7 +645,7 @@ const game: GameModule = {
 
     function drawBuild() {
       const b = (id: string, key: string, name: string, icon: string, on: boolean) => `<button data-b="${id}" title="${name}"${on ? ' class="on"' : ''}><b>${key}</b>${icon}</button>`;
-      const html = PIECES.map((p, i) => b(String(i), p.key, p.name, ICONS[i], building === i && !editing)).join('') + b('edit', 'F', 'Edit', '✏️', !!editing) + b('pick', 'G', 'Pickaxe', '⛏️', slot === PICK_SLOT && building < 0 && !editing) + `<span class="${mats < COST ? 'low' : ''}">🪵 ${mats}</span>`;
+      const html = PIECES.map((p, i) => b(String(i), p.key, `${p.name}: ${costOf(i)} planks`, ICONS[i], building === i && !editing)).join('') + b('edit', 'F', 'Edit', '✏️', !!editing) + b('pick', 'G', 'Pickaxe', '⛏️', slot === PICK_SLOT && building < 0 && !editing) + `<span class="${mats < costOf(building) ? 'low' : ''}">🪵 ${mats}${building === KIND.base ? ` / ${costOf(building)}` : ''}</span>`;
       if (buildEl.dataset.h !== html) { buildEl.dataset.h = html; buildEl.innerHTML = html; }
     }
 
@@ -699,6 +699,7 @@ const game: GameModule = {
         c.save(); c.translate(X(s.x), Z(s.z)); c.rotate(-s.yaw); c.strokeStyle = '#fff'; c.lineWidth = big ? 7 : 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-half, -icon * 0.6); c.quadraticCurveTo(0, -icon * 0.2, half, -icon * 0.6); c.stroke(); c.restore();
         c.setLineDash([10, 8]); c.lineWidth = big ? 4 : 3; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(X(s.x), Z(s.z)); c.lineTo(X(surf[0] + surf[2] * 73), Z(surf[1] + surf[3] * 73)); c.stroke(); c.setLineDash([]);
       }
+      for (const b of bases()) if (b.mine) c.fillText('💚', X(b.x), Z(b.z));
       // your team
       if (phase !== 'start') for (let i = 0; i < others.length; i += PS) {
         if (others[i + 11] || !isMate(others[i])) continue;
@@ -710,6 +711,9 @@ const game: GameModule = {
       c.save(); c.translate(X(mx), Z(mz)); c.rotate(Math.PI - (w ? w.yaw : yaw)); c.scale(big ? 1.5 : 1.35, big ? 1.5 : 1.35);
       c.fillStyle = '#ffe14a'; c.strokeStyle = '#1b2433'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke(); c.restore();
     }
+
+    /** Every healing base, and whether it's yours or a teammate's. */
+    const bases = () => [...world.builds.all.values()].filter((p) => p.k === KIND.base).map((p) => ({ ...baseAt(p), p, mine: p.owner === myId || isMate(p.owner) }));
 
     /** Who you could revive from here. */
     function nearAlly(): number {
@@ -887,6 +891,7 @@ const game: GameModule = {
       else if (k === 'x') build(KIND.floor);
       else if (k === 'c') build(KIND.ramp);
       else if (k === 'v') build(KIND.cone);
+      else if (k === 'b') build(KIND.base);
       else if (k === 'f') edit();
       else if (k === 'g') setSlot(PICK_SLOT);
       else if (k === 'e') { if (myDead) toggleWatch(); else use(); }
@@ -972,14 +977,16 @@ const game: GameModule = {
     /** The piece you'd put up now. */
     const spec = (): Spec => aim(world.builds, building, body.x, body.y, body.z, yaw, pitch, (x, z) => world.height(x, z));
     const fits = (s: Spec) => grounded(world, s) || world.builds.neighbours(s).length > 0;
-    let lastPoor = 0;
+    let lastPoor = 0, healAt = 0;
     function place() {
       const t = now();
       if (t < placeAt || !canBuild()) return;
+      if (building === KIND.base && !atkFresh) return; // one for each click, so holding the button doesn't use up your planks
       const s = spec(), key = `${s.k},${s.ix},${s.iz},${s.d},${s.y}`;
       if (world.builds.taken(s) || (key === lastPlaced && t < placeAt + 0.4) || !fits(s)) return;
-      if (mats < COST) { if (t - lastPoor > 2) { lastPoor = t; sound('empty'); toast('Out of planks! Hit trees and rocks with your pickaxe (G)'); } return; }
+      if (mats < costOf(s.k)) { if (t - lastPoor > 2) { lastPoor = t; sound('empty'); toast(s.k === KIND.base ? `A healing base costs ${costOf(s.k)} planks. Hit trees and rocks with your pickaxe (G)` : 'Out of planks! Hit trees and rocks with your pickaxe (G)'); } return; }
       placeAt = t + 0.08; lastPlaced = key;
+      if (s.k === KIND.base) atkHeld = atkFresh = false;
       send({ t: 'build', ...s });
     }
 
@@ -994,7 +1001,7 @@ const game: GameModule = {
         editing = null;
         if (p && m !== (p.k === KIND.ramp ? p.d : p.m)) { sent = { id: p.id, m, until: now() + 0.6 }; send({ t: 'edit', id: p.id, m }); }
       } else {
-        const { o, d } = view.lookRay(eyeSkip()), hit = world.builds.look([o.x, o.y, o.z], [d.x, d.y, d.z], REACH, (p) => p.owner === myId);
+        const { o, d } = view.lookRay(eyeSkip()), hit = world.builds.look([o.x, o.y, o.z], [d.x, d.y, d.z], REACH, (p) => p.owner === myId && p.k !== KIND.base);
         if (!hit) { toast('Aim at something you built to edit it'); return; }
         editing = { id: hit.id, m: hit.k === KIND.ramp ? hit.d : hit.m, over: -1, cut: true, at: null, from: null, changed: false };
         zoom = false; busy = null; sound('tick2');
@@ -1355,7 +1362,17 @@ const game: GameModule = {
         if (sent && (!p || t > sent.until || sent.m === (p.k === KIND.ramp ? p.d : p.m))) sent = null;
         view.setPreview(sent?.id ?? -1, sent?.m);
         const s = building >= 0 ? spec() : null;
-        view.setGhost(s && !world.builds.taken(s) ? s : null, !!s && mats >= COST && fits(s));
+        view.setGhost(s && !world.builds.taken(s) ? s : null, !!s && mats >= costOf(s.k) && fits(s));
+      }
+      const heals = bases(), plan = building === KIND.base && !editing ? spec() : null;
+      view.setBases([...heals, ...(plan && !world.builds.taken(plan) ? [{ ...baseAt(plan), mine: true }] : [])]);
+      // little green sparks on whoever is being healed, while they stay dry
+      const healed = (id: number, hp: number, x: number, y: number, z: number) => hp < maxHp(teamOf(id)) && Math.hypot(x - ring.x, z - ring.z) <= ring.r && heals.some(({ p }) => (p.owner === id || (teamOf(id) > 0 && teamOf(id) === teamOf(p.owner))) && inBase(p, x, y, z));
+      const healing = phase === 'fight' && !myDead && mode === MODE.foot && healed(myId, myHp, body.x, body.y, body.z);
+      lifeEl.classList.toggle('healing', healing);
+      if (heals.length && phase === 'fight' && t > healAt) {
+        healAt = t + 0.5;
+        for (const q of list) if (!q.dead && q.mode === MODE.foot && healed(q.id, q.hp, q.x, q.y, q.z)) for (let i = 0; i < 3; i++) view.puff(q.x + Math.random() * 0.8 - 0.4, q.y + 0.5 + Math.random(), q.z + Math.random() * 0.8 - 0.4, 0x6fe070, 1, 0.07);
       }
       view.setChests(openChests);
       view.setProjectiles(pr);
