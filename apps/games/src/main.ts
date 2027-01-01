@@ -23,7 +23,7 @@ import { showSettings } from './hub/settings';
 import { markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
-import { composeTo, startMessages } from './hub/messages';
+import { composeTo, joinPlayer, startMessages } from './hub/messages';
 import { askForChange, COMMENTS_CODE, openComments, showAllComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
@@ -422,11 +422,15 @@ function onlineHtml(o: Online) {
     ${games ? `<ul class="hub-online-games">${games}</ul>` : ''}
     <h3 class="hub-online-h">💬 Players</h3>
     <ul class="hub-online-players">${o.devices.map((d) => {
+      const myParty = o.devices.find((x) => x.me)?.party ?? '';
       const name = d.name || (d.loggedIn ? 'Player' : 'Guest');
       const where = d.game ? `in ${GAMES.find((g) => g.id === d.game)?.title ?? d.game}` : 'picking a game';
+      const together = !!myParty && d.party === myParty;
       return d.me
         ? `<li><span class="hub-online-me">${escAttr(name)} (you)</span><small>${escAttr(where)}</small></li>`
-        : `<li><button type="button" data-msg="${escAttr(d.id)}" data-name="${escAttr(name)}" data-where="${escAttr(where)}">${d.loggedIn ? '🔑' : '👤'} ${escAttr(name)}</button><small>${escAttr(where)}</small></li>`;
+        : `<li><span class="hub-online-who"><button type="button" data-msg="${escAttr(d.id)}" data-name="${escAttr(name)}" data-where="${escAttr(where)}">${d.loggedIn ? '🔑' : '👤'} ${escAttr(name)}</button>${together
+          ? '<span class="hub-online-together">🤝 Together</span>'
+          : `<button type="button" class="hub-online-join" data-join="${escAttr(d.id)}" data-name="${escAttr(name)}" data-party="${escAttr(d.party)}">🤝 Join</button>`}</span><small>${escAttr(where)}</small></li>`;
     }).join('')}</ul>
     <small>Counts every phone, tablet and computer with games.trom.dev open in the last 2 minutes, this one too. Updates every 10 seconds.</small>`;
 }
@@ -440,6 +444,15 @@ function showOnline(el: HTMLElement) {
   const onClick = (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-msg]');
     if (b) composeTo(b.dataset.msg!, b.dataset.name!, b.dataset.where!);
+    // Tim: "on 32123 you can join and if one person goes in a game it should pull the other people"
+    const j = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-join]');
+    if (j && !j.disabled) {
+      j.disabled = true;
+      j.textContent = '🤝 Joining…';
+      joinPlayer({ id: j.dataset.join!, name: j.dataset.name!, party: j.dataset.party ?? '' })
+        .then(() => { j.replaceWith(Object.assign(document.createElement('span'), { className: 'hub-online-together', textContent: '🤝 Together' })); })
+        .catch((err) => { console.warn('[hub] joining failed', err); j.disabled = false; j.textContent = '😕 Try again'; });
+    }
   };
   el.addEventListener('click', onClick);
   const load = () => countOnline()

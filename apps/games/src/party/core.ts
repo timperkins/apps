@@ -14,6 +14,7 @@ import { joinRoom, openRoom, randomCode, cleanCode, type Host, type Link } from 
 import { GAMES } from '../games/registry';
 import { DEFAULT_LOOK, avatarArt, backgroundCss, pixelAvatar, pixelBg, type PartyLook } from './avatars';
 import { PARTY_WIRED, registerHooks, setPartyState, setTicket } from './link';
+import { setPresence } from '../hub/presence';
 import './party.css';
 
 export const PREFIX = 'trom-party-';
@@ -22,6 +23,9 @@ const SESSION_KEY = 'party.session';
 const LOOK_KEY = 'party.look';
 const ID_KEY = 'party.id';
 const SESSION_HOURS = 6;
+// Joined from the 32123 list (Tim: "if one person goes in a game it should pull the other people"):
+// nobody is asked, everyone just goes along to whatever game someone opens.
+const PULL_KEY = 'party.pull';
 /** 5-minute race rounds (?partyrace=20 in the address makes them shorter, for testing). */
 export const RACE_SECONDS = Number(new URLSearchParams(location.search).get('partyrace')) || 300;
 const PIXEL_MAX = 250_000;
@@ -68,6 +72,13 @@ let reconnecting = false;
 const members = new Map<string, Member>();
 const pixels = new Map<string, { pa: string; pb: string }>();
 let where: string | null = null;
+let pull = (() => { try { return localStorage.getItem(PULL_KEY) === '1'; } catch { return false; } })();
+
+/** Pull mode: go along to every game someone in the Party opens, without being asked. */
+export function setPull(on: boolean) {
+  pull = on;
+  try { if (on) localStorage.setItem(PULL_KEY, '1'); else localStorage.removeItem(PULL_KEY); } catch { /* private mode */ }
+}
 const listeners = new Set<() => void>();
 
 const myId = (() => {
@@ -257,6 +268,7 @@ function becomeActive(r: 'leader' | 'member', c: string) {
   code = c;
   leaving = false;
   setPartyState(true, myLook().name || null);
+  setPresence({ party: c });
   saveSession();
   startHooks();
   changed();
@@ -354,6 +366,8 @@ export function leave(tell = true) {
   race = null;
   thumbs.clear();
   saveSession();
+  setPull(false);
+  setPresence({ party: '' });
   setPartyState(false, null);
   stopHooks();
   closeInvite();
@@ -405,8 +419,10 @@ function onRoute(game: string | null) {
   const accepted = acceptedGame === where;
   acceptedGame = null;
   // before the leader presses Choose, opening a game is just playing it: no hosting, no invites
-  if (where && !accepted && phase !== 'choose') setTicket(where, null);
-  if (!where || !role || accepted || phase !== 'choose') { drawRace(); return; }
+  // (a Party made from the 32123 list is always choosing)
+  const choosing = phase === 'choose' || pull;
+  if (where && !accepted && !choosing) setTicket(where, null);
+  if (!where || !role || accepted || !choosing) { drawRace(); return; }
   // I picked this game
   if (PARTY_WIRED.has(where)) {
     const g = where;
@@ -483,6 +499,12 @@ function showNext() {
   const inv = queue.shift()!;
   if (inv.game === where && inv.from !== myId && (inv.code ? false : race?.owner === inv.from)) return showNext();
   showing = inv;
+  if (pull) {
+    // pulled along: no question, straight into their game
+    toast(`Going with ${nameOf(inv.from)} to ${title(inv.game)}!`);
+    answer('yes');
+    return;
+  }
   const mem = members.get(inv.from);
   if (document.pointerLockElement) document.exitPointerLock();
   inviteEl = document.createElement('div');
