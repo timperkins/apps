@@ -17,7 +17,7 @@ Code:
 - `src/pilot.ts`: a computer rider. It rides behind the title screen, and `npm test` uses it to finish every map and to leave every checkpoint from a standstill. After changing maps or riding, run `npm test -- --write` to save its times to `src/times.json`; the star times come from them.
 - `src/bike.ts`, `src/things.ts`, `src/world.ts`, `src/themes.ts`: bikes and rider, moving things, scenery, and the look of each world, all made in code. `src/surfaces.ts` and `src/post.ts` started as copies from Destroy or Destruction.
 - `src/audio.ts`: sounds and the music, made in code.
-- Slow phones get fewer pixels, then no glow, then no shadows (`tune` in `src/main.ts`).
+- Slow phones and laptops get fewer pixels, then no glow, then no shadows (`LEVELS` in `src/main.ts`). The bike goes at full speed at any frame rate.
 - Progress is in localStorage. No database.
 
 `npm run dev`, then `?step` puts `window.game` on the page so a script can move time itself (dev only).

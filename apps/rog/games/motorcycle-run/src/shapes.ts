@@ -113,3 +113,21 @@ export function dispose(root: THREE.Object3D) {
     for (const x of ([] as THREE.Material[]).concat(m.material ?? [])) x.dispose();
   });
 }
+/** Plain paint for very slow computers: no shine and no bumps, but several times less work to draw. */
+export function plain(root: THREE.Object3D) {
+  const made = new Map<THREE.Material, THREE.Material>();
+  const swap = (m: THREE.Material) => {
+    if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+    let p = made.get(m);
+    if (!p) {
+      p = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, vertexColors: m.vertexColors, side: m.side, transparent: m.transparent, opacity: m.opacity, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity, alphaTest: m.alphaTest });
+      made.set(m, p);
+      m.dispose();
+    }
+    return p;
+  };
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+  });
+}

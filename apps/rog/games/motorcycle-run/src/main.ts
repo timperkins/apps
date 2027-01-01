@@ -9,6 +9,7 @@ import { Post } from './post';
 import { DT, Ride, type Crash, type Input } from './ride';
 import { load, store } from './save';
 import { THEMES } from './themes';
+import { plain } from './shapes';
 import { Things } from './things';
 import times from './times.json';
 import { World } from './world';
@@ -20,7 +21,15 @@ const sfx = new Sfx();
 const params = new URLSearchParams(location.search);
 const STEPPED = import.meta.env.DEV && params.has('step');
 
-const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('#view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: STEPPED });
+const renderer = open3d();
+function open3d() {
+  try {
+    return new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('#view'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: STEPPED });
+  } catch (e) {
+    $('#loading').innerHTML = '<b>This browser can\'t show 3D</b><span>Try Chrome, or turn on "graphics acceleration" in the browser\'s settings and restart it.</span>';
+    throw e;
+  }
+}
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -80,6 +89,7 @@ function putBike(d: BikeDef) {
   if (bike) scene.remove(bike.group);
   bike = new Bike(d);
   scene.add(bike.group);
+  if (LEVELS[level].plain) plain(bike.group);
 }
 
 function loadMap(i: number) {
@@ -91,6 +101,7 @@ function loadMap(i: number) {
   world = new World(track, theme, i + 1);
   things = new Things(world, ride, fx);
   scene.add(world.group, things.group);
+  if (LEVELS[level].plain) { plain(world.group); plain(things.group); }
   fx.clear();
   // the sky also lights things and shows up in shiny paint
   const s = new THREE.Scene();
@@ -121,7 +132,14 @@ function loadMap(i: number) {
 // ---------- input
 const keys = new Set<string>();
 const held = { go: false, brake: false, jump: false, back: false, front: false, tnt: false };
+/** A quick tap can begin and end between two pictures on a slow computer. It still counts. */
+const tapped = { jump: false, tnt: false };
 function input(): Input {
+  const i = read();
+  tapped.jump = tapped.tnt = false;
+  return i;
+}
+function read(): Input {
   if (pilot) return pilot.next();
   const k = (...c: string[]) => c.some((x) => keys.has(x));
   const air = ride.st.mode === 'air';
@@ -132,8 +150,8 @@ function input(): Input {
   return {
     go: held.go || k('ArrowRight', 'KeyD', 'ArrowUp', 'KeyW'),
     brake: held.brake || (!air && (back || down)),
-    jump: held.jump || k('Space'),
-    tnt: held.tnt || k('KeyT', 'KeyB', 'Enter'),
+    jump: held.jump || tapped.jump || k('Space'),
+    tnt: held.tnt || tapped.tnt || k('KeyT', 'KeyB', 'Enter'),
     flip: held.back || k('KeyQ') || (air && back) ? 1 : held.front || k('KeyE') || (air && (down || over)) ? -1 : 0,
   };
 }
@@ -141,7 +159,7 @@ addEventListener('keydown', (e) => {
   sfx.unlock();
   if (e.key === 'Shift' && !e.repeat) gift();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return; }
-  if (mode === 'play') { if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys.add(e.code); again(); } }
+  if (mode === 'play') { if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys.add(e.code); if (e.code === 'Space') tapped.jump = true; if (/^(KeyT|KeyB|Enter)$/.test(e.code)) tapped.tnt = true; again(); } }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (mode === 'play') pause(); });
@@ -150,7 +168,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 for (const [id, k] of [['go', 'go'], ['brake', 'brake'], ['jump', 'jump'], ['back', 'back'], ['front', 'front'], ['tnt', 'tnt']] as const) {
   const b = $(`#b-${id}`);
   const set = (on: boolean) => { held[k] = on; b.classList.toggle('on', on); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); try { b.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } set(true); again(); });
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); try { b.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } set(true); if (k === 'jump' || k === 'tnt') tapped[k] = true; again(); });
   for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(x, () => set(false));
 }
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -541,6 +559,7 @@ function screen(cls: string, html: string, on: Record<string, (b: HTMLElement) =
 function setMode(m: Mode) {
   mode = m;
   const play = m === 'play';
+  tapped.jump = tapped.tnt = false;
   el.hud.hidden = el.pad.hidden = !play;
   if (play) el.panel.hidden = true;
   else { el.hint.hidden = true; hintLeft = 0; keys.clear(); el.pop.replaceChildren(); }
@@ -644,7 +663,24 @@ function results() {
 }
 
 // ---------- size and speed
-let ratio = Math.min(devicePixelRatio, 2);
+/** From prettiest to fastest. Slow phones and laptops move down until the game runs smoothly. */
+const LEVELS: { ratio: number; glow: boolean; shadow: boolean; plain?: boolean }[] = [
+  { ratio: 2, glow: true, shadow: true }, { ratio: 1.25, glow: true, shadow: true }, { ratio: 1, glow: false, shadow: true },
+  { ratio: 0.75, glow: false, shadow: false }, { ratio: 0.6, glow: false, shadow: false, plain: true }, { ratio: 0.4, glow: false, shadow: false, plain: true },
+];
+const QUALITY = 'motorcycle-run-quality';
+// starts one step prettier than last time, in case that was only a busy moment
+let level = Math.max(0, Math.min(LEVELS.length - 1, savedLevel()) - 1);
+let ratio = 1;
+function savedLevel() { try { return Number(localStorage.getItem(QUALITY)) || 0; } catch { return 0; } }
+function quality() {
+  const q = LEVELS[level];
+  ratio = Math.min(devicePixelRatio, q.ratio);
+  post.on = q.glow;
+  sun.castShadow = q.shadow;
+  if (q.plain) plain(scene);
+  resize();
+}
 function resize() {
   const w = innerWidth;
   const h = innerHeight;
@@ -659,38 +695,41 @@ function resize() {
 }
 addEventListener('resize', resize);
 let slow = 0;
-/** Phones that can't keep up get fewer pixels first, then lose the glow and shadows. */
 function tune(dt: number) {
+  // a pause this long is loading, not a slow picture
+  if (dt > 0.6) return;
   slow = dt > 0.026 ? slow + dt : Math.max(0, slow - dt * 0.6);
-  if (slow < 1.6) return;
+  if (slow < 1.2 || level === LEVELS.length - 1) return;
   slow = 0;
-  if (ratio > 1.3) ratio = Math.max(1.25, ratio * 0.75);
-  else if (post.on) post.on = false;
-  else if (ratio > 0.8) ratio = 0.8;
-  else if (sun.castShadow) sun.castShadow = false;
-  else return;
-  resize();
+  // really slow: skip a step
+  level = Math.min(LEVELS.length - 1, level + (dt > 0.07 ? 2 : 1));
+  try { localStorage.setItem(QUALITY, String(level)); } catch { /* finds out again next time */ }
+  quality();
 }
 
 putBike(def());
-resize();
+quality();
 if (STEPPED) {
   Object.assign(window, { game: {
-    start, title, maps, garage, frame, pause, save, results, Pilot,
+    scene, renderer, camera, start, title, maps, garage, frame, pause, save, results, Pilot,
     auto: () => (pilot = new Pilot(ride)), held, draw: () => post.render(scene, camera),
     get ride() { return ride; }, get mode() { return mode; }, cut: () => (cut = true), info: () => { renderer.info.autoReset = false; renderer.info.reset(); post.render(scene, camera); return renderer.info.render; }, el,
     put: (x: number, t: number, v: number) => { const st = ride.st; ride.track.strips.forEach((q, i) => q.pts.forEach((p, k) => { if (Math.abs(p.x - x) < 0.13 && !p.loop) { st.strip = i; st.s = k * 0.25; } })); Object.assign(st, { mode: 'ground', v, t }); const p = ride.pt(st.strip, st.s); Object.assign(st, { x: p.x, y: p.y, z: p.z, ang: p.a }); cut = true; },
     jumpTo: (x: number) => { let k = 0; ride.track.checks.forEach((c, i) => { if (c.x <= x) k = i; }); ride.st.check = k; ride.respawn(); cut = true; },
   } });
   title();
+  $('#loading').hidden = true;
 } else {
   title();
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const real = (now - last) / 1000;
+    // slow computers see fewer pictures, but the bike still goes at full speed
+    const dt = Math.min(0.15, real);
     last = now;
     frame(dt);
     post.render(scene, camera);
-    if (!document.hidden) tune(dt);
+    $('#loading').hidden = true;
+    if (!document.hidden) tune(real);
   });
 }
