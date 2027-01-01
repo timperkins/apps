@@ -205,6 +205,7 @@ export class World {
       if (r.style === 'ground') this.island(r.pts, seed);
       else if (r.style === 'deck') this.deck(r.pts);
       else if (r.style === 'loop') this.loop(r.pts);
+      else if (r.style === 'crumble') continue; // it moves, so it's in things.ts
       else this.tube(r.pts);
     }
     this.land(seed);

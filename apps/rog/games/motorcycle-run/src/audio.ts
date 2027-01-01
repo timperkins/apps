@@ -7,6 +7,9 @@ export class Sfx {
   private noise?: AudioBuffer;
   private motor?: { a: OscillatorNode; b: OscillatorNode; low: BiquadFilterNode; gain: GainNode };
   private rumble?: GainNode;
+  private band?: GainNode;
+  private beat = 0;
+  private nextBeat = 0;
   muted = read();
 
   /** Browsers only allow sound after a tap or key press. */
@@ -41,6 +44,9 @@ export class Sfx {
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
     f.frequency.value = 130;
+    this.band = ctx.createGain();
+    this.band.gain.value = 0;
+    this.band.connect(this.master);
     this.rumble = ctx.createGain();
     this.rumble.gain.value = 0;
     src.connect(f).connect(this.rumble).connect(this.master);
@@ -68,6 +74,65 @@ export class Sfx {
   /** The boulder: louder the closer it is. */
   roll(level: number) { if (this.ctx && this.rumble) this.rumble.gain.setTargetAtTime(level * 1.5, this.ctx.currentTime, 0.1); }
 
+  /** Rock music, one sixteenth note at a time. Call it every frame; level 0 stops it. */
+  music(level: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.band || ctx.state !== 'running') return;
+    this.band.gain.setTargetAtTime(level, ctx.currentTime, 0.15);
+    if (level <= 0) { this.beat = this.nextBeat = 0; return; }
+    if (this.nextBeat < ctx.currentTime) this.nextBeat = ctx.currentTime + 0.05;
+    while (this.nextBeat < ctx.currentTime + 0.15) {
+      this.note(this.beat++, this.nextBeat);
+      this.nextBeat += 60 / 152 / 4;
+    }
+  }
+  private note(n: number, t: number) {
+    const i = n % 16;
+    const bar = Math.floor(n / 16);
+    const root = [40, 40, 43, 45, 40, 40, 48, 47][bar % 8];
+    const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+    const play = (type: OscillatorType, f: number, gain: number, len: number, cut: number, to = f) => {
+      const o = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      const low = this.ctx!.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = cut;
+      o.type = type;
+      o.frequency.setValueAtTime(f, t);
+      if (to !== f) o.frequency.exponentialRampToValueAtTime(to, t + len);
+      g.gain.setValueAtTime(gain, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(low).connect(g).connect(this.band!);
+      o.start(t);
+      o.stop(t + len + 0.02);
+    };
+    const hit = (freq: number, gain: number, len: number, type: BiquadFilterType) => {
+      const b = this.ctx!.createBufferSource();
+      b.buffer = this.noise!;
+      const f = this.ctx!.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(gain, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      b.connect(f).connect(g).connect(this.band!);
+      b.start(t, Math.random() * 0.5);
+      b.stop(t + len + 0.02);
+    };
+    // drums
+    if (i === 0 || i === 6 || i === 8 || (i === 11 && bar % 2)) play('sine', 150, 0.9, 0.16, 900, 42);
+    if (i === 4 || i === 12 || (bar % 8 === 7 && i > 12)) { hit(1700, 0.5, 0.14, 'bandpass'); play('triangle', 210, 0.3, 0.09, 1500, 120); }
+    if (i % 2 === 0) hit(7500, i % 4 === 2 ? 0.16 : 0.09, 0.05, 'highpass');
+    if (n % 128 === 0) hit(5200, 0.3, 0.9, 'highpass');
+    // bass, and guitar chords that chug
+    if (i % 2 === 0) play('sawtooth', hz(root - 12), 0.34, 0.15, 420);
+    if ([0, 3, 6, 8, 10, 11, 14].includes(i)) for (const k of [0, 7, 12]) play('sawtooth', hz(root + k) * (1 + k * 0.0004), 0.085, i === 0 || i === 8 ? 0.26 : 0.1, 1900);
+    // the tune comes in after a while
+    if (bar % 16 >= 4) {
+      const tune = [[12, 0, 15, 0, 17, 0, 15, 12, 0, 0, 10, 0, 12, 0, 0, 0], [12, 0, 15, 0, 17, 0, 19, 22, 0, 0, 19, 0, 17, 0, 15, 0]][bar % 2][i];
+      if (tune) play('square', hz(52 + tune), 0.09, 0.2, 2600);
+    }
+  }
   /** Reads a line out loud, for players who can't read yet. */
   speak(text: string) {
     const s = window.speechSynthesis;
@@ -122,6 +187,11 @@ export class Sfx {
   flip(n: number) { [659, 784, 988, 1319].slice(0, 2 + n).forEach((f, i) => this.tone('square', f, f, 0.09, 0.18, i * 0.06)); }
   crash() { this.hiss(1100, 0.6, 1, 0.45); this.tone('square', 170, 45, 0.3, 0.35); this.hiss(3400, 5, 0.4, 0.5, 'bandpass', 0.06); }
   splash() { this.hiss(900, 0.5, 1, 0.9, 'lowpass'); this.hiss(2600, 0.7, 0.4, 0.7); }
+  smash() { this.hiss(700, 0.8, 1, 0.22); this.hiss(2300, 2, 0.5, 0.12, 'bandpass', 0.03); this.tone('triangle', 240, 90, 0.3, 0.12); }
+  ring(n: number) { const f = 988 * 2 ** (n / 6); this.tone('sine', f, f, 0.25, 0.3); this.tone('sine', f * 1.5, f * 1.5, 0.18, 0.4, 0.05); }
+  close() { this.hiss(3000, 3, 0.5, 0.25); this.tone('sine', 900, 300, 0.15, 0.25); }
+  load() { this.tone('sawtooth', 70, 420, 0.22, 0.7); this.hiss(4200, 2, 0.35, 0.7); }
+  crumble() { for (let i = 0; i < 6; i++) this.hiss(500 + Math.random() * 500, 2, 0.5, 0.1, 'bandpass', 0.3 + i * 0.17); }
   chomp() { this.tone('square', 260, 60, 0.35, 0.12); this.hiss(2200, 2, 0.8, 0.08); this.tone('sine', 90, 40, 0.6, 0.3, 0.1); }
   boom() { this.hiss(240, 0.6, 2, 1.6, 'lowpass'); this.hiss(1200, 0.5, 0.9, 0.5); this.tone('sine', 110, 26, 0.9, 1.1); }
   thunder() { this.hiss(140, 0.7, 1, 2.6, 'lowpass', 0.4); }

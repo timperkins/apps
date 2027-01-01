@@ -7,7 +7,7 @@ export const TUBE_R = 2.6;
 /** How far a loop moves sideways, so the way in and the way out sit next to each other. */
 const LOOP_SHIFT = 6.4;
 
-export type Style = 'ground' | 'deck' | 'ramp' | 'loop' | 'tube';
+export type Style = 'ground' | 'deck' | 'ramp' | 'loop' | 'tube' | 'crumble';
 
 export interface Pt {
   x: number; y: number; z: number;
@@ -26,6 +26,8 @@ export interface Spot { strip: number; s: number; x: number; y: number; z: numbe
 export interface Coin { x: number; y: number; z: number }
 /** A stretch where a boulder rolls after you, from x0 until a gate at x1. It takes `hits` sticks of TNT. */
 export interface Chase { x0: number; x1: number; hits: number; check: number }
+/** Fly through it. */
+export interface Ring { x: number; y: number; z: number; a: number }
 export interface Mouth { strip: number; s: number; x: number; y: number }
 
 export interface Track {
@@ -39,6 +41,11 @@ export interface Track {
   mouths: Mouth[];
   chases: Chase[];
   tnt: Spot[];
+  /** barrels that blow you into the sky, cannons, and piles of crates to ride through */
+  blasts: Spot[];
+  cannons: Spot[];
+  crates: Spot[];
+  rings: Ring[];
   finish: Spot;
   length: number;
   gravity: number;
@@ -65,6 +72,10 @@ export class Builder {
   private inTube = false;
   private chases: Chase[] = [];
   private tnts: Spot[] = [];
+  private blasts: Spot[] = [];
+  private cannons: Spot[] = [];
+  private crateList: Spot[] = [];
+  private rings: Ring[] = [];
 
   constructor(y = 6, private gravity = 22) {
     this.y = y;
@@ -237,6 +248,20 @@ export class Builder {
   tnt() { this.tnts.push(this.spot()); return this; }
   get height() { return this.y; }
 
+  /** Barrels that blow you over the next gap, which should be about 44 wide. */
+  blast() { this.blasts.push(this.spot()); this.hoops(BLAST, 0.4); return this; }
+  /** A cannon that shoots you over the next gap, which should be about 56 wide. */
+  cannon() { this.cannons.push(this.spot()); this.hoops(CANNON, CANNON.up); this.flat(1); return this; }
+  /** Rings along the way you fly. */
+  private hoops(l: { vx: number; vy: number }, up: number) {
+    const vy = launchUp(l, this.gravity);
+    for (const u of [0.28, 0.5, 0.72]) {
+      const t = (u * 2 * vy) / this.gravity;
+      this.rings.push({ x: this.x + l.vx * t, y: this.y + up + vy * t - (this.gravity * t * t) / 2 + 0.9, z: this.z, a: Math.atan2(vy - this.gravity * t, l.vx) });
+    }
+  }
+  crates() { this.crateList.push(this.spot()); return this; }
+
   boost() { this.boosts.push(this.spot()); return this; }
   spring() { this.springs.push(this.spot()); return this; }
   check() { this.checks.push(this.spot()); return this; }
@@ -248,10 +273,16 @@ export class Builder {
     this.flat(46);
     return {
       strips: this.strips, hazards: this.hazards, coins: this.coinList, boosts: this.boosts, springs: this.springs,
-      checks: this.checks, hints: this.hints, mouths: this.mouths, chases: this.chases, tnt: this.tnts, finish, length: finish.x, gravity: this.gravity,
+      checks: this.checks, hints: this.hints, mouths: this.mouths, chases: this.chases, tnt: this.tnts,
+      blasts: this.blasts, cannons: this.cannons, crates: this.crateList, rings: this.rings, finish, length: finish.x, gravity: this.gravity,
     };
   }
 }
+
+export const BLAST = { vx: 26, vy: 22 };
+export const CANNON = { vx: 32, vy: 22, up: 1.2 };
+/** You fly equally far on the moon, just lower and slower. */
+export function launchUp(l: { vy: number }, gravity: number) { return (l.vy * gravity) / 22; }
 
 export function ease(t: number) { return t * t * (3 - 2 * t); }
 

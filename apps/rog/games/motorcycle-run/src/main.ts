@@ -51,7 +51,14 @@ let env: THREE.WebGLRenderTarget | null = null;
 
 // one ride
 let clock = 0;
-let flips = 0;
+/** seconds won back with stunts, and the stunts done one after another */
+let bonus = 0;
+let tricks = 0;
+let combo = 0;
+let comboLeft = 0;
+/** real seconds of slow motion left */
+let slowmo = 0;
+let rings = 0;
 let coins = 0;
 let falls = 0;
 let streak = 0;
@@ -103,7 +110,7 @@ function loadMap(i: number) {
   air.intensity = theme.stars || theme.liquid === 'lava' ? 1 : 0.4;
   el.ticks.innerHTML = track.checks.slice(1).map((c) => `<em style="left:${(c.x / track.length) * 100}%"></em>`).join('');
   el.num.textContent = String(i + 1);
-  clock = flips = coins = falls = streak = doneFor = shake = 0;
+  clock = coins = falls = streak = doneFor = shake = bonus = tricks = combo = comboLeft = slowmo = rings = 0;
   started = false;
   deadFor = -1;
   cut = true;
@@ -120,18 +127,20 @@ function input(): Input {
   const air = ride.st.mode === 'air';
   const back = k('ArrowLeft', 'KeyA');
   const down = k('ArrowDown', 'KeyS');
+  // like the classic stunt games: up is gas, and then left and right lean
+  const over = k('ArrowUp', 'KeyW') && k('ArrowRight', 'KeyD');
   return {
     go: held.go || k('ArrowRight', 'KeyD', 'ArrowUp', 'KeyW'),
     brake: held.brake || (!air && (back || down)),
     jump: held.jump || k('Space'),
     tnt: held.tnt || k('KeyT', 'KeyB', 'Enter'),
-    flip: held.back || k('KeyQ') || (air && back) ? 1 : held.front || k('KeyE') || (air && down) ? -1 : 0,
+    flip: held.back || k('KeyQ') || (air && back) ? 1 : held.front || k('KeyE') || (air && (down || over)) ? -1 : 0,
   };
 }
 addEventListener('keydown', (e) => {
   sfx.unlock();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return; }
-  if (mode === 'play') { if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); keys.add(e.code); }
+  if (mode === 'play') { if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys.add(e.code); again(); } }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); if (mode === 'play') pause(); });
@@ -140,7 +149,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 for (const [id, k] of [['go', 'go'], ['brake', 'brake'], ['jump', 'jump'], ['back', 'back'], ['front', 'front'], ['tnt', 'tnt']] as const) {
   const b = $(`#b-${id}`);
   const set = (on: boolean) => { held[k] = on; b.classList.toggle('on', on); };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); try { b.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } set(true); });
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx.unlock(); try { b.setPointerCapture(e.pointerId); } catch { /* the finger is already gone */ } set(true); again(); });
   for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(x, () => set(false));
 }
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -152,6 +161,20 @@ function pop(text: string, small = '', bad = false) {
   if (bad) d.className = 'bad';
   if (small) { const s = document.createElement('small'); s.textContent = small; d.append(s); }
   el.pop.replaceChildren(d);
+}
+/** After a crash, any button gets you back on the bike right away. */
+function again() { if (mode === 'play' && deadFor > 0.35 && deadFor < WRECK) deadFor = WRECK; }
+const WRECK = 1.15;
+const STUNT = { flip: 0.5, close: 0.3, ring: 0.2 };
+/** A stunt takes time off the clock. Several in a row make a combo, which pays coins. */
+function stunt(text: string, secs: number) {
+  tricks++;
+  bonus += secs;
+  combo = comboLeft > 0 ? combo + 1 : 1;
+  comboLeft = 3.5;
+  let small = `-${secs.toFixed(1)} seconds`;
+  if (combo > 1) { coins += combo; small += `, combo x${combo}: +${combo} coins`; }
+  pop(text, small);
 }
 let hintLeft = 0;
 let hintNow = '';
@@ -168,6 +191,7 @@ const HINTS: Record<string, string> = {
   jump: touch ? 'Tap JUMP before the water!' : 'Press space to jump over the water!',
   flip: touch ? 'In the air, hold a round arrow to flip!' : 'In the air, hold the left arrow to do a backflip!',
   loop: 'Loop-de-loop! Keep holding go!',
+  blast: 'Ride right into the barrels!',
 };
 let hinted = new Set<string>();
 const OUCH: Record<Crash, string[]> = {
@@ -183,9 +207,9 @@ function step(dt: number) {
   if (deadFor >= 0) {
     deadFor += dt;
     tumble(dt);
-    if (deadFor > 1.25) {
+    if (deadFor > WRECK) {
       if (deadFor < 9) { deadFor = 10; el.wipe.className = 'in'; }
-      else if (deadFor > 10.28) {
+      else if (deadFor > 10.2) {
         ride.respawn();
         deadFor = -1;
         bike.machine.visible = bike.rider.visible = true;
@@ -229,12 +253,38 @@ function happen(e: (typeof ride.events)[number]) {
       if (!quiet) sfx.land(e.hard);
       if (e.hard > 3) fx.burst(Math.min(26, 6 + e.hard), s.x, s.y + 0.1, s.z, 2 + e.hard * 0.2, { life: 0.8, size: 0.45, grow: 1.5, color: road, alpha: 0.5, drag: 1.5 }, 1.5);
       if (e.flips && !quiet) {
-        flips += e.flips;
         sfx.flip(e.flips);
-        pop(e.flips > 1 ? `${e.flips} FLIPS!` : 'FLIP!', `${(e.flips * 0.5).toFixed(1)} seconds off your time`);
+        const many = ['', '', 'DOUBLE ', 'TRIPLE ', 'QUADRUPLE '][e.flips] ?? 'MEGA ';
+        stunt(`${e.clean ? 'PERFECT ' : ''}${many}${e.front ? 'FRONT FLIP' : 'BACKFLIP'}!`, e.flips * STUNT.flip);
+        fx.burst(30, s.x, s.y + 0.3, s.z, 6, { life: 0.6, size: 0.16, color: new THREE.Color(5, 3, 0.4), glow: true, fall: 10 }, 4);
       } else if (e.air > 1.9 && !quiet) pop('BIG AIR!');
       break;
     case 'coin': coins++; streak++; if (!quiet) sfx.coin(streak % 13); { const c = world.track.coins[e.i]; fx.burst(7, c.x, c.y, c.z, 3, { life: 0.4, size: 0.16, color: new THREE.Color(4, 2.6, 0.5), glow: true }); } break;
+    case 'blast':
+      fx.boom(e.x + 0.5, s.y + 0.4, s.z);
+      shake = 1;
+      flash = 0.6;
+      if (!quiet) { sfx.boom(); slowmo = 0.3; hint(touch ? 'Hold a round arrow to flip!' : 'Hold left to flip!', 1.6, false, false); }
+      break;
+    case 'load': if (!quiet) sfx.load(); break;
+    case 'cannon':
+      for (let i = 0; i < 3; i++) fx.burst(26, s.x + 2 + i * 0.5, s.y + 1.6 + i * 0.4, s.z, 5 + i * 3, { life: 1.1, size: 1.1, grow: 3, color: i ? new THREE.Color('#b9b4ac') : new THREE.Color(5, 2, 0.4), alpha: 0.6, glow: !i, drag: 2 }, 2);
+      shake = 1;
+      if (!quiet) { sfx.boom(); slowmo = 0.3; }
+      break;
+    case 'crates':
+      shake = Math.max(shake, 0.4);
+      fx.burst(26, s.x + 0.8, s.y + 0.8, s.z, 8, { life: 0.9, size: 0.16, color: new THREE.Color('#c79a5b'), fall: 14 }, 5);
+      fx.burst(8, s.x + 0.8, s.y + 0.6, s.z, 3, { life: 0.8, size: 0.9, grow: 1.5, color: road, alpha: 0.4 }, 1);
+      coins += 2;
+      if (!quiet) sfx.smash();
+      break;
+    case 'crumble': if (!quiet) { sfx.crumble(); hint('The bridge is falling! Go, go, go!', 1.8, true); } break;
+    case 'ring':
+      rings++;
+      if (!quiet) { sfx.ring(rings % 3 || 3); stunt('RING!', STUNT.ring); }
+      break;
+    case 'close': if (!quiet) { sfx.close(); stunt('CLOSE CALL!', STUNT.close); } break;
     case 'check': things.check(e.i); if (!quiet) { sfx.check(); pop('CHECKPOINT!'); } break;
     case 'chase': if (!quiet) { hint('Boulder! Grab the TNT!', 5, true); } shake = 0.5; break;
     case 'tnt': if (!quiet) { sfx.check(); hint(touch ? 'Press the TNT button!' : 'Press T to throw the TNT!', 4, true); } break;
@@ -244,7 +294,7 @@ function happen(e: (typeof ride.events)[number]) {
       if (e.left <= 0) fx.burst(46, e.x, e.y + 2, s.z, 13, { life: 1.6, size: 0.7, color: new THREE.Color(world.theme.wall2), fall: 16 }, 9);
       shake = 1;
       flash = 0.5;
-      if (!quiet) { sfx.boom(); pop(e.left > 0 ? 'KABOOM!' : 'BOULDER BLOWN UP!', e.left > 0 ? `${e.left} more to go` : ''); }
+      if (!quiet) { sfx.boom(); if (!e.left) slowmo = 0.5; pop(e.left > 0 ? 'KABOOM!' : 'BOULDER BLOWN UP!', e.left > 0 ? `${e.left} more to go` : ''); }
       break;
     case 'crash': crash(e.why, quiet); break;
     case 'finish':
@@ -258,6 +308,8 @@ function happen(e: (typeof ride.events)[number]) {
 function crash(why: Crash, quiet: boolean) {
   const s = ride.st;
   falls++;
+  combo = comboLeft = 0;
+  if (!quiet) slowmo = 0.22;
   deadFor = 0;
   gulped = why === 'eaten' || why === 'water';
   shake = 0.7;
@@ -279,13 +331,14 @@ function crash(why: Crash, quiet: boolean) {
 function tumble(dt: number) {
   bike.group.position.set(0, 0, 0);
   bike.group.rotation.set(0, 0, 0);
+  bike.flail(deadFor);
   if (gulped) { bike.machine.visible = bike.rider.visible = false; return; }
   for (const [p, v, o, cx, cy, r] of [[wreck.bike, wreck.bikeV, bike.machine, 0, 0.7, 0.6], [wreck.man, wreck.manV, bike.rider, -0.2, 1.3, 0.35]] as const) {
     v.y -= 22 * dt;
     p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt; p.w += v.w * dt;
     const road = ride.below(p.x, p.y + 2);
     const low = (road ? road.y : -4) + r - cy;
-    if (p.y < low) { p.y = low; v.y = Math.abs(v.y) * 0.35; v.x *= 0.7; v.z *= 0.6; v.w *= 0.55; }
+    if (p.y < low) { p.y = low; if (v.y < -4) fx.burst(6, p.x, low + 0.1, p.z, 2, { life: 0.6, size: 0.5, grow: 1.2, color: new THREE.Color(world.theme.road), alpha: 0.45 }, 1); v.y = Math.abs(v.y) * 0.45; v.x *= 0.7; v.z *= 0.6; v.w *= 0.55; }
     o.rotation.set(0, 0, p.w);
     o.position.set(p.x - Math.cos(p.w) * cx + Math.sin(p.w) * cy, p.y + cy - Math.sin(p.w) * cx - Math.cos(p.w) * cy, p.z);
   }
@@ -294,6 +347,8 @@ function tumble(dt: number) {
 function pose(dt: number) {
   const s = ride.st;
   if (deadFor >= 0) return;
+  // inside a cannon
+  if (mode !== 'garage') bike.machine.visible = bike.rider.visible = s.fuse <= 0;
   bike.machine.position.set(0, 0, 0);
   bike.rider.position.set(0, 0, 0);
   bike.machine.rotation.set(0, 0, 0);
@@ -314,10 +369,11 @@ function pose(dt: number) {
   const v = s.mode === 'air' ? s.vx : s.v;
   bike.roll(v * dt, s.mode === 'air' && gas ? 26 * dt : (v + (gas && v < 9 ? 7 : 0)) * dt);
   squat = Math.max(0, squat - dt * 3);
-  bike.pose(s.mode === 'air' ? (lean ? -lean : 0.15) : gas ? 0.25 : -0.2, squat, dt);
+  bike.pose(s.mode === 'air' ? (lean ? -lean : 0.15) : gas ? 0.25 : -0.2, squat, dt, s.mode === 'air' && s.big && !lean && Math.abs(s.spin) < 3 && s.air > 0.25 && s.vy > -12);
   if (s.mode !== 'air' && gas && s.v > 2 && s.v < 40 && !s.tube && !ride.pt(s.strip, s.s).loop && Math.random() < dt * (s.v < 12 ? 60 : 26)) {
     fx.add({ x: s.x - 0.9, y: s.y + 0.1, z: s.z + (Math.random() - 0.5) * 0.3, vx: -1 - Math.random() * 3, vy: 1 + Math.random() * 2.4, vz: (Math.random() - 0.5) * 2, life: 0.8, size: 0.3, grow: 1.6, color: new THREE.Color(world.theme.road), alpha: 0.42, drag: 1.2 });
   }
+  if (s.big && s.mode === 'air') fx.add({ x: s.x - 0.8, y: s.y + 0.7, z: s.z + (Math.random() - 0.5) * 0.4, vx: s.vx * 0.2, vy: s.vy * 0.2, life: 1, size: 0.5, grow: 1.6, color: new THREE.Color('#cfc8bd'), alpha: 0.4 });
   if (s.boost > 0) for (let i = 0; i < 2; i++) fx.add({ x: s.x - Math.cos(s.ang) * 1.1 - Math.sin(s.ang) * 0.95, y: s.y - Math.sin(s.ang) * 1.1 + Math.cos(s.ang) * 0.95, z: s.z + 0.19, vx: s.vx * 0.5 - 5, vy: s.vy * 0.5 + Math.random(), vz: (Math.random() - 0.5), life: 0.25, size: 0.32, grow: 0.9, color: i ? new THREE.Color(1, 2, 6) : new THREE.Color(5, 2, 0.4), alpha: 0.8, glow: true });
 }
 const smooth = { yaw: 0, wheelie: 0, far: 1, side: 0, chase: 0, loop: 0 };
@@ -337,7 +393,7 @@ function shoot(dt: number, real: number) {
     const v = Math.max(0, s.mode === 'air' ? s.vx : loop ? 18 : s.v);
     const road = ride.below(s.x + 2, s.y + 1);
     const high = s.mode === 'air' ? Math.max(0, s.y - (road ? road.y : 5)) : 0;
-    const far = 1 + Math.min(0.35, v * 0.008) + Math.min(0.35, high * 0.035);
+    const far = 1 + Math.min(0.35, v * 0.008) + Math.min(s.big ? 0.5 : 0.35, high * 0.035);
     smooth.far += (far - smooth.far) * Math.min(1, dt * 2.2);
     // in a tube the camera swings around behind the bike
     smooth.side += ((s.tube && !loop ? 1 : 0) - smooth.side) * Math.min(1, dt * 1.8);
@@ -412,7 +468,10 @@ function weather(dt: number) {
   if (MAPS[map].world === 'storm' && Math.random() < dt * 0.14) { flash = 1; if (mode === 'play') sfx.thunder(); }
 }
 
-function frame(dt: number) {
+function frame(real: number) {
+  slowmo = Math.max(0, slowmo - real);
+  const dt = mode === 'play' && slowmo > 0 ? real * 0.3 : real;
+  comboLeft -= dt;
   const run = mode !== 'pause' && mode !== 'maps';
   if (run && mode !== 'garage') step(dt);
   const moving = run ? dt : 0;
@@ -430,7 +489,8 @@ function frame(dt: number) {
   sun.intensity = world.theme.power * (1 + flash * 1.5);
   world.liquid.update(s.t, look.x);
   world.sky.update(s.t, flash * 0.6, camera.position);
-  hud(dt);
+  hud(real);
+  sfx.music(mode === 'play' || mode === 'done' ? (s.chase >= 0 ? 0.42 : 0.3) : mode === 'title' || mode === 'garage' || mode === 'maps' ? 0.16 : 0);
   sfx.engine(Math.min(1, Math.abs(s.mode === 'air' ? s.vx + (gas ? 5 : 0) : s.v) / 32), gas, mode === 'play' && deadFor < 0 ? 1 : 0);
   sfx.roll(mode === 'play' && s.chase >= 0 && deadFor < 0 ? Math.max(0.15, 1 - (s.x - s.bx) / 26) : 0);
   if (doneFor > 0 && mode === 'play') { doneFor += dt; if (doneFor > 1.5) results(); }
@@ -440,8 +500,9 @@ let shown = '';
 function hud(dt: number) {
   if (mode !== 'play') return;
   const s = ride.st;
-  const t = `${clock.toFixed(1)}|${coins}`;
-  if (t !== shown) { shown = t; el.clock.textContent = clock.toFixed(1); el.coins.textContent = String(coins); }
+  const now = Math.max(0, clock - bonus).toFixed(1);
+  const t = `${now}|${coins}`;
+  if (t !== shown) { shown = t; el.clock.textContent = now; el.coins.textContent = String(coins); }
   el.bar.style.transform = `scaleX(${Math.max(0, Math.min(1, s.x / ride.track.length))})`;
   const can = s.tnt > 0 && deadFor < 0;
   if (el.tnt.hidden === can) { el.tnt.hidden = !can; if (!can) held.tnt = false; }
@@ -488,9 +549,10 @@ function title() {
       <button class="round" data-do="mute" aria-label="Sound">${sfx.muted ? ICON.mute : ICON.loud}</button>
     </div>`, {
     play: () => start(save.open), maps, garage,
-    mute: (b) => { sfx.setMuted(!sfx.muted); b.innerHTML = sfx.muted ? ICON.mute : ICON.loud; },
+    mute,
   });
 }
+function mute(b: HTMLElement) { sfx.setMuted(!sfx.muted); b.innerHTML = sfx.muted ? ICON.mute : ICON.loud; }
 function maps() {
   setMode('maps');
   screen('sheet', `
@@ -539,9 +601,9 @@ function pause() {
   setMode('pause');
   const skip = falls >= 8 && map === save.open && map < MAPS.length - 1;
   screen('card', `<div class="box"><h2>Paused</h2><button class="big" data-do="on">Keep riding</button>
-    <div class="buttons"><button class="small" data-do="again">Start over</button>${skip ? '<button class="small" data-do="skip">Skip this map</button>' : ''}<button class="small" data-do="menu">Menu</button></div>
-    <p class="keys">${touch ? 'Hold GO, tap JUMP, and hold a round arrow in the air to flip.' : 'Right arrow: go. Left arrow: stop, or backflip in the air. Down: front flip. Space: jump. T: TNT.'}</p></div>`, {
-    on: resume, again: () => start(map), skip: () => { save.open = map + 1; store(save); start(map + 1); }, menu: () => { pilot = null; title(); },
+    <div class="buttons"><button class="small" data-do="again">Start over</button>${skip ? '<button class="small" data-do="skip">Skip this map</button>' : ''}<button class="small" data-do="menu">Menu</button><button class="round" data-do="mute" aria-label="Sound">${sfx.muted ? ICON.mute : ICON.loud}</button></div>
+    <p class="keys">${touch ? 'Hold GO, tap JUMP, and hold a round arrow in the air to flip.' : 'Right arrow: go. Left arrow: stop, or backflip in the air. Down: front flip. Space: jump. T: TNT. Or hold up to go, and lean with left and right.'}</p></div>`, {
+    mute, on: resume, again: () => start(map), skip: () => { save.open = map + 1; store(save); start(map + 1); }, menu: () => { pilot = null; title(); },
   });
 }
 function resume() { setMode('play'); }
@@ -549,7 +611,7 @@ $('#pause').onclick = () => { sfx.unlock(); pause(); };
 
 export function starsFor(i: number, time: number) { const t = times[i]; return time <= t * 1.3 ? 3 : time <= t * 1.75 ? 2 : 1; }
 function results() {
-  const time = Math.max(1, clock - flips * 0.5);
+  const time = Math.max(1, clock - bonus);
   const n = starsFor(map, time);
   const best = save.best[map];
   const record = best === undefined || best === null || time < best;
@@ -563,7 +625,7 @@ function results() {
   const next = BIKES.find((b) => !save.bikes.includes(b.id) && b.cost <= save.coins);
   const goal = n < 3 ? `<p>${(times[map] * (n === 2 ? 1.3 : 1.75)).toFixed(1)} seconds gets ${n + 1} stars</p>` : '';
   screen('card', `<div class="box"><h2>${last ? 'You beat all 50 maps!' : n === 3 ? 'Perfect ride!' : 'You made it!'}</h2>${stars(n)}
-    <table><tr><td>Time</td><td>${clock.toFixed(1)}</td></tr>${flips ? `<tr><td>${flips} ${flips > 1 ? 'flips' : 'flip'}</td><td>-${(flips * 0.5).toFixed(1)}</td></tr>` : ''}<tr><td>${record ? 'New best' : 'Best'}</td><td>${Math.min(time, record ? time : best).toFixed(1)}</td></tr><tr><td>Coins</td><td>+${coins}</td></tr></table>${goal}
+    <table><tr><td>Time</td><td>${clock.toFixed(1)}</td></tr>${tricks ? `<tr><td>${tricks} ${tricks > 1 ? 'stunts' : 'stunt'}</td><td>-${bonus.toFixed(1)}</td></tr>` : ''}<tr><td>${record ? 'New best' : 'Best'}</td><td>${Math.min(time, record ? time : best).toFixed(1)}</td></tr><tr><td>Coins</td><td>+${coins}</td></tr></table>${goal}
     ${last ? '' : `<button class="big" data-do="next">Next map</button>`}
     <div class="buttons"><button class="small" data-do="again">Ride again</button>${next ? '<button class="small" data-do="garage">New bike!</button>' : ''}<button class="small" data-do="menu">Menu</button></div></div>`, {
     next: () => start(map + 1), again: () => start(map), garage, menu: () => { pilot = null; title(); },

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Fx } from './fx';
-import { BOULDER_R, type Ride } from './ride';
+import { BOULDER_R, CANNON_TILT, type Ride } from './ride';
 import { bar, loft, mat, mesh, plate, type V3 } from './shapes';
 import type { Theme } from './themes';
-import { hazardAt, sharkUp, SWING, type Hazard, type Spot } from './track';
+import { hazardAt, ROAD, sharkUp, SWING, type Hazard, type Spot } from './track';
 import { rockShape, type World } from './world';
 
 const glow = (c: string, k = 2.4) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
@@ -231,6 +231,11 @@ export class Things {
 
     for (const b of track.boosts) this.pad(b, theme);
     for (const b of track.springs) this.springPad(b);
+    track.blasts.forEach((b, i) => this.barrels(b, i));
+    track.cannons.forEach((b, i) => this.cannon(b, i, theme));
+    track.crates.forEach((b, i) => this.crates(b, i));
+    track.rings.forEach((_, i) => this.ring(i));
+    track.strips.forEach((q, i) => { if (q.pts.some((p) => p.style === 'crumble')) this.crumble(i, theme); });
     track.checks.forEach((c, i) => { if (i) this.arch(c, 'CHECKPOINT', false); });
     this.arch(track.finish, 'FINISH', true);
 
@@ -402,6 +407,151 @@ export class Things {
     });
     this.at(g, s);
     this.moves.push((t) => mats.forEach((m, i) => m.color.copy(c).multiplyScalar(0.5 + 2.6 * Math.max(0, Math.sin(t * 9 - i * 1.2)) ** 2)));
+  }
+  /** Red barrels across the road. Ride into them! */
+  private barrels(s: Spot, i: number) {
+    const g = new THREE.Group();
+    const red = mat('#c9210f', 'metal', { metalness: 0.35, roughness: 0.55 });
+    const band = mat('#ffcf1a', 'metal', { metalness: 0.2, roughness: 0.6 });
+    const steelRim = mat('#4a4d52', 'metal', { metalness: 0.8, roughness: 0.6 });
+    for (const [x, y, z, lay] of [[0.3, 0.55, -1.5, 0], [0.3, 0.55, -0.5, 0], [0.3, 0.55, 0.5, 0], [0.3, 0.55, 1.5, 0], [1.2, 0.55, -1, 0], [1.2, 0.55, 0, 0], [1.2, 0.55, 1, 0], [0.6, 1.66, -1, 0], [0.6, 1.66, 0, 0], [0.6, 1.66, 1, 0]]) {
+      const b = new THREE.Group();
+      b.add(mesh(new THREE.CylinderGeometry(0.43, 0.43, 1.08, 22), red), mesh(new THREE.CylinderGeometry(0.438, 0.438, 0.26, 22), band));
+      for (const h of [0.54, 0.2, -0.2, -0.54]) b.add(mesh(new THREE.TorusGeometry(0.43, 0.028, 6, 22).rotateX(Math.PI / 2), steelRim, [0, h, 0]));
+      b.position.set(x, y, z);
+      b.rotation.set(lay, x * 7 + z * 3, 0);
+      g.add(b);
+    }
+    this.at(g, s);
+    const lamp = glow('#ff3b1f', 2);
+    const arrow = mesh(plate([[-0.5, -0.3], [0.2, -0.3], [0.2, -0.75], [1.1, 0], [0.2, 0.75], [0.2, 0.3], [-0.5, 0.3]], 0.1, 0.02, false), lamp, [s.x - 0.2, s.y + 4, s.z], false);
+    arrow.rotation.z = 0.8;
+    this.group.add(arrow);
+    this.moves.push((t) => {
+      g.visible = arrow.visible = !(this.ride.st.blown & (1 << i));
+      lamp.color.setRGB(4, 1.4, 0.2).multiplyScalar(0.5 + 0.5 * Math.sin(t * 9) ** 2);
+      arrow.position.y = s.y + 3.7 + Math.sin(t * 5) * 0.2;
+    });
+  }
+  private cannon(s: Spot, i: number, theme: Theme) {
+    const g = new THREE.Group();
+    const iron = mat('#2b2e35', 'metal', { metalness: 0.85, roughness: 0.5, side: THREE.DoubleSide });
+    const brass = mat('#d39a2c', 'metal', { metalness: 1, roughness: 0.35 });
+    const wood = mat('#7a4a22', 'wood', { roughness: 0.9 });
+    const tube = new THREE.Group();
+    // the barrel is a profile spun around, open at the front
+    const line = [[0, -2.1], [0.6, -2.05], [1.1, -1.7], [1.35, -1.1], [1.3, 0.2], [1.12, 2.3], [1.16, 2.7], [1.34, 2.8], [1.34, 3.1], [0.98, 3.1], [0.96, 0]].map(([r, y]) => new THREE.Vector2(r, y));
+    tube.add(mesh(new THREE.LatheGeometry(line, 36).rotateZ(-Math.PI / 2), iron));
+    for (const [x, r] of [[-0.9, 1.36], [0.9, 1.27], [2.3, 1.15]]) tube.add(mesh(new THREE.TorusGeometry(r, 0.09, 10, 36).rotateY(Math.PI / 2), brass, [x, 0, 0]));
+    tube.position.y = 1.9;
+    tube.rotation.z = CANNON_TILT;
+    g.add(tube);
+    for (const z of [1.55, -1.55]) {
+      g.add(mesh(new THREE.TorusGeometry(0.95, 0.13, 10, 30), wood, [-0.3, 1.05, z]), mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.34, 16).rotateX(Math.PI / 2), brass, [-0.3, 1.05, z]));
+      for (let k = 0; k < 4; k++) g.add(mesh(new THREE.BoxGeometry(1.85, 0.11, 0.11).rotateZ((k / 4) * Math.PI), wood, [-0.3, 1.05, z]));
+      g.add(mesh(bar([-1.4, 0.2, z * 0.8], [0.7, 1.9, z * 0.8], 0.14), wood));
+    }
+    // a wooden ramp up to the back of it, so it's clear where to go
+    const arrows = [0, 1, 2].map(() => new THREE.MeshBasicMaterial());
+    arrows.forEach((m, k) => g.add(mesh(plate([[-0.35, -1.05], [0.1, -1.05], [0.6, 0], [0.1, 1.05], [-0.35, 1.05], [0.15, 0]], 0.02, 0, false).rotateX(-Math.PI / 2), m, [-5.6 + k * 1, 0.06, 0], false)));
+    const fire = new THREE.Color(theme.liquid === 'lava' ? '#35c8ff' : '#ff8a1a');
+    this.at(g, s);
+    this.moves.push((t) => {
+      arrows.forEach((m, k) => m.color.copy(fire).multiplyScalar(0.5 + 2.6 * Math.max(0, Math.sin(t * 9 - k * 1.2)) ** 2));
+      const st = this.ride.st;
+      const mine = st.cannon === i;
+      // it swells up, then kicks back
+      const load = mine && st.fuse > 0 ? 1 - st.fuse / 0.75 : 0;
+      const kick = mine && st.fuse <= 0 && st.big ? Math.max(0, 1 - st.air * 2.5) : 0;
+      tube.scale.set(1 - load * 0.16 + kick * 0.1, 1 + load * 0.14, 1 + load * 0.14);
+      tube.position.set(-Math.cos(CANNON_TILT) * kick * 0.9, 1.9 - Math.sin(CANNON_TILT) * kick * 0.5, load * Math.sin(t * 70) * 0.05);
+      if (load > 0) this.fx.add({ x: s.x - 1.7, y: s.y + 1.9, z: s.z + 0.3, vx: -2 + Math.random() * 2, vy: 2 + Math.random() * 3, vz: (Math.random() - 0.5) * 4, life: 0.35, size: 0.13, color: new THREE.Color(6, 3.5, 1), glow: true, fall: 9 });
+    });
+  }
+  private crates(s: Spot, i: number) {
+    const g = new THREE.Group();
+    const wood = mat('#b98646', 'wood', { roughness: 0.9 });
+    const edge = mat('#7d5426', 'wood', { roughness: 0.9 });
+    const parts: { o: THREE.Group; x: number; y: number; z: number; vx: number; vy: number; vz: number }[] = [];
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 4 - row; k++) {
+      const o = new THREE.Group();
+      o.add(mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), wood));
+      const slats: THREE.BufferGeometry[] = [];
+      for (const a of [0.43, -0.43]) for (const b of [0.43, -0.43]) slats.push(new THREE.BoxGeometry(0.98, 0.12, 0.12).translate(0, a, b), new THREE.BoxGeometry(0.12, 0.98, 0.12).translate(a, 0, b), new THREE.BoxGeometry(0.12, 0.12, 0.98).translate(a, b, 0));
+      for (const z of [0.46, -0.46]) slats.push(new THREE.BoxGeometry(1.15, 0.12, 0.05).rotateZ(0.78).translate(0, 0, z));
+      for (const x of [0.46, -0.46]) slats.push(new THREE.BoxGeometry(0.05, 0.12, 1.15).rotateX(0.78).translate(x, 0, 0));
+      o.add(mesh(mergeGeometries(slats), edge));
+      const z = (k - (3 - row) / 2) * 1.02;
+      parts.push({ o, x: 0, y: 0.5 + row * 0.98, z, vx: 9 + Math.random() * 9, vy: 4 + Math.random() * 8, vz: z * 3 + (Math.random() - 0.5) * 5 });
+      g.add(o);
+    }
+    this.at(g, s);
+    let age = 0;
+    this.moves.push((_, dt) => {
+      const hit = !!(this.ride.st.smashed & (1 << i));
+      age = hit ? age + dt : 0;
+      g.visible = age < 2.2;
+      for (const p of parts) {
+        p.o.position.set(p.x + p.vx * age, p.y + p.vy * age - 9 * age * age, p.z + p.vz * age);
+        p.o.rotation.set(p.vz * age, p.vx * age * 0.3, -p.vx * age * 0.6);
+      }
+    });
+  }
+  private ring(i: number) {
+    const k = this.world.track.rings[i];
+    const m = new THREE.MeshBasicMaterial({ transparent: true });
+    const o = mesh(new THREE.TorusGeometry(2.3, 0.13, 10, 48).rotateY(Math.PI / 2), m, [k.x, k.y, k.z], false);
+    o.rotation.z = k.a;
+    this.group.add(o);
+    let age = 0;
+    this.moves.push((t, dt) => {
+      if (this.ride.through[i]) age += dt * 2.5; else age = 0;
+      o.visible = age < 1;
+      o.scale.setScalar(1 + age * 0.8);
+      m.opacity = 1 - age;
+      m.color.setRGB(4, 2.3, 0.2).multiplyScalar(0.55 + 0.45 * Math.sin(t * 6 - i * 0.9) ** 2 + age);
+    });
+  }
+  /** A bridge that falls down behind you, plank by plank. */
+  private crumble(strip: number, theme: Theme) {
+    const pts = this.world.track.strips[strip].pts.filter((p) => p.style === 'crumble');
+    const n = Math.floor((pts.length - 1) / 2);
+    const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.44, 0.14, ROAD), mat('#a06d3c', 'wood', { roughness: 0.95 }), n);
+    planks.castShadow = planks.receiveShadow = true;
+    planks.frustumCulled = false;
+    const tint = new THREE.Color();
+    for (let i = 0; i < n; i++) planks.setColorAt(i, tint.setScalar(0.55 + Math.random() * 0.55));
+    this.group.add(planks);
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    const wood = mat('#5d3d1f', 'wood');
+    const rope = mat('#c9a667', 'cloth', { roughness: 1 });
+    for (const s of [1, -1]) {
+      for (const p of [a, b]) this.group.add(mesh(bar([p.x, -2, p.z + s * 2.4], [p.x, p.y + 1.5, p.z + s * 2.4], 0.14), wood));
+      const sag = Array.from({ length: 13 }, (_, i) => new THREE.Vector3(a.x + ((b.x - a.x) * i) / 12, a.y + 1.35 - Math.sin((i / 12) * Math.PI) * 0.75, a.z + s * 2.4));
+      this.group.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sag), 40, 0.045, 6), rope));
+    }
+    const o = new THREE.Object3D();
+    const dust = new THREE.Color(theme.road);
+    let age = 0;
+    this.moves.push((t, dt) => {
+      const st = this.ride.st;
+      if (st.fall === strip) age = t - st.fallAt;
+      else if (st.x > b.x && age > 0) age += dt;
+      else age = 0;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i * 2 + 1];
+        const own = age - 0.5 - (i * 0.5) / 15;
+        const shaky = age > 0 && own < 0 && own > -0.4 ? Math.sin(t * 60 + i * 2) * 0.05 : 0;
+        const d = Math.max(0, own);
+        o.position.set(p.x, p.y - 0.07 + shaky - 11 * d * d, p.z);
+        o.rotation.set((i % 2 ? 1 : -1) * d * 1.6, 0, d * (1 + (i % 5)));
+        o.updateMatrix();
+        planks.setMatrixAt(i, o.matrix);
+        if (own > 0 && own < dt * 1.01 && i % 3 === 0) this.fx.add({ x: p.x, y: p.y, z: p.z, vy: -1, life: 0.9, size: 0.7, grow: 1.5, color: dust, alpha: 0.45 });
+      }
+      planks.instanceMatrix.needsUpdate = true;
+    });
   }
   private springPad(s: Spot) {
     const g = new THREE.Group();
