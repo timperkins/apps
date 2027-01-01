@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Motorcycle Run!</title>
+    <meta name="description" content="Ride your motorcycle over blades, sharks and water, through tubes and loop-de-loops, on 50 crazy maps." />
+    <meta name="theme-color" content="#14110f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Motorcycle Run!" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏍️</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" hidden>
+      <div class="plate"><b id="num">1</b></div>
+      <div class="mid">
+        <div id="bar"><i></i><span></span></div>
+        <div class="row"><b id="clock">0.0</b><span id="coins"><i class="coin"></i><b>0</b></span></div>
+      </div>
+      <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg></button>
+    </div>
+    <div id="hint" hidden></div>
+    <div id="pop"></div>
+
+    <div id="pad" hidden>
+      <button id="b-back" class="act flip" aria-label="Backflip"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2.5 5.4M5 6v6h6" /></svg></button>
+      <button id="b-front" class="act flip" aria-label="Front flip"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 0-2.5 5.4M19 6v6h-6" /></svg></button>
+      <button id="b-jump" class="act jump">JUMP</button>
+      <button id="b-tnt" class="act tnt" hidden>TNT</button>
+      <button id="b-brake" class="act brake">STOP</button>
+      <button id="b-go" class="act go">GO</button>
+    </div>
+
+    <div id="wipe"></div>
+    <div id="panel" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -14,6 +14,7 @@ The ROG game picker at `rog.trom.dev`. It links to the games, each its own app i
 
 Served from this site, in `games/<name>/`:
 
+- Motorcycle Run!: `games/motorcycle-run/`
 - Destroy or Destruction: `games/destroy-or-destruction/`
 - Star Wars: `games/star-wars/`
 - Ice Cream Tower: `games/ice-cream-tower/`
