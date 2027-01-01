@@ -11,8 +11,9 @@ import type { GameEntry } from './games/types';
 import * as account from './hub/account';
 import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
-import { getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './hub/ocoins';
+import { addOcoins, getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './hub/ocoins';
 import { openShop } from './hub/shop';
+import { boostToast } from './hub/boosts';
 import { readyPack } from './hub/packs';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
@@ -587,6 +588,17 @@ account.onChange(() => {
 });
 
 onOcoins(() => { const e = document.querySelector('.hub-top-coins'); if (e) e.innerHTML = ocoinsPill(); });
+// Tim: "click O and P to get 30 O-coins while choosing a game". Together or one right after the other, not while typing.
+const pressed: Record<string, number> = {};
+window.addEventListener('keydown', (e) => {
+  if ((e.code !== 'KeyO' && e.code !== 'KeyP') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!document.querySelector('.hub-top-coins') || (e.target as HTMLElement).closest?.('input, textarea, select')) return;
+  pressed[e.code] = e.timeStamp;
+  if (!(e.timeStamp - pressed[e.code === 'KeyO' ? 'KeyP' : 'KeyO'] < 1500)) return;
+  delete pressed.KeyO; delete pressed.KeyP; // the next 30 needs both again
+  addOcoins(30);
+  boostToast(`${OCOIN_SVG}<b>+30</b> ${OCOIN_NAME}`);
+});
 startRules();
 startMods();
 startMusic();
