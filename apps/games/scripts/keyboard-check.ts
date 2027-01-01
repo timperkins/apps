@@ -1,7 +1,7 @@
 // Plays Keyboard Escape without a browser. `npm run keyboard-check`.
 // 1. A careful player has to get through every kind of stage, walking and running, with no upgrades but the speed the boulder asks for.
 // 2. Money: the first treadmill has to come quickly, and 25,000,000 speed has to be possible.
-import { buy, clean, costOf, fresh, metersOf, mostOf, needFor, perClick, Sim, slip, stagePay, under, LOBBY } from '../src/games/keyboard-escape/sim';
+import { buy, clean, jumpHeight, perBounce, costOf, fresh, metersOf, mostOf, needFor, perClick, Sim, slip, stagePay, under, LOBBY } from '../src/games/keyboard-escape/sim';
 import { crushY, kindOf, slideX, spinAngle, spikeUp, startOf, HALF, type Block } from '../src/games/keyboard-escape/world';
 
 let bad = 0; const ok = (what: string, v: boolean) => { if (!v) { bad++; process.exitCode = 1; } console.log(`${v ? 'ok  ' : 'FAIL'} ${what}`); };
@@ -30,8 +30,8 @@ function play(s: Sim, run: boolean) {
 }
 
 const LAST = 60, rows: string[] = [];
-for (const run of [false, true]) {
-  const s = new Sim(fresh()), tries = new Map<number, number>(), took = new Map<number, number>(); let stuck = 0, since = 0;
+for (const [run, jump] of [[false, 100], [true, 100], [true, 1e7]] as const) {
+  const s = new Sim({ ...fresh(), jump }), tries = new Map<number, number>(), took = new Map<number, number>(); let stuck = 0, since = 0;
   s.d = -3; s.in.d = 1;
   for (let f = 0; f < 60 * 60 * 60 && s.at <= LAST; f++) {
     if (!s.at) { s.in.d = 1; s.in.x = 0; s.step(DT); continue; }
@@ -42,7 +42,7 @@ for (const run of [false, true]) {
     if ((tries.get(s.check) ?? 0) > 25) { stuck = was; break; }
     if (since > 90) { stuck = was; break; }
   }
-  ok(`${run ? 'running' : 'walking'}: gets through ${LAST} stages${stuck ? `, stuck in ${stuck} (${kindOf(stuck)}) at ${(s.d - startOf(stuck)).toFixed(1)} m` : ''}`, !stuck && s.at > LAST);
+  ok(`${run ? 'running' : 'walking'}${jump > 100 ? ' with a huge jump' : ''}: gets through ${LAST} stages${stuck ? `, stuck in ${stuck} (${kindOf(stuck)}) at ${(s.d - startOf(stuck)).toFixed(1)} m` : ''}`, !stuck && s.at > LAST);
   const by = new Map<string, number[]>(); for (let n = 1; n <= LAST; n++) { const k = kindOf(n), l = by.get(k) ?? []; l.push(tries.get(n) ?? 0); by.set(k, l); }
   rows.push(`${run ? 'run ' : 'walk'} knocked out per stage: ${[...by].map(([k, l]) => `${k} ${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1)}`).join(', ')}; ${[...took.values()].reduce((a, b) => a + b, 0).toFixed(0)} s`);
 }
@@ -58,6 +58,13 @@ ok('the number on the boulder sign is right', [13, 20, 50, 100, 400].every((n) =
 function height(tramp: boolean, jump: boolean) { const s = new Sim(fresh()); if (tramp) { s.x = LOBBY.tramp.x; s.d = LOBBY.tramp.d; s.y = 2; s.ground = false; } let top = 0; for (let i = 0; i < 150; i++) { if (jump) s.jump(); s.step(DT); if (!tramp || s.vy > 0) top = Math.max(top, s.y - (tramp ? 0.35 : 0)); } return top; }
 const [floor, boing, high] = [height(false, true), height(true, false), height(true, true)]; ok(`a trampoline goes higher: jump ${floor.toFixed(1)} m, trampoline ${boing.toFixed(1)} m, with a jump ${high.toFixed(1)} m`, boing > floor * 2 && high > boing);
 ok('you need the trampoline for the high keys', Array.from({ length: 90 }, (_, i) => new Sim(fresh()).stage(i + 1)).filter((s) => s.kind === 'bounce').every((s) => s.blocks.filter((b) => b.y > 3).length === 4 && s.blocks[2].y > floor + 0.5 && s.blocks[2].y < boing - 0.5));
+const r = new Sim(fresh()); r.x = LOBBY.tramp.x; r.d = LOBBY.tramp.d; r.y = 1; r.ground = false; let n0 = 0; for (let i = 0; i < 1200; i++) { r.step(DT); n0 += r.events.splice(0).filter((e) => e.k === 'boing').length; }
+ok(`the trampoline trains by itself (${n0} bounces in 20 s)`, n0 >= 12 && Math.abs(r.save.jump - 100 - n0) < 1e-6);
+ok('jumping in time gives half more, and the upgrades work', perBounce(r.save, true) === 1.5 && (r.save.caps = 1000, buy(r.save, 'bounce') && buy(r.save, 'spring')) && perBounce(r.save, false) === 2 && perBounce(r.save, true) === 2 * 1.625);
+const up = (p: number, hold: boolean) => { const q = new Sim({ ...fresh(), jump: p }); let top = 0; q.jump(); q.hold = hold; for (let i = 0; i < 300; i++) { q.step(DT); top = Math.max(top, q.y); if (i > 5 && q.ground) break; } return top; };
+ok(`holding jump goes ${up(100, true).toFixed(1)} m at 100, ${up(200, true).toFixed(1)} m at 200, ${up(1000, true).toFixed(1)} m at 1,000, ${up(1e5, true).toFixed(1)} m at 100,000`, up(1000, true) > up(100, true) * 1.8 && up(200, true) > up(100, true) && up(1e12, true) < 62);
+ok('a tap is a normal jump however much you trained', Math.abs(up(1e7, false) - up(100, true)) < 0.5);
+ok('a save from before the jump training still works', clean({ max: 500, caps: 10 }).jump === 100 && jumpHeight(100) > 1.8);
 console.log('boulder needs:', [3, 10, 20, 30, 50, 100, 200, 400, 600].map((n) => `stage ${n}: ${needFor(n).toLocaleString()}`).join(', '));
 
 const s = new Sim({ ...fresh(), has: true, start: true }); s.x = LOBBY.mill.x; s.d = LOBBY.mill.d;

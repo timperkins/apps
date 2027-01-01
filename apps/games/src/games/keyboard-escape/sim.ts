@@ -4,7 +4,7 @@ import { boulderSpeed, chaseLength, crushY, HALF, HEAD_START, keyboardOf, LAVA, 
 
 /** How far in front of its middle the boulder gets you. */
 const REACH = 3.4;
-export const WALK = 100, RUN0 = 165, LASER = 24_000_000;
+export const WALK = 100, RUN0 = 165, JUMP0 = 100, LASER = 24_000_000;
 /** Speed points into meters a second. Up to 165 it's even; after that every 16 times as many points is twice as fast, or
  *  25,000,000 would be 1,500 meters a second. */
 export const metersOf = (p: number) => (p <= RUN0 ? p * 0.06 : RUN0 * 0.06 * (p / RUN0) ** 0.25);
@@ -14,13 +14,13 @@ export const needFor = (n: number, quick = 1) => Math.ceil(pointsOf((boulderSpee
 /** Seconds it takes to stop, about. Sticky points make it shorter. */
 export const slip = (sticky: number) => Math.max(0.02, 0.14 / (1 + sticky / 40));
 
-export interface Save { max: number; sticky: number; caps: number; made: number; has: boolean; rate: number; click: number; start: boolean; slots: number[]; best: number; escapes: number }
-export const fresh = (): Save => ({ max: RUN0, sticky: 0, caps: 0, made: 0, has: false, rate: 1, click: 0, start: false, slots: [110, 125, 140, 155], best: 1, escapes: 0 });
+export interface Save { max: number; sticky: number; caps: number; made: number; has: boolean; rate: number; click: number; start: boolean; slots: number[]; best: number; escapes: number; /** Jump points, and what a bounce in the training room gives. */ jump: number; bounce: number; spring: number }
+export const fresh = (): Save => ({ max: RUN0, sticky: 0, caps: 0, made: 0, has: false, rate: 1, click: 0, start: false, slots: [110, 125, 140, 155], best: 1, escapes: 0, jump: JUMP0, bounce: 1, spring: 0 });
 /** A save from storage could be anything. */
 export function clean(v: unknown): Save {
   const s = fresh(), o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>, num = (k: keyof Save, least: number) => { const n = o[k]; if (typeof n === 'number' && Number.isFinite(n)) (s[k] as number) = Math.max(least, n); };
-  num('max', RUN0); num('sticky', 0); num('caps', 0); num('made', 0); num('rate', 1); num('click', 0); num('best', 1); num('escapes', 0);
-  s.rate = Math.floor(s.rate); s.click = Math.floor(s.click); s.best = Math.min(100_000, Math.floor(s.best)); s.has = o.has === true; s.start = o.start === true;
+  num('max', RUN0); num('sticky', 0); num('caps', 0); num('made', 0); num('rate', 1); num('click', 0); num('best', 1); num('escapes', 0); num('jump', JUMP0); num('bounce', 1); num('spring', 0);
+  s.bounce = Math.floor(s.bounce); s.spring = Math.floor(s.spring); s.rate = Math.floor(s.rate); s.click = Math.floor(s.click); s.best = Math.min(100_000, Math.floor(s.best)); s.has = o.has === true; s.start = o.start === true;
   if (Array.isArray(o.slots)) s.slots = s.slots.map((d, i) => { const n = (o.slots as unknown[])[i]; return typeof n === 'number' && Number.isFinite(n) ? under(n, s.max) : d; });
   return s;
 }
@@ -31,17 +31,22 @@ export const TREADMILL = 25, START_STICKY = 300;
 export const ratePrice = (have: number) => 20 + 3 * (have - 1);
 export const clickPrice = (have: number) => 60 + 40 * have;
 const sum = (price: (n: number) => number, have: number, n: number) => ((price(have) + price(have + n - 1)) * n) / 2;
-export type Ware = 'mill' | 'rate' | 'click' | 'start';
+export type Ware = 'mill' | 'rate' | 'click' | 'start' | 'bounce' | 'spring';
+/** Upgrades you can buy again and again: how many you have, and what the next one costs. */
+export type Many = 'rate' | 'click' | 'bounce' | 'spring';
+const priceOf = (w: Many) => (w === 'rate' || w === 'bounce' ? ratePrice : clickPrice);
 /** What `n` of something costs right now. */
-export const costOf = (s: Save, w: Ware, n = 1) => (w === 'mill' ? TREADMILL : w === 'start' ? START_STICKY : sum(w === 'rate' ? ratePrice : clickPrice, w === 'rate' ? s.rate : s.click, n));
+export const costOf = (s: Save, w: Ware, n = 1) => (w === 'mill' ? TREADMILL : w === 'start' ? START_STICKY : sum(priceOf(w), s[w], n));
 /** How many you can buy with everything you have. */
-export function mostOf(s: Save, w: 'rate' | 'click') { let a = 0, b = 1; while (costOf(s, w, b) <= s.caps) b *= 2; while (b - a > 1) { const m = Math.floor((a + b) / 2); if (costOf(s, w, m) <= s.caps) a = m; else b = m; } return a; }
+export function mostOf(s: Save, w: Many) { let a = 0, b = 1; while (costOf(s, w, b) <= s.caps) b *= 2; while (b - a > 1) { const m = Math.floor((a + b) / 2); if (costOf(s, w, m) <= s.caps) a = m; else b = m; } return a; }
 export function buy(s: Save, w: Ware, n = 1): boolean {
-  const cost = costOf(s, w, n); if (n < 1 || s.caps < cost || (w === 'mill' ? s.has : !s.has) || (w === 'start' && s.start)) return false;
-  s.caps -= cost; if (w === 'mill') s.has = true; else if (w === 'rate') s.rate += n; else if (w === 'click') s.click += n; else s.start = true; return true;
+  const cost = costOf(s, w, n); if (n < 1 || s.caps < cost || (w === 'mill' ? s.has : w !== 'bounce' && w !== 'spring' && !s.has) || (w === 'start' && s.start)) return false;
+  s.caps -= cost; if (w === 'mill') s.has = true; else if (w === 'start') s.start = true; else s[w] += n; return true;
 }
 export const perClick = (s: Save) => s.rate * 0.5 * (1 + 0.25 * s.click);
 /** Gold for a stage. Tim: "getting levels gives gold, higher levels = more gold". (The save still calls the money `caps`, from when it was keycaps.) */
+/** Jump points for a bounce on the training room's trampoline, and for one where you pressed jump in time. */
+export const perBounce = (s: Save, timed: boolean) => s.bounce * (timed ? 1 + 0.5 * (1 + 0.25 * s.spring) : 1);
 export const stagePay = (n: number) => 5 * n;
 export const escapePay = (kb: number) => 60 * kb;
 
@@ -50,8 +55,10 @@ const FLOOR: Block = { k: 'lobby', x: 0, d: LOBBY.back / 2, w: LOBBY.half * 2, l
 const TRAMP: Block = { k: 'tramp', x: LOBBY.tramp.x, d: LOBBY.tramp.d, w: 4.6, l: 4.6, y: 0.35 };
 export type Cause = 'lava' | 'boulder' | 'crush' | 'spin' | 'spike';
 export type Ev =
-  | { k: 'jump' } | { k: 'land' } | { k: 'boing' } | { k: 'cap'; n: number } | { k: 'stage'; n: number; pay: number } | { k: 'esc'; kb: number; pay: number } | { k: 'out'; by: Cause; x: number; y: number; d: number }
+  | { k: 'jump' } | { k: 'land' } | { k: 'boing'; n: number; timed: boolean } | { k: 'cap'; n: number } | { k: 'stage'; n: number; pay: number } | { k: 'esc'; kb: number; pay: number } | { k: 'out'; by: Cause; x: number; y: number; d: number }
   | { k: 'back' } | { k: 'saved' } | { k: 'chase' } | { k: 'away' } | { k: 'start'; kb: number } | { k: 'home'; stages: number; caps: number; esc: number } | { k: 'mill'; on: boolean } | { k: 'pad'; on: 'shop' | 'speeds' | '' } | { k: 'slam'; d: number };
+/** How high a full jump goes, in meters: 10 times the points is twice as high, up to 60 m (that's 4 seconds in the air). */
+export const jumpHeight = (p: number) => Math.min(60, (JUMP * JUMP) / (2 * GRAVITY) * (Math.max(JUMP0, p) / JUMP0) ** 0.3);
 const GRAVITY = 27, JUMP = 10.2, /** A trampoline: about 3 times as high as a jump, and higher still if you press jump as you land. */ BOING = 17, BOING2 = 20, G = 0.45;
 
 export class Sim {
@@ -67,6 +74,8 @@ export class Sim {
   at = 0; check = 0; paid = 0; private made = 0; private escs = 0; private from = 0; private escaped = 0;
   boulder: { d: number; v: number; n: number; fall: number } | null = null; private beaten = 0;
   onMill = false; private pad = '';
+  /** Jump is held down. A trained jump only goes all the way up while you hold it; a tap is always a normal jump, for small keys. */
+  hold = false; /** Where a trained jump began and how fast a normal one would have been. */ private lift: { y: number; v: number } | null = null; private pressed = -9; onTramp = false;
   events: Ev[] = []; private stages = new Map<number, Stage>(); private slams = new Map<object, number>();
   boost = { god: false, magnet: 0, speed: 1, caps: 1, train: 1, jump: 1, grip: 1, slow: 1, lives: 0 };
 
@@ -83,7 +92,9 @@ export class Sim {
   }
   private find() { if (this.d <= 0) return 0; let n = Math.max(1, this.at); while (this.d < startOf(n) && n > 1) n--; while (this.d >= startOf(n + 1)) n++; return n; }
 
-  jump() { this.want = 0.14; }
+  jump() { this.want = 0.14; this.pressed = this.t; }
+  private get full() { return Math.sqrt(2 * GRAVITY * jumpHeight(this.save.jump)); }
+  private up(base: number, full: number) { const k = this.boost.jump; this.lift = full > base ? { y: this.y, v: base * k } : null; this.vy = Math.max(base, full) * k; this.ground = false; this.want = 0; this.air = 1; }
   /** A click or a tap while you're on the treadmill. Says how much it gave. */
   click() { if (!this.onMill) return 0; const n = perClick(this.save) * this.boost.train; this.save.max += n; return n; }
   private pay(n: number) { n = Math.round(n * this.boost.caps); this.save.caps += n; this.save.made += n; this.made += n; return n; }
@@ -91,7 +102,7 @@ export class Sim {
   go(kb: number) { const n = (kb - 1) * PER + 1; this.put(0, startOf(n) + 2); this.begin(n); }
   private begin(n: number) { this.at = this.check = n; this.from = n; this.paid = n - 1; this.escaped = this.made = this.escs = this.beaten = 0; this.events.push({ k: 'start', kb: keyboardOf(n) }); }
   private put(x: number, d: number) { this.x = x; this.d = d; this.y = 0; this.vx = this.vy = this.vd = 0; this.ground = true; this.out = 0; this.boulder = null; this.face = Math.PI; }
-  home() { const was = this.inRun; this.put(LOBBY.spawn.x, LOBBY.spawn.d); if (was) this.finish(); }
+  home() { this.onTramp = false; const was = this.inRun; this.put(LOBBY.spawn.x, LOBBY.spawn.d); if (was) this.finish(); }
   private finish() { this.at = this.check = 0; this.boulder = null; this.events.push({ k: 'home', stages: Math.max(0, this.paid - this.from + 1), caps: this.made, esc: this.escs }); }
 
   /** The highest key under a spot. */
@@ -146,12 +157,18 @@ export class Sim {
 
     // up and down
     const b = this.under(this.x, this.d), top = b ? this.top(b) : -99, was = this.ground;
+    if (this.lift && !this.hold) { const { y, v } = this.lift; this.vy = Math.min(this.vy, Math.sqrt(Math.max(0, v * v - 2 * GRAVITY * (this.y - y)))); this.lift = null; }
+    if (this.vy <= 0) this.lift = null;
     if (this.ground && (!b || this.y > top + 0.3)) this.ground = false;
     if (this.ground) { this.y = top; this.air = 0; } else { this.air += dt; this.vy -= GRAVITY * dt; const y = this.y + this.vy * dt; if (b && this.vy <= 0 && y <= top && this.y >= top - G) { this.y = top; this.vy = 0; this.ground = true; this.air = 0; this.events.push({ k: 'land' }); } else this.y = y; }
     if (was && !this.ground) this.vy = Math.min(0, this.vy);
-    if (this.want > 0 && b?.k !== 'tramp' && (this.ground || (this.air < 0.12 && this.vy <= 0))) { this.vy = JUMP * this.boost.jump; this.ground = false; this.want = 0; this.air = 1; this.events.push({ k: 'jump' }); }
+    if (this.want > 0 && b?.k !== 'tramp' && (this.ground || (this.air < 0.12 && this.vy <= 0))) { this.up(JUMP, this.hold ? this.full : 0); this.events.push({ k: 'jump' }); }
     this.floor = top;
-    if (b?.k === 'tramp' && this.ground) { this.vy = (this.want > 0 ? BOING2 : BOING) * this.boost.jump; this.ground = false; this.want = 0; this.air = 1; b.hit = this.t; this.events.push({ k: 'boing' }); }
+    if (b?.k === 'tramp' && this.ground) {
+      // the one in the training room always bounces the same, so training keeps its rhythm. On the course, hold jump to use everything you trained.
+      const room = b === TRAMP, timed = this.t - this.pressed < 0.28; b.hit = this.t; this.up(timed ? BOING2 : BOING, room ? 0 : this.hold ? this.full * 1.15 : 0); this.pressed = -9;
+      const n = room ? perBounce(this.save, timed) * this.boost.train : 0; this.save.jump += n; this.events.push({ k: 'boing', n, timed });
+    }
     if (b?.k === 'sink' && this.ground && b.hit === undefined) b.hit = this.t;
     if (this.y < LAVA + 0.1) this.knock('lava');
 
@@ -172,7 +189,7 @@ export class Sim {
     for (let i = this.at; i <= this.at + 1; i++) for (const c of this.stage(i).caps) if (!c.got && Math.hypot(c.x - this.x, c.d - this.d) < 1.1 + this.boost.magnet && Math.abs(c.y - 1 - this.y) < 2.4 + this.boost.magnet) { c.got = true; this.events.push({ k: 'cap', n: this.pay(1 + Math.floor(i / 2)) }); }
     for (const c of s.crush) {
       const y = crushY(c, this.t), down = y === 0 ? 1 : 0; if (down && !this.slams.get(c)) this.events.push({ k: 'slam', d: c.d }); this.slams.set(c, down);
-      if (Math.abs(this.d - c.d) < c.l / 2 + 0.1 && this.y + 1.5 > y) this.knock('crush');
+      if (Math.abs(this.d - c.d) < c.l / 2 + 0.1 && this.y + 1.5 > y && this.y < y + 2.5) this.knock('crush');
     }
     for (const p of s.spin) {
       const a = spinAngle(p, this.t), dx = this.x, dd = this.d - p.d; if (Math.hypot(dx, dd) > p.r) continue;
@@ -188,13 +205,14 @@ export class Sim {
     const o = this.boulder; if (!o) return;
     const r = this.stage(o.n).chase!; o.d += o.v * dt;
     if (o.d > r.to + 1) { o.fall += dt; if (this.beaten < o.n && this.out <= 0) { this.beaten = o.n; this.events.push({ k: 'away' }); } if (o.fall > 1.5) this.boulder = null; return; }
-    if (this.out <= 0 && this.d < r.to + 0.2 && this.d > o.d - 5 && this.d < o.d + REACH) this.knock('boulder');
+    if (this.out <= 0 && this.d < r.to + 0.2 && this.d > o.d - 5 && this.d < o.d + REACH && this.y < 9.5) this.knock('boulder');
   }
 
   private lobby() {
     const m = LOBBY.mill, on = this.save.has && this.ground && Math.abs(this.x - m.x) < m.w / 2 && Math.abs(this.d - m.d) < m.l / 2;
     if (on !== this.onMill) { this.onMill = on; this.events.push({ k: 'mill', on }); }
     if (on && !this.in.x && !this.in.d) { this.x += (m.x - this.x) * 0.1; this.d += (m.d - this.d) * 0.1; this.face = Math.PI; }
+    this.onTramp = Math.abs(this.x - TRAMP.x) < TRAMP.w / 2 && Math.abs(this.d - TRAMP.d) < TRAMP.l / 2;
     const near = (p: { x: number; d: number; r: number }) => Math.hypot(this.x - p.x, this.d - p.d) < p.r, pad = near(LOBBY.shop) ? 'shop' : near(LOBBY.speeds) ? 'speeds' : '';
     if (pad !== this.pad) { this.pad = pad; this.events.push({ k: 'pad', on: pad }); }
     const g = LOBBY.again; if (this.save.best > PER && Math.abs(this.x - g.x) < g.w / 2 && this.d > g.d) this.go(keyboardOf(this.save.best));
