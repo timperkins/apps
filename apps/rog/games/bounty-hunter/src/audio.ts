@@ -139,6 +139,13 @@ export class Sfx {
 
   // ---------- creepy sounds ----------
 
+  /** Which side the next creepy sound comes from, -1 to 1. Best with headphones. */
+  private ear = 0;
+  private from(ear: number, play: () => void) {
+    this.ear = ear;
+    play();
+    this.ear = 0;
+  }
   /** Plays through the big empty echo, with a slow start if you want one. */
   private far(gain: number, rise: number, len: number, at = 0) {
     const ctx = this.ctx!;
@@ -147,7 +154,9 @@ export class Sfx {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(gain, t + rise);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    g.connect(this.room());
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, this.ear));
+    g.connect(p).connect(this.room());
     return { g, t, end: t + len + 0.05 };
   }
   /** A voice: a buzz bent through two mouth-like filters. freqs: pitch over time. */
@@ -201,6 +210,9 @@ export class Sfx {
   }
   /** Words you can't quite make out. */
   whisper() {
+    this.from(Math.random() < 0.5 ? -0.95 : 0.95, () => this.words());
+  }
+  private words() {
     for (let i = 0, at = 0; i < 6; i++) {
       const len = 0.12 + Math.random() * 0.22;
       const f = 1500 + Math.random() * 2600;
@@ -217,9 +229,66 @@ export class Sfx {
   scream() { this.voice([110, 210, 180, 60], [480, 1250], 2.2, 0.05, 1.9, 0, 0.42); this.voice([440, 830, 700, 240], [1400, 2600], 0.9, 0.06, 1.6, 0, 0.3); this.breath(1400, 260, 0.8, 0.9, 0.04, 1.7); }
   /** One heavy foot in the dark. */
   step() { this.tone('sine', 72, 26, 0.9, 0.6); this.breath(220, 60, 0.7, 1, 0.01, 0.8, 0, 'lowpass'); }
+  /** A child humming the music box song, somewhere out there. */
+  sing() {
+    this.from(Math.random() * 1.6 - 0.8, () => {
+      for (const [at, m] of Object.entries(LULLABY).slice(0, 9)) {
+        const f = 440 * 2 ** ((m - 69) / 12);
+        this.voice([f * 0.96, f, f * 1.006, f * 0.985], [f, 1150], 0.2, 0.18, 0.95, Number(at) * 0.42);
+      }
+    });
+  }
+  giggle(ear = 0) {
+    this.from(ear, () => {
+      for (let i = 0; i < 7; i++) this.voice([690 - i * 28, 760 - i * 34, 560 - i * 24], [900, 2300], 1.25 - i * 0.1, 0.02, 0.17, i * 0.135 + (i > 3 ? 0.12 : 0));
+    });
+  }
+  /** Feet that aren't yours. */
+  behind(ear: number, loud: number) {
+    this.from(ear, () => {
+      this.breath(900, 260, 1, 3.4 * loud, 0.008, 0.16);
+      this.breath(190, 70, 0.8, 3.6 * loud, 0.006, 0.26, 0, 'lowpass');
+    });
+  }
+  /** In, and out. Right by your ear. */
+  breathing() {
+    this.from(Math.random() < 0.5 ? -1 : 1, () => {
+      this.breath(700, 1500, 2.2, 0.85, 0.55, 0.75);
+      this.breath(1100, 380, 2, 1.1, 0.25, 1.1, 0.85);
+    });
+  }
+  /** The lamp buzzes and goes. */
+  flick() {
+    for (let i = 0; i < 5; i++) {
+      this.tone('square', 118, 120, 0.07, 0.04, i * 0.1);
+      this.hiss(5200, 3, 0.16, 0.03, 'bandpass', i * 0.1 + 0.02);
+    }
+  }
+  /** The ghost: two voices that slide past each other. */
+  moan() {
+    this.voice([92, 128, 117, 150, 84], [330, 760], 1.3, 0.7, 3.6, 0, 0.1);
+    this.from(0.7, () => this.voice([392, 370, 440, 415, 311], [620, 1180], 0.3, 1, 3.6, 0.15));
+    this.from(-0.7, () => this.voice([415, 440, 392, 349, 330], [700, 1300], 0.26, 1.2, 3.6));
+  }
+  /** Bones cracking into new places, while the voice changes from one throat to another. */
+  shift() {
+    this.voice([70, 340, 95, 520, 130, 760, 60], [420, 1350], 1.5, 0.08, 1.45, 0, 0.5);
+    this.voice([880, 420, 990, 300, 640], [1000, 2500], 0.45, 0.3, 1.35, 0.05, 0.25);
+    this.breath(260, 3800, 1.4, 0.9, 1.1, 1.3);
+    for (let i = 0; i < 12; i++) {
+      this.from(Math.random() * 1.6 - 0.8, () => this.breath(1400 + Math.random() * 1800, 500, 3.5, 2, 0.002, 0.05 + Math.random() * 0.04, 0.08 + i * 0.095 + Math.random() * 0.05));
+    }
+  }
+  /** The one that makes you jump. */
+  pounce(k = 1) {
+    for (const f of [932, 988, 1397, 1480]) this.voice([f, f * 1.35, f * 1.22, f * 0.8], [f * 1.2, 3100], 0.75 * k, 0.012, 1.15, 0, 0.12);
+    this.voice([150, 290, 210, 70], [620, 1500], 2.4 * k, 0.015, 1.3, 0, 0.5);
+    this.breath(3400, 700, 0.7, 1.1 * k, 0.01, 0.9);
+    this.breath(140, 40, 0.6, 2 * k, 0.01, 1.4, 0, 'lowpass');
+  }
   heart() { this.tone('sine', 62, 38, 0.75, 0.16); this.tone('sine', 54, 34, 0.55, 0.2, 0.2); }
   /** High strings that don't agree with each other. */
-  sting() { for (const f of [740, 784, 1109, 1175]) this.voice([f, f * 1.004, f * 0.99], [f, f * 2], 0.1, 0.5, 2.3); }
+  sting(hard = false) { if (hard) { this.pounce(0.45); return; } for (const f of [740, 784, 1109, 1175]) this.voice([f, f * 1.004, f * 0.99], [f, f * 2], 0.1, 0.5, 2.3); }
 
   fanfare() {
     [392, 523, 659, 784, 1047].forEach((f, i) => {
@@ -446,11 +515,14 @@ export class Sfx {
     if (this.tune === 'hunt') {
       const root = [33, 33, 34, 33, 33, 29, 32, 33][line];
       if (i === 0 || i === 2 || (this.hot && (i === 8 || i === 10))) this.drum(i % 8 ? 0.6 : 0.95, 58, t, 0.4);
-      if (n % 32 === 0) this.strings([root, root + 7, root + 13], 0.085, step * 38, t, 380);
+      if (n % 32 === 0) this.strings([root, root + 6, root + 13], 0.1, step * 38, t, 420);
+      // swells up out of nothing, and stops dead
+      if (n % 128 === 84) this.strings([57, 58, 63, 64, 69], 0.055, step * 22, t, 1900, 9);
       // far too high, and a half step apart
-      if (n % 128 === 64) this.strings([81, 82, 87], 0.016, step * 44, t, 2600, 6.5);
-      const bell = ({ 6: 76, 12: 77, 38: 82, 52: 75, 70: 76, 75: 74, 76: 73, 105: 88, 118: 70 } as Record<number, number>)[n % 128];
-      if (bell) this.chime(bell, 0.13, 2.8, t);
+      if (n % 128 === 32) this.strings([81, 82, 87, 88], 0.02, step * 44, t, 2600, 6.5);
+      // the music box from camp followed you here, slower and out of tune
+      const bell = n % 2 || this.hot ? 0 : LULLABY[(n >> 1) % 96];
+      if (bell) this.chime(bell - 5 + Math.sin(n * 0.37) * 0.45, 0.15, 3, t);
       if ((n * 13) % 29 === 5) for (let k = 0; k < 5; k++) this.scratch(0.16, 1900 + k * 260, t + k * 0.045);
       if (this.hot) {
         if ([0, 3, 6, 11, 14].includes(i)) this.drum(0.5, 96, t, 0.24);

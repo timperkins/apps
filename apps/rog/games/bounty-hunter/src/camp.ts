@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeHunter } from './cast';
 import { Pip, Slug } from './creatures';
 import type { LootId } from './data';
-import { Eyes, Mist, Storm } from './dread';
+import { Eyes, Mist, Storm, watcherBody } from './dread';
 import { disposeScene, Fx, glow } from './fx';
 import type { Ctx, Mode } from './hunt';
 import { add, box, cyl, makePlanet, makePlayerShip, mat, neon, Rig, type Look } from './models';
@@ -12,7 +12,7 @@ import { pipIsFree } from './save';
 import { noise3 } from './surfaces';
 import { Gem, makeLoot } from './treasure';
 
-const DUSK: Theme = { floor: '#b98a5c', floor2: '#96683f', wall: '#6a4a3e', accent: '#ffb45c', skyTop: '#080914', skyLow: '#5c2420', fog: '#281716', fogNear: 9, fogFar: 62, sun: '#aebcec', sunPower: 1.1, ambient: '#5a6296', ambientLow: '#4a2c24', ambientPower: 1, props: ['deadtree', 'spire', 'rock'], propColor: '#5c4036', specks: '#ffdca8', speckRise: 0.08 };
+const DUSK: Theme = { floor: '#b98a5c', floor2: '#96683f', wall: '#6a4a3e', accent: '#ffb45c', skyTop: '#080914', skyLow: '#5c2420', fog: '#281716', fogNear: 7, fogFar: 46, sun: '#aebcec', sunPower: 1.1, ambient: '#5a6296', ambientLow: '#4a2c24', ambientPower: 1, props: ['deadtree', 'spire', 'rock'], propColor: '#5c4036', specks: '#ffdca8', speckRise: 0.08 };
 const TRADER: Look = { kind: 'human', scale: 0.92, main: '#7a2f4a', dark: '#3a2430', trim: '#d8a63a', skin: '#5a9a8a', eye: '#ffd21a', hood: '#8a3a56' };
 
 export type View = 'title' | 'home' | 'sell' | 'shop' | 'map';
@@ -35,11 +35,14 @@ export class CampScene implements Mode {
   private fx: Fx;
   private specks: Specks;
   private sky: THREE.Mesh;
-  mood: Mode['mood'] = [0.6, 0];
+  mood: Mode['mood'] = [0.85, 0, 0];
+  /** It stands behind you, and every flash of lightning brings it closer. */
+  private ghost = watcherBody();
+  private near = 0;
   private mist: Mist;
   private eyes: Eyes;
   private storm = new Storm();
-  private bolt = 12;
+  private bolt = 5;
   private sun: THREE.DirectionalLight;
   private gem = new Gem(0.95, 9);
   private pile = new THREE.Group();
@@ -104,7 +107,7 @@ export class CampScene implements Mode {
     this.gem.root.position.set(1.7, 1.6, 0.35);
     this.fire.position.set(-1.9, 0.45, 0.9);
     this.light.position.set(-1.9, 0.9, 1.0);
-    s.add(this.trader.root, this.gem.root, this.pile, this.fire, this.light, this.pip.root);
+    s.add(this.ghost.root, this.trader.root, this.gem.root, this.pile, this.fire, this.light, this.pip.root);
     this.dress();
     this.restock();
     this.camera.position.set(...(VIEWS.home[0] as [number, number, number]));
@@ -237,11 +240,17 @@ export class CampScene implements Mode {
     this.pip.update(dt);
     this.eyes.update(dt, h.root.position);
     if ((this.bolt -= dt) < 0) {
-      this.bolt = 14 + Math.random() * 14;
+      this.bolt = 6 + Math.random() * 5;
       this.strike();
     }
     const k = this.storm.update(dt);
-    this.sun.intensity = 1.5 + k * 3;
+    this.sun.intensity = 0.75 + k * 3;
+    const g = this.ghost.root;
+    g.visible = this.near > 0 && this.story < 0 && (this.view === 'title' || this.view === 'home');
+    const [gx, gz] = [[0, 0], [1.5, -11], [1.15, -6.5], [0.95, -3.2], [0.62, -1.05]][this.near];
+    g.position.set(gx, 0, gz);
+    g.rotation.y = Math.atan2(this.at.x - gx, this.at.z - gz);
+    this.ghost.head.rotation.z = this.near > 2 ? Math.sin(T * 0.6) * 0.45 : 0;
     (this.sky.material as THREE.ShaderMaterial).uniforms.flash.value = k;
     if (this.story >= 0) this.tell(dt);
     else {
@@ -278,6 +287,8 @@ export class CampScene implements Mode {
   }
   private strike() {
     this.storm.strike();
+    this.near = (this.near + 1) % 5;
+    if (this.near === 4) this.ctx.sfx.sting();
     this.ctx.sfx.thunder();
   }
 

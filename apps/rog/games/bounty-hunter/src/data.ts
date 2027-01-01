@@ -83,8 +83,8 @@ export interface Planet {
   moonRing?: string;
 }
 
-// every planet is at night: cold moonlight, and mist you can't see far through
-const base = { fogNear: 12, fogFar: 78, sunPower: 1.25, ambientPower: 0.85 };
+// every planet is at night, and your helmet lamp is most of the light you get
+const base = { fogNear: 6, fogFar: 50, sunPower: 0.55, ambientPower: 0.42 };
 const R = 'robot' as const;
 const L = 'lizard' as const;
 const B = 'beast' as const;
@@ -101,14 +101,14 @@ export const PLANETS: Planet[] = [
     name: 'Frost Peak', hello: 'Nobody who came here ever went home. Find the three camps.', reward: 350,
     boss: { name: 'Tuskarr', taunt: 'You will freeze in the dark.', body: 'tusk', hp: 300, moves: ['charge', 'charge', 'slam', 'wave'], color: '#8adfff' },
     camps: [[[R, R, L], [R, R, B]], [[L, L, L], [R, R, L, L]], [[B, R, R], [B, B]]],
-    theme: { ...base, floor: '#c4d2e2', floor2: '#8fa4ba', wall: '#5f7082', accent: '#8adfff', skyTop: '#040812', skyLow: '#2c5068', fog: '#1a2c3a', sun: '#b4d0ff', sunPower: 0.95, ambient: '#4c6a94', ambientLow: '#25364a', props: ['pine', 'deadtree', 'ice', 'bones'], propColor: '#33484e', specks: '#dbe8f4', speckRise: -1.1 },
+    theme: { ...base, floor: '#c4d2e2', floor2: '#8fa4ba', wall: '#5f7082', accent: '#8adfff', skyTop: '#040812', skyLow: '#2c5068', fog: '#1a2c3a', sun: '#b4d0ff', sunPower: 0.42, ambient: '#4c6a94', ambientLow: '#25364a', props: ['pine', 'deadtree', 'ice', 'bones'], propColor: '#33484e', specks: '#dbe8f4', speckRise: -1.1 },
     moon: ['#dfeaf4', '#8fb0d0', '#bfe4ff'],
   },
   {
     name: 'Jungle Moon', hello: 'Do you feel that? Something in the trees is breathing.', reward: 550,
     boss: { name: 'Viss the Sneaky', taunt: 'I am right behind you.', body: 'viss', hp: 480, moves: ['vanish', 'volley', 'vanish', 'adds'], color: '#b8ff4a', adds: 'lizard' },
     camps: [[[L, L, L], [L, L, L, R]], [[B, L, L], [L, L, R, R]], [[L, L, R, R], [B, L, L, L]]],
-    theme: { ...base, floor: '#56683e', floor2: '#36442a', wall: '#4a4c40', accent: '#b8ff4a', skyTop: '#030c0a', skyLow: '#3e5c26', fog: '#15241a', fogFar: 62, sun: '#b4e0c0', ambient: '#4c7a62', ambientLow: '#26341c', props: ['deadtree', 'mushroom', 'palm', 'deadtree'], propColor: '#3a5c34', specks: '#c8ff8a', speckRise: 0.25 },
+    theme: { ...base, floor: '#56683e', floor2: '#36442a', wall: '#4a4c40', accent: '#b8ff4a', skyTop: '#030c0a', skyLow: '#3e5c26', fog: '#15241a', fogFar: 42, sun: '#b4e0c0', ambient: '#4c7a62', ambientLow: '#26341c', props: ['deadtree', 'mushroom', 'palm', 'deadtree'], propColor: '#3a5c34', specks: '#c8ff8a', speckRise: 0.25 },
     moon: ['#4f7a4a', '#2f5a8a', '#8ac8ff'],
   },
   {

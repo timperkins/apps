@@ -1,7 +1,7 @@
 // Who looks like what.
 import * as THREE from 'three';
 import { ARMOR, GUNS, type Boss, type FoeKind } from './data';
-import { Beast, Slug, type BeastLook, type Body } from './creatures';
+import { Beast, Crawler, Slug, type BeastLook, type Body } from './creatures';
 import { makeGun, Rig, type Look } from './models';
 
 export function hunterLook(armor: number): Look {
@@ -40,6 +40,7 @@ const BEASTS: BeastLook[] = [
   { hide: '#2c1c1e', plate: '#a8803c', horn: '#d8c89c', eye: '#ff1e0e', scale: 1.02, rider: { ...RIDER, main: '#3a0e1a', hood: '#240810' } },
 ];
 
+const CRAWL = ['#a8968a', '#a4b4c4', '#94a486', '#8a5c50', '#a494b8', '#a88490'];
 const gunFor = (color: string, kind = 0) => {
   const g = makeGun(color, kind);
   g.name = 'gun';
@@ -48,6 +49,8 @@ const gunFor = (color: string, kind = 0) => {
 
 export function foeBody(kind: FoeKind, planet: number): Body {
   if (kind === 'beast') return new Beast(BEASTS[planet % BEASTS.length]);
+  // most of the lizards are something worse
+  if (kind === 'lizard' && Math.random() < 0.65) return new Crawler(CRAWL[planet % CRAWL.length], '#e8ff6a');
   const r = new Rig(kind === 'robot' ? ROBOTS[Math.random() < 0.5 ? 0 : 1] : LIZARD);
   r.handR.add(gunFor(kind === 'robot' ? '#ff4a2a' : '#b8ff4a'));
   return r;
@@ -78,5 +81,5 @@ export function muzzle(b: Body, out: THREE.Vector3): THREE.Vector3 {
     const g = b.handR.getObjectByName('gun');
     if (g) return g.localToWorld(out.set(0, 0.05, 0.6));
   }
-  return b.root.localToWorld(out.set(0, b instanceof Slug ? 3 : 1.2, b instanceof Slug ? 1.2 : 1.6));
+  return b.root.localToWorld(out.set(0, b instanceof Slug ? 3 : 1.2, b instanceof Slug ? 1.2 : b instanceof Crawler ? 0.7 : 1.6));
 }

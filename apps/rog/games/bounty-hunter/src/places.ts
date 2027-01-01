@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { glow } from './fx';
+import { glow, glowTexture } from './fx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, ball, box, cyl, makePlanet, mat, neon } from './models';
 import { makeChest } from './treasure';
@@ -691,7 +691,7 @@ export class Specks {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 0.09, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, map: glowTexture(), size: 0.13, transparent: true, opacity: 0.8, depthWrite: false }));
     this.pts.frustumCulled = false;
     scene.add(this.pts);
   }

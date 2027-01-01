@@ -167,6 +167,8 @@ html, body {
 
 #panel.title { background: linear-gradient(90deg, #140c0acc, #140c0a00 62%); }
 #panel.title .in { display: grid; align-content: center; justify-items: start; gap: 18px; padding-left: max(6vw, var(--l)); }
+#panel.title h1 { animation: dying 7s steps(1) infinite; }
+@keyframes dying { 0%, 61%, 64%, 67%, 90%, 93%, 100% { opacity: 1; } 62%, 65%, 91% { opacity: 0.25; } }
 #panel h1 { font: 400 clamp(56px, 12.5vw, 150px)/0.84 var(--display); max-width: 5.2em; color: var(--gold); text-shadow: 0 4px 0 #7a3a10, 0 10px 34px #000; }
 #panel .keys { font-size: 16px; opacity: 0.85; text-shadow: 0 1px 4px #000; }
 
@@ -242,4 +244,4 @@ html, body {
   .item { grid-template-columns: 66px 1fr auto; }
   .item img { width: 66px; }
 }
-@media (prefers-reduced-motion: reduce) { .item.gem::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .item.gem::after, #panel.title h1 { animation: none; } }

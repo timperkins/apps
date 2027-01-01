@@ -210,6 +210,117 @@ export class Beast implements Body {
   }
 }
 
+/** A pale thin thing on all fours, with limbs too long and a mouth too big. It moves in jerks, like a broken film. */
+export class Crawler implements Body {
+  root = new THREE.Group();
+  private body = new THREE.Group();
+  private head = new THREE.Group();
+  private jaw = new THREE.Group();
+  private limbs: { hip: THREE.Group; knee: THREE.Group; front: boolean; s: number }[] = [];
+  private flash: Flash;
+  private t = Math.random() * 9;
+  private phase = Math.random() * 6;
+  private late = 0;
+  private tilt = 0;
+
+  constructor(skin: C, eye: C) {
+    const m = mat(skin, 0, 0.45, false, 'leather');
+    const dark = mat('#0c0506', 0, 0.5);
+    const claw = mat('#2a2220', 0.1, 0.4);
+    const tooth = mat('#d8cda6', 0, 0.35);
+    this.root.add(this.body);
+    const b = this.body;
+    // ribs show through, and the spine stands up in knobs
+    add(b, along([[-0.5, 0.06, 0.07], [-0.4, 0.13, 0.11], [-0.2, 0.09, 0.08, 0.05], [0, 0.11, 0.1, 0.07], [0.25, 0.17, 0.15, 0.04], [0.42, 0.14, 0.12, 0.02], [0.55, 0.06, 0.07, 0.03]], 22), m);
+    for (let i = 0; i < 9; i++) add(b, ball(0.026), m, 0, 0.14 + Math.sin(i * 0.5) * 0.03, -0.42 + i * 0.11).scale.set(0.7, 1.5, 1);
+    for (let i = 0; i < 4; i++) add(b, new THREE.TorusGeometry(0.15 - Math.abs(i - 1.5) * 0.012, 0.012, 6, 20), m, 0, -0.03, 0.08 + i * 0.09).scale.y = 0.95;
+    b.add(this.head);
+    this.head.position.set(0, 0.05, 0.6);
+    const h = this.head;
+    add(h, along([[-0.1, 0.05, 0.06], [0, 0.1, 0.105, 0.03], [0.1, 0.1, 0.1, 0.03], [0.19, 0.07, 0.055, 0.02], [0.23, 0.03, 0.02, 0.015]], 24), m);
+    h.add(this.jaw);
+    this.jaw.position.set(0, -0.03, 0.01);
+    add(this.jaw, along([[0, 0.085, 0.03], [0.12, 0.075, 0.024], [0.2, 0.04, 0.016], [0.22, 0.01, 0.008]], 18), m, 0, -0.03, 0);
+    add(h, ball(0.07), dark, 0, -0.02, 0.1).scale.set(1, 0.7, 1.25);
+    for (const s of [-1, 1]) {
+      const e = add(h, ball(0.026), dark, 0.05 * s, 0.075, 0.155);
+      e.scale.set(1, 1.25, 0.7);
+      add(h, ball(0.0095), neon(eye), 0.051 * s, 0.075, 0.174, false);
+      const g = glow(eye, 0.16, 0.7);
+      g.position.set(0.051 * s, 0.075, 0.19);
+      h.add(g);
+      for (let i = 0; i < 6; i++) {
+        const z = 0.1 + i * 0.021;
+        const x = (0.078 - i * 0.0115) * s;
+        add(h, new THREE.ConeGeometry(0.007, 0.05, 5), tooth, x, -0.02, z, false).rotation.x = Math.PI;
+        add(this.jaw, new THREE.ConeGeometry(0.0065, 0.045, 5), tooth, x * 0.94, 0.01, z - 0.01, false);
+      }
+      for (const front of [true, false]) {
+        const hip = new THREE.Group();
+        const knee = new THREE.Group();
+        hip.position.set((front ? 0.15 : 0.11) * s, 0.02, front ? 0.4 : -0.38);
+        knee.position.y = -0.62;
+        hip.add(knee);
+        b.add(hip);
+        add(hip, loft([[-0.62, 0.03, 0.03], [-0.4, 0.038, 0.042], [-0.12, 0.05, 0.055], [0.03, 0.04, 0.045]], 12), m);
+        add(knee, ball(0.042), m);
+        add(knee, loft([[-0.72, 0.02, 0.022], [-0.45, 0.028, 0.03], [-0.1, 0.036, 0.038], [0.02, 0.034, 0.034]], 12), m);
+        for (let i = 0; i < 4; i++) {
+          const f = add(knee, new THREE.ConeGeometry(0.014, 0.24, 6), i % 2 ? claw : m, (i - 1.5) * 0.035, -0.73, 0.1);
+          f.rotation.set(Math.PI / 2 + 0.12, 0, -(i - 1.5) * 0.22);
+        }
+        joinMeshes(hip);
+        joinMeshes(knee);
+        this.limbs.push({ hip, knee, front, s });
+      }
+    }
+    for (const j of [b, h, this.jaw]) joinMeshes(j);
+    this.flash = new Flash(this.root);
+    this.root.scale.setScalar(1.2);
+    this.pose(0.2, 0, 'none');
+  }
+  hitFlash() {
+    this.flash.hit();
+  }
+  pose(dt: number, speed: number, action: Action, at = 0) {
+    this.flash.update(dt);
+    this.t += dt;
+    this.phase += dt * (1 + speed * 15);
+    // only moves a few times a second
+    this.late += dt;
+    if (this.late < 0.075) return;
+    this.late = 0;
+    const T = this.t;
+    const b = this.body;
+    const up = action === 'aim' || action === 'windup' || action === 'cheer';
+    if (Math.random() < 0.09) this.tilt = (Math.random() - 0.5) * 2.2;
+    b.position.y = up ? 0.95 : 0.62 + Math.sin(this.phase * 2) * 0.05 * speed + (Math.random() - 0.5) * 0.012;
+    b.rotation.set(up ? -0.85 : 0.06, Math.sin(this.phase) * 0.16 * speed, Math.sin(T * 1.3) * 0.05);
+    this.head.rotation.set(up ? 0.75 : -0.12, 0, action === 'aim' ? 0 : this.tilt);
+    this.jaw.rotation.x = up ? 0.85 : 0.16 + Math.max(0, Math.sin(T * 2.3)) * 0.2;
+    for (const l of this.limbs) {
+      const step = Math.sin(this.phase + (l.front === l.s > 0 ? 0 : Math.PI));
+      if (up && l.front) {
+        l.hip.rotation.set(-1.5 + Math.sin(T * 9 + l.s) * 0.12, 0, l.s * 0.7);
+        l.knee.rotation.x = -0.9;
+      } else {
+        // elbows and knees stick up higher than its back
+        l.hip.rotation.set((l.front ? -0.35 : 0.35) + step * 0.55 * speed + (up ? 0.85 : 0), 0, l.s * 1.95);
+        l.knee.rotation.set((l.front ? 0.1 : -0.1) + step * 0.3 * speed, 0, -l.s * 1.72);
+      }
+    }
+    if (action === 'dead') {
+      b.rotation.set(0, 0, Math.min(1, at * 2.4) * 3);
+      b.position.y = 0.25;
+      for (const l of this.limbs) {
+        l.hip.rotation.set(0, 0, l.s * 0.5);
+        l.knee.rotation.set(l.front ? -1.9 : 1.9, 0, 0);
+      }
+      this.jaw.rotation.x = 0.9;
+    }
+  }
+}
+
 /** Big Glub: a mountain of slug on a floating golden throne. */
 export class Slug implements Body {
   root = new THREE.Group();
