@@ -44,6 +44,10 @@ const CLICKER: GameExtras = {
 };
 
 export const EXTRAS: Record<string, GameExtras> = {
+  'keyboard-escape': {
+    mods: [p('god', '😇', 'Can’t be knocked out', 'Traps don’t hurt, and lava bounces you back up.'), p('quick', '⚡', 'Super treadmill', 'The treadmill and your clicks give four times as much.'), p('rich', '💰', 'Rich', 'You get five times the keycaps.'), p('turbo', '👟', 'Turbo shoes', 'Run much faster.'), p('grip', '🍯', 'Super sticky', 'Stop right where you want, at any speed.'), moon, magnet, sleepy('boulders')],
+    advanced: ['Pick a power card every 5 stages', 'Boulders are 20% faster'],
+  },
   'snowball-town': {
     mods: [p('god', '😇', 'Can’t be hurt', 'Nobody can roll over you, and your snowman never falls apart.'), p('mega', '🏠', 'Mega sticky', 'Pick up things almost twice as big as you should.'), p('magnet', '🧲', 'Magnet', 'Things jump onto your snowball from farther away.'), p('turbo', '🛷', 'Turbo snow', 'Roll much faster.'), p('quick', '⚡', 'Super quick', 'Your snowman throws more than twice as fast.')],
     advanced: ['Pick a power card each time you get big', 'Faster, meaner computer snowballs that chase you', 'Their snowmen aim better and dodge'],

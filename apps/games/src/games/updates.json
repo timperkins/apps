@@ -1,4 +1,13 @@
 {
+ "keyboard-escape": {
+  "out": "2027-01-01",
+  "updates": [
+   {
+    "d": "2027-01-01",
+    "t": "Keyboard Escape, a new game"
+   }
+  ]
+ },
  "snowball-town": {
   "out": "2026-12-23",
   "updates": [

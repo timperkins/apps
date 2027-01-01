@@ -5,6 +5,21 @@ import coinFlipArt from './coin-flip/art/card.webp';
 // Add new games here. Each one lives in its own folder under src/games/.
 export const GAMES: GameEntry[] = [
   {
+    id: 'keyboard-escape',
+    title: 'Keyboard Escape ⚡',
+    tagline: 'Run and jump over giant keyboard keys, past lava, traps and boulders, to the ESC key! Train on your treadmill to get faster and faster, until blue lasers shoot out behind you.',
+    art: `<svg viewBox="0 0 120 80" aria-hidden="true">
+      <defs><linearGradient id="ke-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#56b9ff"/><stop offset="1" stop-color="#d8f1ff"/></linearGradient></defs>
+      <rect width="120" height="80" fill="url(#ke-sky)"/><path d="M0 46h120v34H0z" fill="#ff6a22"/><path d="M4 54q8-4 16 0t16 0M84 52q8-4 16 0t16 0M2 72q8-4 16 0M98 70q8-4 16 0" stroke="#ffc247" stroke-width="2.500" fill="none"/>
+      <g><circle cx="26" cy="33" r="17" fill="#8d8599"/><path d="M14 27l8 4 2 8M31 20l-3 8 8 5M20 45l6-4" stroke="#5f586b" stroke-width="2" fill="none"/></g>
+      <g font-family="sans-serif" font-weight="900" text-anchor="middle"><path d="M24 58h24v14H24z" fill="#b9bddb"/><path d="M26 55h20v12H26z" fill="#fff"/><text x="36" y="65" font-size="9" fill="#5a5f8f">W</text><path d="M53 54h22v13H53z" fill="#b94873"/><path d="M55 51h18v11H55z" fill="#ff6fa5"/><text x="64" y="60" font-size="8" fill="#fff">RUN</text><path d="M82 47h30v17H82z" fill="#a3123c"/><path d="M84 43h26v16H84z" fill="#ff3d55"/><text x="97" y="55" font-size="11" fill="#fff">ESC</text></g>
+      <g stroke="#2f7dff" stroke-width="2" stroke-linecap="round"><path d="M50 27H36M49 33H31M50 39H38"/></g>
+      <g transform="translate(62 35) rotate(8)"><path d="M-5-4H6v11H-5z" fill="#5138b8"/><path d="M-7-17H8v13H-7z" fill="#f2c9a0"/><path d="M-8-20H9v6H-8z" fill="#5a3618"/><circle cx="2.500" cy="-10" r="1.400" fill="#23252e"/><circle cx="6.500" cy="-10" r="1.400" fill="#23252e"/><path d="M6-3l8-5 2 3-9 6zM-5-3l-7 5 2 3 6-4z" fill="#f2c9a0"/><path d="M1 7l8 4-2 3-9-4zM-4 7l-7 6 3 2 7-5z" fill="#2b3a6b"/></g>
+      <text x="60" y="13" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" stroke="#3b2a86" stroke-width="3" paint-order="stroke" font-family="sans-serif">KEYBOARD ESCAPE</text><path d="M104 14l-7 11h5l-3 9 10-12h-5l4-8z" fill="#ffe14a" stroke="#3b2a86" stroke-width="1.500"/>
+    </svg>`,
+    load: () => import('./keyboard-escape/index'),
+  },
+  {
     id: 'snowball-town',
     title: 'Snowball Town',
     tagline: 'Roll a tiny snowball through town and everything sticks to it: mailboxes, cars, whole houses! Roll over smaller snowballs to take their stuff. Then your snowball stands up as a giant snowman, and the snowmen fight.',
