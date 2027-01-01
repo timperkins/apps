@@ -1,6 +1,6 @@
 // The 18 holes of Puttpocalypse, in three worlds of six.
 // Every hole lives in a 360 x 640 world. Angles are degrees: 0 = right, 90 = down, -90 = up.
-import { rect, type HoleDef } from './physics';
+import { rect, type HoleDef, type Zone } from './physics';
 
 export interface World {
   name: string;
@@ -324,5 +324,32 @@ export const HOLES: HoleDef[] = [
 function rect2(x: number, y: number, w: number, h: number) {
   return { x, y, w, h };
 }
+
+// ---------- the backwards course: all 18 holes flipped left to right, and everything that moves is faster ----------
+const flipX = (x: number, w = 0) => 360 - x - w;
+function flip(h: HoleDef): HoleDef {
+  const pt = ([x, y]: [number, number]): [number, number] => [flipX(x), y];
+  const zone = (z: Zone): Zone => ('w' in z ? { ...z, x: flipX(z.x, z.w) } : { ...z, cx: flipX(z.cx) });
+  return {
+    ...h,
+    name: `Backwards ${h.name}`,
+    tee: pt(h.tee),
+    cup: pt(h.cup),
+    cupMove: h.cupMove && { ...h.cupMove, dx: -h.cupMove.dx, period: h.cupMove.period * 0.85 },
+    // turned round, so the outline still goes the same way about
+    bounds: h.bounds.map(pt).reverse(),
+    walls: h.walls?.map((w) => w.map(pt).reverse()),
+    bumpers: h.bumpers?.map((b) => ({ ...b, x: flipX(b.x) })),
+    sand: h.sand?.map(zone),
+    ice: h.ice?.map(zone),
+    hazard: h.hazard?.map(zone),
+    boosts: h.boosts?.map((b) => ({ ...b, x: flipX(b.x, b.w), dir: 180 - b.dir })),
+    portals: h.portals?.map((p) => ({ ...p, a: pt(p.a), b: pt(p.b) })),
+    movers: h.movers?.map((m) => ({ ...m, x: flipX(m.x, m.w), dx: -m.dx, period: m.period * 0.8 })),
+    spinners: h.spinners?.map((s) => ({ ...s, x: flipX(s.x), speed: -s.speed * 1.25 })),
+    wells: h.wells?.map((w) => ({ ...w, x: flipX(w.x) })),
+  };
+}
+export const BACKWARDS: HoleDef[] = HOLES.map(flip);
 
 export const worldOf = (hole: number) => WORLDS[Math.floor(hole / 6)];

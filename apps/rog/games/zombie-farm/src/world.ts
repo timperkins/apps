@@ -1,6 +1,8 @@
 // The farm and everything on it. The host's device (or your own, solo) runs a Sim; every
 // device draws from the snapshots it makes. Pure game rules, no DOM, so it can run headless.
 
+import type { Stage } from '../../../shared/levels';
+
 export const TILE = 48;
 export const COLS = 18;
 export const ROWS = 14;
@@ -10,7 +12,6 @@ export const WORLD_H = ROWS * TILE;
 export const DAY_LEN = 45;
 export const FIRST_DAY_LEN = 60;
 export const NIGHT_LEN = 40;
-export const NIGHTS_TO_WIN = 7;
 
 export const SEED_COST = 2;
 export const HARVEST_COINS = 5;
@@ -27,6 +28,40 @@ const GROW_TIME = 8;
 const DOWN_TIME = 4;
 export const WHACK_REACH = 62;
 const TURRET_RANGE = TILE * 4.5;
+
+/** One farm to save. */
+export interface Farm extends Stage {
+  nights: number;
+  /** How many zombies come, and how fast they walk (1 is normal). */
+  crowd: number;
+  pace: number;
+  /** Chance that a zombie is a runner: small, quick and weak. */
+  runners: number;
+  /** Chance that it's a big brute, from the third night on (more every night). */
+  brutes: number;
+  /** How fast crops grow (1 is normal). */
+  grow: number;
+  /** Extra coins to start with. */
+  coins: number;
+  /** The Zombie King comes on the last night, and this much of him. */
+  king?: number;
+}
+
+export const FARMS: Farm[] = [
+  { name: 'Green Acres', note: 'Three nights on a quiet farm.', nights: 3, crowd: 0.8, pace: 1, runners: 0, brutes: 0, grow: 1, coins: 0 },
+  { name: 'Fast feet', note: 'Four nights. Some zombies can run!', mood: 'dawn', nights: 4, crowd: 0.9, pace: 1, runners: 0.35, brutes: 0, grow: 1, coins: 4 },
+  { name: 'Rainy season', note: 'Crops shoot up in the rain, and so do zombies.', mood: 'rain', nights: 5, crowd: 1.25, pace: 1, runners: 0.15, brutes: 0.1, grow: 1.6, coins: 4 },
+  { name: 'Brute valley', note: 'Big ones that smash fences. Build cannons!', mood: 'dusk', nights: 5, crowd: 0.9, pace: 1, runners: 0.1, brutes: 0.35, grow: 1.1, coins: 10 },
+  { name: 'Frozen farm', note: 'Crops grow slowly in the snow.', mood: 'snow', nights: 5, crowd: 1, pace: 0.9, runners: 0.2, brutes: 0.15, grow: 0.7, coins: 22 },
+  { name: 'The Zombie King', note: 'He comes on the fifth night. Be ready.', mood: 'fog', nights: 5, crowd: 1, pace: 1, runners: 0.2, brutes: 0.15, grow: 1.1, coins: 10, king: 1 },
+  { name: 'The long week', note: 'Seven nights, and each one is worse.', nights: 7, crowd: 1.1, pace: 1.05, runners: 0.15, brutes: 0.14, grow: 1.1, coins: 8 },
+  { name: 'Stormy harvest', note: 'Seven nights of storms, runners and brutes.', mood: 'storm', nights: 7, crowd: 1.2, pace: 1.1, runners: 0.3, brutes: 0.18, grow: 1.4, coins: 12 },
+  { name: "The King's revenge", note: 'Eight nights. He is back, and bigger.', mood: 'embers', nights: 8, crowd: 1.2, pace: 1.1, runners: 0.25, brutes: 0.2, grow: 1.2, coins: 14, king: 1.8 },
+  { name: 'Endless nights', note: 'How many nights can you last?', nights: 999, crowd: 1, pace: 1, runners: 0.15, brutes: 0.14, grow: 1, coins: 0, king: 1 },
+];
+
+/** Radius of each kind of zombie: regular, brute, runner, king. */
+export const ZOMBIE_R = [14, 20, 12, 34];
 
 /** Ground under a tile: 0 grass, 1 soil (crops grow here), 2 the farmhouse. */
 export type Ground = 0 | 1 | 2;
@@ -120,7 +155,7 @@ export interface Zombie {
   hp: number;
   max: number;
   speed: number;
-  /** 0 regular, 1 big brute. */
+  /** 0 regular, 1 big brute, 2 runner, 3 the Zombie King. */
   kind: number;
   bite: number;
   hit: number;
@@ -153,6 +188,8 @@ export interface Stats {
 export interface Result {
   won: boolean;
   nights: number;
+  /** Nights it takes to save this farm. */
+  goal: number;
   stats: Stats[];
 }
 
@@ -198,8 +235,13 @@ export class Sim {
   private events: Ev[] = [];
   private rand: () => number;
 
-  constructor(ids: number[], rand: () => number = Math.random) {
+  constructor(
+    ids: number[],
+    rand: () => number = Math.random,
+    readonly place: Farm = FARMS[0],
+  ) {
     this.rand = rand;
+    this.coins += place.coins;
     for (let i = 0; i < COLS * ROWS; i++) {
       this.plots.push({ stage: 0, grow: 0, wet: false, chew: 0 });
       this.builds.push(null);
@@ -285,11 +327,11 @@ export class Sim {
     const hx = f.x + dx * 22,
       hy = f.y + dy * 22;
     for (const z of this.zombies) {
-      if (z.hp <= 0 || Math.hypot(z.x - hx, z.y - hy) > WHACK_REACH) continue;
+      if (z.hp <= 0 || Math.hypot(z.x - hx, z.y - hy) > WHACK_REACH + (z.kind === 3 ? 20 : 0)) continue;
       z.hp -= 1;
       z.hit = 0.2;
       const d = Math.hypot(z.x - f.x, z.y - f.y) || 1;
-      const push = z.kind ? 10 : 26;
+      const push = z.kind === 3 ? 3 : z.kind === 1 ? 10 : 26;
       z.x += ((z.x - f.x) / d) * push;
       z.y += ((z.y - f.y) / d) * push;
       if (z.hp <= 0) this.kill(z, f);
@@ -298,7 +340,7 @@ export class Sim {
 
   private kill(z: Zombie, by?: Farmer) {
     z.hp = 0;
-    const n = z.kind ? 4 : 1;
+    const n = z.kind === 3 ? 40 : z.kind === 1 ? 4 : 1;
     this.coins += n;
     if (by) by.whacks++;
     this.events.push({ k: 'kill', x: z.x, y: z.y, who: by?.id, n });
@@ -351,7 +393,10 @@ export class Sim {
     this.phase = 1;
     this.timeLeft = NIGHT_LEN;
     const n = this.night;
-    this.toSpawn = Math.round((2 + 2.5 * n) * (1 + 0.35 * (this.players - 1)));
+    this.toSpawn = Math.max(1, Math.round((2 + 2.5 * n) * this.place.crowd * (1 + 0.35 * (this.players - 1))));
+    // the king: on the last night, or every fifth one if there is no last night
+    const { king, nights } = this.place;
+    if (king && (nights > 99 ? n % 5 === 0 : n === nights)) this.addZombie(3, king * (nights > 99 ? n / 5 : 1));
     this.spawnEvery = (NIGHT_LEN * 0.6) / this.toSpawn;
     this.spawnT = 1.5;
   }
@@ -363,7 +408,7 @@ export class Sim {
       this.events.push({ k: 'kill', x: z.x, y: z.y, n: 0 });
     }
     this.zombies = [];
-    if (this.night >= NIGHTS_TO_WIN) return this.end(true);
+    if (this.night >= this.place.nights) return this.end(true);
     this.night++;
     this.phase = 0;
     this.houseHp = Math.min(HOUSE_HP, this.houseHp + HOUSE_FIX);
@@ -374,13 +419,14 @@ export class Sim {
   private end(won: boolean) {
     this.result = {
       won,
-      nights: won ? NIGHTS_TO_WIN : this.night - 1,
+      nights: won ? this.place.nights : this.night - 1,
+      goal: this.place.nights,
       stats: [...this.farmers.values()].map(f => ({ id: f.id, harvests: f.harvests, whacks: f.whacks })),
     };
   }
 
   private growCrops(dt: number) {
-    const rate = this.phase === 0 ? 1 : 0.5;
+    const rate = (this.phase === 0 ? 1 : 0.5) * this.place.grow;
     for (const p of this.plots) {
       if (p.stage === 0 || p.stage === 3) continue;
       p.grow += dt * rate * (p.wet ? 2 : 1);
@@ -398,21 +444,28 @@ export class Sim {
     if (this.spawnT > 0) return;
     this.spawnT = this.spawnEvery;
     this.toSpawn--;
+    const { brutes, runners } = this.place;
+    const roll = this.rand();
+    const brute = brutes && this.night >= 3 ? brutes + (this.night - 3) * 0.02 : 0;
+    this.addZombie(roll < brute ? 1 : roll < brute + runners ? 2 : 0);
+  }
+
+  private addZombie(kind: number, size = 1) {
     const n = this.night;
-    const brute = n >= 3 && this.rand() < 0.12 + n * 0.02;
     const side = Math.floor(this.rand() * 4);
     const r = this.rand();
     const x = side === 0 ? -20 : side === 1 ? WORLD_W + 20 : r * WORLD_W;
     const y = side === 2 ? -20 : side === 3 ? WORLD_H + 20 : r * WORLD_H;
-    const hp = brute ? 6 + n * 1.5 : 2 + Math.floor(n * 0.7);
+    const late = Math.min(n, 12);
+    const hp = kind === 3 ? Math.round(45 * size * (1 + 0.5 * (this.players - 1))) : kind === 1 ? 6 + n * 1.5 : kind === 2 ? 1 + Math.floor(n * 0.35) : 2 + Math.floor(n * 0.7);
     this.zombies.push({
       id: this.nextZid++,
       x,
       y,
       hp,
       max: hp,
-      speed: (brute ? 22 : 32) + n * 3 + this.rand() * 8,
-      kind: brute ? 1 : 0,
+      speed: ([32, 22, 62, 20][kind] + late * (kind === 3 ? 1 : 3) + this.rand() * 8) * this.place.pace,
+      kind,
       bite: 0,
       hit: 0,
       tx: HOUSE_CX,
@@ -462,10 +515,10 @@ export class Sim {
       }
       // bite a farmer it touches; three bites and you're dizzy for a bit
       for (const f of this.farmers.values()) {
-        if (z.bite > 0 || f.down > 0 || f.safe > 0 || Math.hypot(f.x - z.x, f.y - z.y) > (z.kind ? 32 : 26)) continue;
+        if (z.bite > 0 || f.down > 0 || f.safe > 0 || Math.hypot(f.x - z.x, f.y - z.y) > ZOMBIE_R[z.kind] + 12) continue;
         z.bite = 1.2;
         f.safe = 0.8;
-        f.hearts -= z.kind ? 2 : 1;
+        f.hearts -= z.kind % 2 ? 2 : 1;
         if (f.hearts <= 0) {
           f.hearts = 0;
           f.down = DOWN_TIME;
@@ -513,7 +566,7 @@ export class Sim {
       if (ahead) {
         if (z.bite <= 0) {
           z.bite = 1.5;
-          const dmg = z.kind ? 2 : 1;
+          const dmg = [1, 2, 1, 4][z.kind];
           if (ahead === 'house') {
             this.houseHp = Math.max(0, this.houseHp - dmg);
             this.events.push({ k: 'house', x: z.x, y: z.y });

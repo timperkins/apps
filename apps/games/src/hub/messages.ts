@@ -21,7 +21,7 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const myName = () => (playerName() ?? '').slice(0, 16);
 
 /** Sends a message to a device; resolves when it's stored. */
-export async function sendMessage(to: string, text: string) {
+export async function sendMessage(to: string, text: string, party?: string) {
   const t = text.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, TEXT_MAX);
   if (!t) return;
   await addDoc(collection(db, 'messages'), {
@@ -29,6 +29,7 @@ export async function sendMessage(to: string, text: string) {
     from: myDevice(),
     fromName: myName(),
     text: t,
+    ...(party ? { party: party.slice(0, 40) } : {}),
     at: serverTimestamp(),
     expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600_000),
   });
@@ -56,10 +57,53 @@ export function startMessages() {
       const at = (v.at as Timestamp | null)?.toMillis?.() ?? Date.now();
       markSeen(ch.doc.id);
       if (at < Math.min(opened, Date.now()) - FRESH_MS) return;
+      // a Join from the 32123 list: come into their Party, no pop-up
+      if (typeof v.party === 'string' && v.party) { void joinedBy(String(v.fromName ?? ''), v.party); return; }
       queue.push({ id: ch.doc.id, from: String(v.from ?? ''), fromName: String(v.fromName ?? ''), text: String(v.text ?? '') });
     });
     showNext();
   }, (err) => console.warn('[hub] listening for messages failed', err));
+}
+
+// ---------- Join (Tim: "on 32123 you can join and if one person goes in a game it should pull the other people") ----------
+
+export interface JoinTarget { id: string; name: string; party: string }
+
+/** Join someone from the 32123 list: end up in one Party with them, in pull mode, and tell their device. */
+export async function joinPlayer(d: JoinTarget) {
+  const p = await import('../party/core');
+  const look = p.myLook();
+  const name = playerName();
+  if (!look.name.trim() && name) p.setLook({ ...look, name });
+  const s = p.state();
+  if (d.party && s.code !== d.party) {
+    // they're already in a Party: go into theirs
+    if (s.connected) p.leave();
+    await p.join(d.party);
+  } else if (!s.connected) await p.create();
+  p.setPull(true);
+  await sendMessage(d.id, 'joined you', p.state().code);
+  p.toast(`🤝 You're with ${d.name}!`);
+}
+
+async function joinedBy(fromName: string, party: string) {
+  const p = await import('../party/core');
+  const look = p.myLook();
+  const name = playerName();
+  if (!look.name.trim() && name) p.setLook({ ...look, name });
+  try {
+    const s = p.state();
+    if (s.code !== party) {
+      if (s.connected) p.leave();
+      await p.join(party);
+    }
+    p.setPull(true);
+    p.toast(`🤝 ${fromName || 'Someone'} joined you!`);
+    // in a game right now: bring them straight in
+    p.bringToMyGame();
+  } catch (err) {
+    console.warn('[hub] joining a Party from the 32123 list failed', err);
+  }
 }
 
 function showNext() {

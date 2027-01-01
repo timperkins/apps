@@ -85,6 +85,54 @@ export const SHAPES: Shape[] = [
     stars: [[2, 5], [4, 3], [7.5, 3], [9.6, 5.5], [7.5, 7.8], [4, 7.8], [0.3, 3], [0.3, 7], [6.4, 0.6], [8.6, 0.6]],
     lines: L('0-1 1-2 2-3 3-4 4-5 5-0 0-6 6-7 7-0 2-8 2-9'),
   },
+  {
+    id: 'mushroom', name: 'The Glow Mushroom',
+    story: 'Fireflies meet under it when it rains, even though it never rains up there.',
+    stars: [[0.8, 5.5], [2.2, 2.4], [5, 1], [7.8, 2.4], [9.2, 5.5], [6.4, 5.5], [6.8, 9.5], [3.2, 9.5], [3.6, 5.5]],
+    lines: L('0-1 1-2 2-3 3-4 4-5 5-6 6-7 7-8 8-0 8-5'),
+  },
+  {
+    id: 'umbrella', name: 'The Lost Umbrella',
+    story: 'Somebody left it on a cloud. They are still looking for it.',
+    stars: [[0.6, 5.2], [2.4, 2], [5, 0.8], [7.6, 2], [9.4, 5.2], [5, 5.2], [5, 9], [3.5, 9.8], [2.4, 8.4]],
+    lines: L('0-1 1-2 2-3 3-4 4-5 5-0 2-5 5-6 6-7 7-8'),
+  },
+  {
+    id: 'butterfly', name: 'The Dusk Butterfly',
+    story: 'It only opens its wings at sunset, and the colors fall off as stars.',
+    stars: [[5, 3], [5, 7.5], [1.2, 1], [0.6, 4.6], [1.8, 8.8], [8.8, 1], [9.4, 4.6], [8.2, 8.8], [3.6, 0.6], [6.4, 0.6]],
+    lines: L('0-1 0-2 2-3 3-1 3-4 4-1 0-5 5-6 6-1 6-7 7-1 0-8 0-9'),
+  },
+  {
+    id: 'snail', name: 'The Snail Express',
+    story: 'It has been crossing the sky for a thousand years. It says it is nearly there.',
+    stars: [[0.5, 9], [8, 9], [9.5, 5], [8.6, 2.6], [10.2, 3], [7.4, 6.6], [5.4, 3.2], [2.2, 4], [1.4, 7], [4.6, 6]],
+    lines: L('0-1 1-2 2-3 2-4 1-5 5-6 6-7 7-8 8-0 5-9 9-7'),
+  },
+  {
+    id: 'castle', name: 'The Cloud Castle',
+    story: 'The Sleepy Moon lives here. Please knock quietly.',
+    stars: [[1, 9.5], [1, 3], [2.4, 0.6], [3.8, 3], [3.8, 5], [6.2, 5], [6.2, 3], [7.6, 0.6], [9, 3], [9, 9.5], [5, 7]],
+    lines: L('0-1 1-2 2-3 3-1 3-4 4-5 5-6 6-7 7-8 8-6 8-9 9-0 0-10 10-9'),
+  },
+  {
+    id: 'robot', name: 'The Rusty Robot',
+    story: 'It was built to count the stars. It lost count and is happy to start again.',
+    stars: [[2.5, 1.5], [7.5, 1.5], [7.5, 4.5], [2.5, 4.5], [2, 6], [8, 6], [7, 9.8], [3, 9.8], [5, 0], [0.4, 8], [9.6, 8]],
+    lines: L('0-8 8-1 0-1 1-2 2-3 3-0 3-4 2-5 4-5 5-6 6-7 7-4 4-9 5-10'),
+  },
+  {
+    id: 'octopus', name: 'The Ink Octopus',
+    story: 'All the dark in the night is its ink. It says sorry about that.',
+    stars: [[3, 1.6], [7, 1.6], [8, 4.6], [6.4, 6], [3.6, 6], [2, 4.6], [0.4, 8], [2.6, 9.6], [5, 8.8], [7.4, 9.6], [9.6, 8]],
+    lines: L('0-1 1-2 2-3 3-4 4-5 5-0 5-6 4-7 4-8 8-3 3-9 2-10'),
+  },
+  {
+    id: 'dragon', name: 'The Last Dragon',
+    story: 'You found every picture in the sky, so it wakes up and winks at you.',
+    stars: [[0.4, 2.6], [2.4, 0.8], [2.6, 3.4], [4, 5.4], [5.6, 0.6], [9, 1.8], [6.8, 5], [8.4, 7.2], [10, 5.2], [4.2, 8], [3.2, 9.9], [7.2, 9.6]],
+    lines: L('0-1 1-2 2-0 2-3 3-4 4-5 5-6 3-6 6-7 7-8 3-9 9-7 9-10 7-11'),
+  },
 ];
 
 /** A small drawing of a shape, for the sky map and the menu. */

@@ -1,4 +1,5 @@
 // Draws every sea creature and the boats with plain canvas shapes, so there are no image files.
+import { drawBlocky, myLook } from '../../hub/blocky';
 import type { Species } from './data';
 
 const OUT = '#0d1424';
@@ -563,22 +564,8 @@ export function drawBoat(ctx: C, lv: number, t: number, bend = 0) {
     ctx.fill();
     ctx.stroke();
   }
-  // fisher (a little person with a hat)
-  ctx.fillStyle = '#ffd84a';
-  ctx.beginPath();
-  ctx.roundRect(len * 0.18, -h - 22, 14, 20, 4);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#f1c9a0';
-  ctx.beginPath();
-  ctx.arc(len * 0.18 + 7, -h - 28, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#2a5a9a';
-  ctx.beginPath();
-  ctx.ellipse(len * 0.18 + 7, -h - 33, 10, 3, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(len * 0.18 + 1, -h - 41, 12, 8);
+  // you, fishing (the hull hides your feet)
+  drawBlocky(ctx, len * 0.18 + 5, -h + 5, 44, { ...myLook(), hat: '#2a5a9a', hatKind: 'brim' }, { look: 0.8, noShadow: true });
   // hull
   ctx.fillStyle = hull;
   ctx.beginPath();

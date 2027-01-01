@@ -9,6 +9,7 @@ import { MAX_PLAYERS, type FriendSession, type HostSession, type Session } from 
 import { Renderer, SLOT_COLORS, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
+import { roundOver } from '../../hub/ocoins';
 import { gameFinished, gameStarted } from '../../lab';
 
 const GAME_ID = 'monster-brawl';
@@ -652,7 +653,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
         }
         case 'special': {
           const k = e.kind;
-          play(k === 'fireball' ? 'fire' : k === 'freeze' ? 'freeze' : k === 'blink' ? 'blink' : 'special');
+          play(k === 'fireball' ? 'fire' : k === 'freeze' || k === 'gust' ? 'freeze' : k === 'blink' ? 'blink' : 'special');
           break;
         }
         case 'warn': play('warn'); say('The edge is crumbling!', 'warn'); break;
@@ -721,6 +722,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     play(won ? 'win' : 'lose');
     recordStat(GAME_ID, 'Brawls played');
     gameFinished(won ? 'win' : 'loss', me.kos);
+    roundOver(won, { easy: 0, normal: 1, hard: 2 }[g.difficulty]);
     if (won) { recordStat(GAME_ID, 'Wins'); prefs.wins++; savePrefs(prefs); }
     if (me.kos) recordStat(GAME_ID, 'Knockouts', me.kos);
     recordBest(GAME_ID, 'Most KOs in one brawl', me.kos);

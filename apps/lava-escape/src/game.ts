@@ -1,4 +1,6 @@
-import { W, SUMMIT, buildLevel, lavaAt, rng, type Level, type Plat } from './level';
+import { fillOf, finish, fire, glow, outline, person, puff, shadow, solid, tube, blend } from './real';
+import { weather } from './levels';
+import { W, SUMMIT, TOWER, buildLevel, lavaAt, rng, type Level, type Plat } from './level';
 import { sfx } from './audio';
 
 // One race: your climber, everyone else's climbers (as their devices report them), the tower and the lava.
@@ -53,6 +55,17 @@ interface Particle {
   grav: number;
 }
 
+/** A rock falling down the shaft, or a glob of lava thrown up from below. */
+interface Hazard {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  bomb: boolean;
+  hit: boolean;
+}
+
 // ---- input ----
 
 const keys = new Set<string>();
@@ -103,6 +116,7 @@ export interface RaceOpts {
   canvas: HTMLCanvasElement;
   seed: number;
   me: Racer;
+  solo?: boolean;
   others: Racer[];
   /** When you escape or fall. */
   onOutcome: (o: Outcome) => void;
@@ -129,12 +143,18 @@ export class Race {
   private coyote = 0;
   private buffer = 0;
   private squash = 0;
+  private strides = new Map<number, { x: number; y: number; walk: number }>();
   private finishTime = 0;
   // the rest
   readonly others = new Map<number, Other>();
   private parts: Particle[] = [];
   private camY = -120;
   private shake = 0;
+  private hazards: Hazard[] = [];
+  private nextRock = 5;
+  private nextBomb = 6;
+  private stun = 0;
+  private wind = 0;
   private lastBeep = 99;
   private banner = '';
   private bannerT = 0;
@@ -268,15 +288,19 @@ export class Race {
     if (this.status !== 0) return;
     if (this.t < 0) return; // frozen in the countdown
 
+    this.throwThings(dt);
+    this.stun = Math.max(0, this.stun - dt);
+    this.wind = TOWER.wind ? Math.sin(this.t * 0.55) * TOWER.wind : 0;
+
     // run
-    const dir = dirHeld();
+    const dir = this.stun ? 0 : dirHeld();
     if (dir) this.face = dir;
-    const target = dir * SPEED;
-    this.vx += (target - this.vx) * Math.min(1, dt * (this.ground ? 22 : 10));
+    const target = dir * SPEED + (this.ground ? this.wind * 0.12 : this.wind);
+    this.vx += (target - this.vx) * Math.min(1, dt * (!this.ground ? 10 : this.ground.kind === 'ice' ? 2.6 : 22));
 
     // jump (with a little grace before landing and after running off a ledge)
     if (jumpEdge) {
-      this.buffer = 0.13;
+      if (!this.stun) this.buffer = 0.13;
       jumpEdge = false;
     }
     this.buffer -= dt;
@@ -345,6 +369,40 @@ export class Race {
       navigator.vibrate?.(200);
       this.o.onOutcome({ escaped: false, time: this.t, best: this.best });
     }
+  }
+
+  /** Rocks from above and lava bombs from below. Every player has their own to dodge. */
+  private throwThings(dt: number) {
+    if (TOWER.rocks && this.t > this.nextRock && this.y < SUMMIT - 700) {
+      this.nextRock = this.t + TOWER.rocks * (0.6 + Math.random() * 0.8);
+      // most come down close to you
+      const x = Math.random() < 0.6 ? this.x + (Math.random() - 0.5) * 120 : Math.random() * W;
+      this.hazards.push({ x: Math.max(24, Math.min(W - 24, x)), y: this.y + 620, vx: (Math.random() - 0.5) * 30, vy: -240, r: 13 + Math.random() * 8, bomb: false, hit: false });
+    }
+    if (TOWER.bombs && this.t > this.nextBomb && this.y - this.lava < 900) {
+      this.nextBomb = this.t + TOWER.bombs * (0.6 + Math.random() * 0.8);
+      const up = Math.max(140, this.y - this.lava + 60 + Math.random() * 120);
+      this.hazards.push({ x: 30 + Math.random() * (W - 60), y: this.lava, vx: (Math.random() - 0.5) * 90, vy: Math.sqrt(2 * 620 * up), r: 11, bomb: true, hit: false });
+      sfx.sizzle();
+    }
+    for (const h of this.hazards) {
+      h.vy -= (h.bomb ? 620 : 260) * dt;
+      h.vy = Math.max(-430, h.vy);
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      if (h.x < h.r || h.x > W - h.r) h.vx *= -1;
+      if (h.hit || Math.hypot(h.x - this.x, h.y - this.y - 20) > h.r + R + 3) continue;
+      h.hit = true;
+      this.stun = 0.65;
+      this.vx = Math.sign(this.x - h.x || 1) * 120;
+      this.vy = Math.min(this.vy, 0);
+      this.shake = 0.35;
+      this.burst(h.x, h.y, h.bomb ? '#ff6a2a' : '#8a6a4a', 12);
+      sfx.crumble();
+      navigator.vibrate?.(60);
+      this.show(h.bomb ? 'Ouch, a lava bomb!' : 'Ouch, a rock!');
+    }
+    this.hazards = this.hazards.filter(h => h.y > this.lava - 40 && h.y > this.camY - 200);
   }
 
   private land(p: Plat) {
@@ -449,48 +507,71 @@ export class Race {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // sky: hot red near the bottom, night with stars higher up
+    // the inside of the volcano: far rock lit red from below, opening to the night sky higher up
+    const now = performance.now() / 1000;
     const h = Math.max(0, Math.min(1, camY / SUMMIT));
     const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, mix('#3a1020', '#0d1030', h));
-    sky.addColorStop(1, mix('#7a2412', '#2a1238', h));
+    sky.addColorStop(0, mix('#2a0f14', '#070b1c', h));
+    sky.addColorStop(1, mix('#8a2a10', '#1f1830', h));
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
     if (h > 0.35) {
       ctx.fillStyle = '#fff';
-      ctx.globalAlpha = Math.min(1, (h - 0.35) * 2);
       for (const s of this.stars) {
         const y = ((s.y * ch * 1.6 + camY * 0.05 * scale) % (ch * 1.6)) - ch * 0.3;
-        ctx.fillRect(s.x * cw, y, 1 + s.s, 1 + s.s);
+        ctx.globalAlpha = Math.min(1, (h - 0.35) * 2) * (0.4 + 0.6 * Math.abs(Math.sin(now * 1.3 + s.s * 40)));
+        ctx.beginPath();
+        ctx.arc(s.x * cw, y, 0.4 + s.s, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
-    // far rock pillars
-    ctx.fillStyle = 'rgba(20,6,14,0.45)';
+    // columns of basalt in the haze
     for (const b of this.bg) {
       const y = ch - (b.y - camY * b.p) * scale;
-      if (y < -b.h * scale || y - b.h * scale > ch) continue;
-      ctx.fillRect(ox + b.x * scale, y - b.h * scale, b.w * scale, b.h * scale + 4);
+      const bh = b.h * scale;
+      if (y < -bh || y - bh > ch) continue;
+      this.basalt(ox + b.x * scale, y - bh, b.w * scale, bh, scale, mix('#4a2620', '#262338', h));
+    }
+    puff(ctx, cw / 2, ch * 1.05, cw * 0.9, '#ff6a20', 0.35 * (1 - h));
+
+    // the walls of the shaft
+    for (const side of [0, 1]) {
+      const wx = side ? ox + W * scale : 0;
+      const ww = side ? cw - wx : ox;
+      if (ww > 0.5) {
+        ctx.fillStyle = fillOf(ctx, 'rock', 0, camY * scale, 260 * scale, '#5a4540');
+        ctx.fillRect(wx, 0, ww, ch);
+        const edge = side ? wx : ox;
+        const shade = ctx.createLinearGradient(edge, 0, edge + (side ? 1 : -1) * Math.min(ww, 130 * scale), 0);
+        shade.addColorStop(0, 'rgba(255,130,60,0.22)');
+        shade.addColorStop(0.12, 'rgba(0,0,0,0.25)');
+        shade.addColorStop(1, 'rgba(0,0,0,0.8)');
+        ctx.fillStyle = shade;
+        ctx.fillRect(wx, 0, ww, ch);
+      }
+      // jagged rock along the edge
+      const ex = side ? ox + W * scale : ox;
+      const step = 46;
+      const first = Math.floor(camY / step) - 1;
+      for (let i = first; i < first + viewH / step + 3; i++) {
+        const r = Math.abs(Math.sin(i * 12.9898 + side * 78.2) * 43758.5) % 1;
+        const y = sy(i * step);
+        const out = (5 + r * 9) * scale * (side ? -1 : 1);
+        solid(ctx, outline([[ex - out * 1.4, y + 30 * scale], [ex + out * 0.6, y + 22 * scale], [ex + out, y], [ex + out * 0.4, y - 20 * scale], [ex - out * 1.4, y - 28 * scale]]), fillOf(ctx, 'rock', r * 90, y, 120 * scale, '#6a524a'), 5 * scale);
+      }
     }
 
-    // tower walls
-    ctx.fillStyle = '#1a0d10';
-    ctx.fillRect(0, 0, ox, ch);
-    ctx.fillRect(ox + W * scale, 0, cw - ox - W * scale, ch);
-    ctx.fillStyle = '#2c1618';
-    ctx.fillRect(ox - 6, 0, 6, ch);
-    ctx.fillRect(ox + W * scale, 0, 6, ch);
-
-    // height marks every 50 m
+    // height marks every 50 m, painted on the rock
     ctx.font = `bold ${Math.round(12 * Math.max(1, scale))}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     for (let m = 500; m < SUMMIT; m += 500) {
       const y = sy(m);
       if (y < -20 || y > ch + 20) continue;
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillStyle = 'rgba(255,240,220,0.14)';
       ctx.fillRect(sx(0), y, W * scale, 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ctx.fillText(`${m / 10} m`, sx(4), y - 4);
+      ctx.fillStyle = 'rgba(255,240,220,0.55)';
+      ctx.fillText(`${m / 10} m`, sx(16), y - 4);
     }
 
     // balloon at the top
@@ -513,58 +594,104 @@ export class Race {
       drawFeather(ctx, sx(fe.x), sy(fe.y + bob), scale);
     }
 
+    for (const h of this.hazards) {
+      const hx = sx(h.x);
+      const hy = sy(h.y);
+      const hr = h.r * scale;
+      if (hy < -hr) {
+        // still above the screen: grit trickles down first
+        puff(ctx, hx, 62, 12 * scale, '#e0c8a0', 0.55);
+        puff(ctx, hx + Math.sin(now * 30) * 5, 80, 6 * scale, '#c0a880', 0.6);
+        continue;
+      }
+      if (h.bomb) glow(ctx, hx, hy, hr * 3.4, '#ff7a20', 0.8);
+      const turn = now * (h.bomb ? 5 : 3) + h.r;
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 8; i++) {
+        const a = turn + (i / 8) * Math.PI * 2;
+        const q = hr * (0.85 + Math.abs(Math.sin(i * 7.3 + h.r * 3)) * 0.3);
+        pts.push([hx + Math.cos(a) * q, hy + Math.sin(a) * q]);
+      }
+      solid(ctx, outline(pts), fillOf(ctx, h.bomb ? 'lava' : 'rock', hx, hy, 60 * scale, h.bomb ? '#ff9a50' : '#8f7a68'), 5 * scale);
+    }
+
     // others, then you on top
     ctx.textAlign = 'center';
     for (const o of this.others.values()) {
       if (o.status === 1 || o.status === 3 || !o.seen) continue;
-      this.drawClimber(sx(o.x), sy(o.y), scale, o.color, o.face, o.name, false, 0);
+      this.drawClimber(o.id, sx(o.x), sy(o.y), scale, o.color, o.face, o.name, false, 0);
     }
-    if (this.status !== 1) this.drawClimber(sx(this.x), sy(this.y), scale, this.o.me.color, this.face, this.o.me.name, true, this.airJumps);
+    if (this.status !== 1) this.drawClimber(this.o.me.id, sx(this.x), sy(this.y), scale, this.o.me.color, this.face, this.o.me.name, true, this.airJumps);
 
-    // particles
+    // sparks, grit and dust
     for (const p of this.parts) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(sx(p.x) - (p.size * scale) / 2, sy(p.y) - (p.size * scale) / 2, p.size * scale, p.size * scale);
+      const a = Math.max(0, p.life / p.max);
+      const px = sx(p.x);
+      const py = sy(p.y);
+      if (py < -20 || py > ch + 20) continue;
+      const r = p.size * scale;
+      if (p.color === '#ffb347' || p.color === '#ff6a2a' || p.color === '#ffb020') {
+        glow(ctx, px, py, r * 2.6, '#ff7a20', 0.55 * a);
+        puff(ctx, px, py, r * 0.8, '#ffe0a0', a);
+      } else if (p.color === '#8a6a4a') {
+        ctx.globalAlpha = a;
+        solid(ctx, outline([[px - r * 0.6, py + r * 0.3], [px - r * 0.2, py - r * 0.6], [px + r * 0.6, py - r * 0.2], [px + r * 0.3, py + r * 0.6]]), '#7a6250', r * 0.4);
+        ctx.globalAlpha = 1;
+      } else puff(ctx, px, py, r * 1.6, p.color, a * 0.8);
     }
-    ctx.globalAlpha = 1;
 
     // lava
     const lava = this.lava;
     const ly = sy(lava);
     if (ly < ch + 40) {
-      const glow = ctx.createLinearGradient(0, ly - 140 * scale, 0, ly);
-      glow.addColorStop(0, 'rgba(255,90,20,0)');
-      glow.addColorStop(1, 'rgba(255,110,30,0.45)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, ly - 140 * scale, cw, 140 * scale);
-      const now = performance.now() / 1000;
-      ctx.beginPath();
-      ctx.moveTo(0, ch);
-      for (let x = 0; x <= cw + 8; x += 8) {
-        const wave = Math.sin(x / (22 * scale) + now * 2.2) * 5 * scale + Math.sin(x / (9 * scale) - now * 3.1) * 2.5 * scale;
-        ctx.lineTo(x, ly + wave);
+      const heat = ctx.createLinearGradient(0, ly - 220 * scale, 0, ly);
+      heat.addColorStop(0, 'rgba(255,90,20,0)');
+      heat.addColorStop(1, 'rgba(255,120,40,0.5)');
+      ctx.fillStyle = heat;
+      ctx.fillRect(0, ly - 220 * scale, cw, 220 * scale);
+      const surf = (x: number) => ly + Math.sin(x / (34 * scale) + now * 1.5) * 5 * scale + Math.sin(x / (13 * scale) - now * 2.1) * 2.2 * scale;
+      const pool = new Path2D();
+      pool.moveTo(0, ch + 60);
+      for (let x = 0; x <= cw + 8; x += 8) pool.lineTo(x, surf(x));
+      pool.lineTo(cw + 8, ch + 60);
+      pool.closePath();
+      ctx.fillStyle = fillOf(ctx, 'lava', now * 14, -ly - now * 5, 210 * scale);
+      ctx.fill(pool);
+      const deep = ctx.createLinearGradient(0, ly, 0, Math.max(ly + 260 * scale, ch));
+      deep.addColorStop(0, 'rgba(255,190,70,0.95)');
+      deep.addColorStop(0.07, 'rgba(255,104,16,0.75)');
+      deep.addColorStop(0.35, 'rgba(236,60,8,0.55)');
+      deep.addColorStop(1, 'rgba(70,8,0,0.65)');
+      ctx.fillStyle = deep;
+      ctx.fill(pool);
+      // plates of cooling crust drift and tip on the surface
+      for (let i = 0; i < 11; i++) {
+        const drift = ((i * 173 + now * 14 * (i % 2 ? 1 : -1)) % (cw + 160)) + (i % 2 ? 0 : cw + 160);
+        const bx = (drift % (cw + 160)) - 80;
+        const by = surf(bx) + (3 + (i % 4) * 9) * scale;
+        const r = (15 + (i % 3) * 9) * scale;
+        solid(ctx, outline([[bx - r, by], [bx - r * 0.4, by - r * 0.2], [bx + r * 0.6, by - r * 0.16], [bx + r, by + r * 0.06], [bx + r * 0.3, by + r * 0.26], [bx - r * 0.6, by + r * 0.22]]), fillOf(ctx, 'rock', i * 40, 0, 60 * scale, '#4a2a22'), 3 * scale);
       }
-      ctx.lineTo(cw, ch);
-      ctx.closePath();
-      const lg = ctx.createLinearGradient(0, ly, 0, Math.max(ly + 1, ch));
-      lg.addColorStop(0, '#ffcf3a');
-      lg.addColorStop(0.08, '#ff7a1a');
-      lg.addColorStop(0.5, '#d8300e');
-      lg.addColorStop(1, '#7a1206');
-      ctx.fillStyle = lg;
-      ctx.fill();
-      // blobs in the lava
-      ctx.fillStyle = 'rgba(255,220,90,0.5)';
-      for (let i = 0; i < 9; i++) {
-        const bx = ((i * 97 + now * 18 * (i % 2 ? 1 : -1)) % cw + cw) % cw;
-        const by = ly + (18 + ((i * 37) % 60)) * scale;
-        if (by < ch) {
-          ctx.beginPath();
-          ctx.ellipse(bx, by, 10 * scale, 3 * scale, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      for (let i = 0; i < 6; i++) {
+        const k = (now * 0.55 + i * 0.37) % 1;
+        const bx = ((Math.floor(now * 0.55 + i * 0.37) * 137 + i * 211) % 997) / 997 * cw;
+        const by = surf(bx);
+        glow(ctx, bx, by, 26 * scale * k, '#ffd070', 0.8 * (1 - k));
+        if (k > 0.75) for (let q = 0; q < 4; q++) puff(ctx, bx + (q - 1.5) * 26 * (k - 0.75) * scale, by - Math.sin((k - 0.75) * 12) * 16 * scale, 3 * scale, '#ffe6a0', 1);
       }
+    }
+    finish(ctx, cw, ch, 'rgba(255,150,80,0.1)', 0.45);
+    weather(ctx, cw, ch, now, TOWER.mood ?? 'day', this.wind * now * 0.2, 0.55);
+    if (TOWER.dark) {
+      // a lamp on the helmet, and the glow from below
+      const lx = sx(this.x);
+      const lyou = sy(this.y + 22);
+      const lamp = ctx.createRadialGradient(lx, lyou, 60 * scale, lx, lyou, 260 * scale);
+      lamp.addColorStop(0, 'rgba(4,3,10,0)');
+      lamp.addColorStop(0.55, 'rgba(4,3,10,0.55)');
+      lamp.addColorStop(1, 'rgba(4,3,10,0.93)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, cw, Math.max(0, Math.min(ch, ly - 40 * scale)));
     }
 
     // off-screen friends: an arrow at the top or bottom edge
@@ -610,7 +737,7 @@ export class Race {
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.fillStyle = '#fff';
-        ctx.fillText('The floor is melting. Climb to the balloon!', cw / 2, ch * 0.42 + 48);
+        ctx.fillText(this.o.solo || !TOWER.note ? `${TOWER.name}: ${TOWER.metres} m to the balloon!` : 'The floor is melting. Climb to the balloon!', cw / 2, ch * 0.42 + 48);
       }
     }
 
@@ -628,137 +755,257 @@ export class Race {
     }
   }
 
+  /** A six-sided column of cooled lava, with joints across it. */
+  private basalt(x: number, y: number, w: number, h: number, s: number, color: string) {
+    const ctx = this.ctx;
+    const n = Math.max(2, Math.round(w / (17 * s)));
+    for (let i = 0; i < n; i++) {
+      const cx = x + (w * i) / n;
+      const cw = w / n;
+      const drop = ((i * 37 + x) % 5) * 5 * s;
+      const g = ctx.createLinearGradient(cx, 0, cx + cw, 0);
+      g.addColorStop(0, 'rgba(255,170,110,0.25)');
+      g.addColorStop(0.3, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.6)');
+      ctx.fillStyle = color;
+      ctx.fillRect(cx, y + drop, cw + 0.5, h - drop + 6);
+      ctx.fillStyle = g;
+      ctx.fillRect(cx, y + drop, cw + 0.5, h - drop + 6);
+      ctx.fillStyle = 'rgba(255,200,160,0.16)';
+      ctx.fillRect(cx, y + drop, cw, 3 * s);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      for (let q = y + drop + (26 + ((i * 29) % 17)) * s; q < y + h; q += 38 * s) ctx.fillRect(cx, q, cw, 1.2 * s);
+    }
+  }
+
   private drawPlat(p: Plat, x: number, y: number, w: number, s: number) {
     const ctx = this.ctx;
-    const h = (p.kind === 'floor' || p.kind === 'summit' ? 22 : 14) * s;
-    const colors: Record<string, [string, string]> = {
-      floor: ['#5a3a30', '#7a5244'],
-      stone: ['#4a4452', '#6e6778'],
-      crumble: ['#7a5a3a', '#a88058'],
-      bounce: ['#4a4452', '#6e6778'],
-      move: ['#2f5670', '#4f86a8'],
-      summit: ['#2f6a34', '#5cb85c'],
+    const base = p.kind === 'floor' || p.kind === 'summit';
+    const h = (base ? 24 : 17) * s;
+    const r = (k: number) => Math.abs(Math.sin(p.x * 0.37 + p.y * 0.113 + k * 9.7) * 43758.5) % 1;
+    // a broken underside, flat on top so the footing is clear
+    const slab = (drop: number) => {
+      const pts: [number, number][] = [[x + 1 * s, y + 0.6 * s], [x + w * 0.5, y], [x + w - 1 * s, y + 0.6 * s], [x + w, y + h * 0.4]];
+      const n = Math.max(3, Math.round(w / (22 * s)));
+      for (let i = n; i >= 0; i--) pts.push([x + (w * i) / n, y + h * (0.62 + r(i) * drop)]);
+      pts.push([x, y + h * 0.4]);
+      const path = new Path2D();
+      pts.forEach(([a, b], i) => (i ? path.lineTo(a, b) : path.moveTo(a, b)));
+      path.closePath();
+      return path;
     };
-    const [dark, light] = colors[p.kind];
-    if (p.kind === 'floor' && this.t > -COUNTDOWN) {
+    if (p.kind === 'floor') {
       // the floor glows hotter as the lava comes
       const heat = Math.max(0, Math.min(1, (this.t + COUNTDOWN) / (COUNTDOWN + 2.5)));
-      ctx.fillStyle = mix(dark, '#ff5a1a', heat * 0.8);
-    } else ctx.fillStyle = dark;
-    roundRect(ctx, x, y, w, h, 5 * s);
-    ctx.fill();
-    ctx.fillStyle = light;
-    roundRect(ctx, x, y, w, 5 * s, 3 * s);
-    ctx.fill();
-    if (p.kind === 'crumble') {
-      ctx.strokeStyle = 'rgba(40,20,10,0.7)';
-      ctx.lineWidth = 1.5 * s;
+      const body = new Path2D();
+      body.rect(x - 30 * s, y, w + 60 * s, h + 400 * s);
+      solid(ctx, body, fillOf(ctx, 'rock', 0, y, 170 * s, '#8a6a5a'), 8 * s);
+      ctx.save();
+      ctx.clip(body);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 9; i++) {
+        const cx = x + (w * (i + r(i))) / 9;
+        for (const [lw, col] of [[7, '#a02a08'], [2.4, '#ffb050']] as const) {
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = heat;
+          ctx.lineWidth = lw * s;
+          ctx.beginPath();
+          ctx.moveTo(cx, y + 2 * s);
+          ctx.lineTo(cx + (r(i + 3) - 0.5) * 40 * s, y + 24 * s);
+          ctx.lineTo(cx + (r(i + 5) - 0.5) * 70 * s, y + 60 * s);
+          ctx.lineTo(cx + (r(i + 7) - 0.5) * 90 * s, y + 130 * s);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      return;
+    }
+    const mat = { stone: ['rock', '#a39690'], bounce: ['rock', '#a39690'], crumble: ['dirt', '#c09a6c'], move: ['metal', '#8fa6b4'], ice: ['ice', '#cfe6f2'], summit: ['rock', '#9a9488'] } as const;
+    const [kind, plain] = mat[p.kind];
+    const color = TOWER.rock && kind === 'rock' && p.kind !== 'summit' ? TOWER.rock : plain;
+    if (p.kind === 'move') {
+      // a riveted steel lift
+      const beam = new Path2D();
+      beam.roundRect(x, y, w, h * 0.8, 2.5 * s);
+      solid(ctx, beam, fillOf(ctx, kind, x, y, 70 * s, color), 4 * s, 0.5);
+      ctx.save();
       ctx.beginPath();
-      for (let i = 1; i < 4; i++) {
-        const cx = x + (w * i) / 4;
-        ctx.moveTo(cx, y + 2 * s);
-        ctx.lineTo(cx - 4 * s, y + 7 * s);
-        ctx.lineTo(cx + 2 * s, y + h);
+      ctx.rect(x + 3 * s, y + 5 * s, w - 6 * s, h * 0.42);
+      ctx.clip();
+      for (let q = -1; q < w / (12 * s) + 1; q++) {
+        ctx.fillStyle = q % 2 ? 'rgba(20,18,14,0.75)' : 'rgba(224,168,30,0.75)';
+        ctx.beginPath();
+        ctx.moveTo(x + q * 12 * s, y + h);
+        ctx.lineTo(x + (q + 1) * 12 * s, y + h);
+        ctx.lineTo(x + (q + 2) * 12 * s, y);
+        ctx.lineTo(x + (q + 1) * 12 * s, y);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (const d of [0.06, 0.94]) puff(ctx, x + w * d, y + h * 0.4, 2.6 * s, '#f0f6fa', 1);
+      return;
+    }
+    solid(ctx, slab(0.42), fillOf(ctx, kind, r(1) * 90, r(2) * 90, 90 * s, color), 5 * s);
+    // warm light from the lava on the underside
+    const under = ctx.createLinearGradient(0, y + h * 0.5, 0, y + h);
+    under.addColorStop(0, 'rgba(255,100,30,0)');
+    under.addColorStop(1, 'rgba(255,110,40,0.5)');
+    ctx.fillStyle = under;
+    ctx.fill(slab(0.42));
+    if (p.kind === 'summit') {
+      const turf = new Path2D();
+      turf.roundRect(x, y - 1.5 * s, w, 8 * s, 3 * s);
+      solid(ctx, turf, fillOf(ctx, 'grass', 0, 0, 80 * s, '#a8c070'), 2 * s);
+    }
+    if (p.kind === 'ice') {
+      ctx.fillStyle = 'rgba(240,250,255,0.85)';
+      ctx.fillRect(x + 2 * s, y, w - 4 * s, 2.4 * s);
+      for (let i = 0; i < w / (13 * s); i++) {
+        const ix = x + (6 + i * 13) * s;
+        const len = (6 + r(i + 4) * 11) * s;
+        solid(ctx, outline([[ix - 2.6 * s, y + h * 0.7], [ix + 2.6 * s, y + h * 0.7], [ix, y + h * 0.7 + len]]), '#d6ecf6', 1.6 * s, 0.6);
+      }
+    }
+    if (p.kind === 'crumble') {
+      ctx.strokeStyle = 'rgba(30,14,6,0.85)';
+      ctx.lineWidth = 1.3 * s;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 1; i < 5; i++) {
+        const cx = x + (w * (i - 0.3 + r(i) * 0.6)) / 5;
+        ctx.moveTo(cx, y);
+        ctx.lineTo(cx - (2 + r(i) * 4) * s, y + 5 * s);
+        ctx.lineTo(cx + 3 * s, y + 9 * s);
+        ctx.lineTo(cx - 1 * s, y + h * 0.7);
+        ctx.moveTo(cx - 3 * s, y + 5 * s);
+        ctx.lineTo(cx - 9 * s, y + 8 * s);
       }
       ctx.stroke();
     }
     if (p.kind === 'bounce') {
-      // a springy mushroom pad
-      ctx.fillStyle = '#ff4f7b';
-      ctx.beginPath();
-      ctx.ellipse(x + w / 2, y, 24 * s, 9 * s, 0, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = '#ffd6e2';
-      for (const d of [-12, 0, 12]) {
+      // a fat spotted toadstool that springs you upward
+      const mx = x + w / 2;
+      solid(ctx, tube([[mx, y + 2 * s], [mx, y - 5 * s]], [17 * s, 13 * s]), '#e6d9c0', 3 * s);
+      const cap = outline([[mx - 25 * s, y - 2 * s], [mx - 19 * s, y - 10 * s], [mx, y - 14 * s], [mx + 19 * s, y - 10 * s], [mx + 25 * s, y - 2 * s], [mx, y + 1 * s]]);
+      solid(ctx, cap, fillOf(ctx, 'leather', 0, 0, 90 * s, '#c23a34'), 5 * s, 0.45);
+      for (const [d, e, q] of [[-14, -6, 2.6], [-4, -10.5, 2.2], [6, -6, 3], [16, -5.5, 2]]) {
+        ctx.fillStyle = '#f0e4d2';
         ctx.beginPath();
-        ctx.arc(x + w / 2 + d * s, y - 4 * s, 2.4 * s, 0, Math.PI * 2);
+        ctx.ellipse(mx + d * s, y + e * s, q * 1.25 * s, q * 0.8 * s, d * 0.02, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
-    if (p.kind === 'move') {
-      ctx.fillStyle = '#c8e4f4';
-      for (const d of [0.15, 0.85]) {
-        ctx.beginPath();
-        ctx.arc(x + w * d, y + h / 2 + 2 * s, 2.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (p.kind === 'floor') {
-      ctx.fillStyle = '#5a3a30';
-      ctx.fillRect(x, y + h - 2, w, 400 * s);
     }
   }
 
   private drawBalloon(x: number, y: number, s: number) {
     const ctx = this.ctx;
-    const bob = Math.sin(performance.now() / 600) * 4 * s;
-    const by = y - 120 * s + bob;
-    ctx.strokeStyle = '#3a2a1a';
-    ctx.lineWidth = 1.5 * s;
-    ctx.beginPath();
-    ctx.moveTo(x - 30 * s, by + 18 * s);
-    ctx.lineTo(x - 12 * s, y - 34 * s + bob);
-    ctx.moveTo(x + 30 * s, by + 18 * s);
-    ctx.lineTo(x + 12 * s, y - 34 * s + bob);
-    ctx.stroke();
-    const stripes = ['#ff5a5f', '#ffd23f', '#3ec1ff', '#ffd23f', '#ff5a5f'];
-    for (let i = 0; i < stripes.length; i++) {
-      ctx.fillStyle = stripes[i];
-      ctx.beginPath();
-      ctx.ellipse(x, by - 20 * s, 48 * s * (1 - Math.abs(i - 2) * 0.22), 56 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
+    const t = performance.now();
+    const bob = Math.sin(t / 600) * 4 * s;
+    const by = y - 142 * s + bob;
+    const R1 = 62 * s;
+    // panels of cloth, each lit as it curves away
+    const edge = (u: number, k: number): [number, number] => {
+      const a = -Math.PI / 2 + k * Math.PI;
+      const wide = Math.cos(a) * R1 * (k > 0.62 ? 1 - (k - 0.62) * 1.5 : 1);
+      return [x + wide * u, by + Math.sin(a) * R1 * 1.12 + (k > 0.62 ? (k - 0.62) * 26 * s : 0)];
+    };
+    const cols = ['#a82a30', '#d9a22c', '#2f6f9e', '#e2dccb', '#a82a30', '#d9a22c', '#2f6f9e'];
+    for (let i = 0; i < 7; i++) {
+      const u0 = Math.sin(((i / 7) * 2 - 1) * (Math.PI / 2));
+      const u1 = Math.sin((((i + 1) / 7) * 2 - 1) * (Math.PI / 2));
+      const panel = new Path2D();
+      for (let k = 0; k <= 16; k++) panel.lineTo(...edge(u0, k / 16));
+      for (let k = 16; k >= 0; k--) panel.lineTo(...edge(u1, k / 16));
+      panel.closePath();
+      ctx.fillStyle = fillOf(ctx, 'cloth', x, by, 60 * s, cols[i]);
+      ctx.fill(panel);
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 0.8 * s;
+      ctx.stroke(panel);
     }
-    ctx.fillStyle = '#8a5a2a';
-    roundRect(ctx, x - 14 * s, y - 36 * s + bob, 28 * s, 20 * s, 4 * s);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${Math.round(13 * s)}px system-ui, sans-serif`;
+    const whole = new Path2D();
+    for (let k = 0; k <= 16; k++) whole.lineTo(...edge(-1, k / 16));
+    for (let k = 16; k >= 0; k--) whole.lineTo(...edge(1, k / 16));
+    const round = ctx.createRadialGradient(x - R1 * 0.35, by - R1 * 0.4, R1 * 0.1, x, by, R1 * 1.25);
+    round.addColorStop(0, 'rgba(255,250,230,0.5)');
+    round.addColorStop(0.45, 'rgba(255,255,255,0)');
+    round.addColorStop(1, 'rgba(10,4,16,0.75)');
+    ctx.fillStyle = round;
+    ctx.fill(whole);
+    // the burner
+    fire(ctx, x, y - 62 * s + bob, (4 + Math.sin(t / 90)) * s, t / 1000);
+    ctx.strokeStyle = '#2a1c10';
+    ctx.lineWidth = 1.1 * s;
+    ctx.beginPath();
+    for (const d of [-1, -0.35, 0.35, 1]) {
+      ctx.moveTo(x + d * 15 * s, y - 78 * s + bob);
+      ctx.lineTo(x + d * 13 * s, y - 36 * s + bob);
+    }
+    ctx.stroke();
+    const basket = outline([[x - 15 * s, y - 38 * s + bob], [x + 15 * s, y - 38 * s + bob], [x + 13 * s, y - 15 * s + bob], [x - 13 * s, y - 15 * s + bob]]);
+    solid(ctx, basket, fillOf(ctx, 'wood', x, 0, 26 * s, '#b08048'), 4 * s);
+    ctx.save();
+    ctx.clip(basket);
+    for (let i = 0; i < 6; i++)
+      for (let k = 0; k < 9; k++) {
+        ctx.fillStyle = (i + k) % 2 ? 'rgba(50,26,8,0.4)' : 'rgba(255,226,170,0.2)';
+        ctx.fillRect(x + (-15 + k * 3.4) * s, y + (-37 + i * 4) * s + bob, 3 * s, 3.4 * s);
+      }
+    ctx.restore();
+    solid(ctx, tube([[x - 16 * s, y - 38 * s + bob], [x + 16 * s, y - 38 * s + bob]], [4 * s, 4 * s]), '#6a4422', 1.6 * s);
+    ctx.font = `bold ${Math.round(14 * s)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('ESCAPE', x, by - 16 * s);
+    ctx.lineWidth = 4 * s;
+    ctx.strokeStyle = 'rgba(30,14,8,0.8)';
+    ctx.strokeText('ESCAPE', x, by - 6 * s);
+    ctx.fillStyle = '#fff6e0';
+    ctx.fillText('ESCAPE', x, by - 6 * s);
   }
 
-  private drawClimber(x: number, y: number, s: number, color: string, face: number, name: string, me: boolean, wings: number) {
+  private drawClimber(id: number, x: number, y: number, s: number, color: string, face: number, name: string, me: boolean, wings: number) {
     const ctx = this.ctx;
     const sq = me ? this.squash : 0;
-    const rx = R * s * (1 + sq * 1.5),
-      ry = R * s * (1 - sq * 1.5);
-    const cy = y - ry;
+    const tall = 47 * s * (1 - sq * 0.6);
+    // work out from how they moved whether they're running, jumping or standing
+    const wx = me ? this.x : (this.others.get(id)?.x ?? 0);
+    const wy = me ? this.y : (this.others.get(id)?.y ?? 0);
+    const was = this.strides.get(id) ?? { x: wx, y: wy, walk: 0 };
+    const dx = Math.abs(wx - was.x);
+    const air = me ? !this.ground && this.t > 0 : Math.abs(wy - was.y) > 1.2;
+    const walk = was.walk + Math.min(12, dx) * 0.085;
+    this.strides.set(id, { x: wx, y: wy, walk });
+    if (!air) shadow(ctx, x, y, 13 * s, 3.5 * s, 0.6);
     if (wings > 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      for (const d of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(x + d * rx * 1.1, cy - 2 * s, 9 * s, 5 * s, d * -0.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const flap = Math.sin(performance.now() / 120) * 0.25;
+      for (const d of [-1, 1])
+        for (let i = 0; i < 6; i++) {
+          const a = -0.9 + i * 0.32 + flap;
+          const len = (25 - i * 2.4) * s;
+          const rx = x + d * 3 * s;
+          const ry = y - tall * 0.66;
+          const ex = rx + d * Math.cos(a) * len;
+          const ey = ry + Math.sin(a) * len;
+          solid(ctx, tube([[rx, ry], [(rx + ex) / 2, (ry + ey) / 2 - 1.5 * s], [ex, ey]], [2 * s, 5.4 * s, 1.6 * s]), '#f1efe8', 1.4 * s, 0.2);
+        }
     }
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (me) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2.5 * s;
-      ctx.stroke();
-    }
-    // eyes look where it's going
-    for (const d of [-4.5, 4.5]) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x + (d + face * 3) * s, cy - 3 * s, 3.6 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#111';
-      ctx.beginPath();
-      ctx.arc(x + (d + face * 4.4) * s, cy - 3 * s, 1.8 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    if (me) glow(ctx, x, y - tall * 0.5, 34 * s, '#fff0d0', 0.4);
+    person(
+      ctx,
+      x,
+      y,
+      tall,
+      { shirt: blend(color, '#5a5048', 0.18), pants: '#3a4252', shoes: '#4a3220', hat: 'helmet', hatColor: blend(color, '#ffffff', 0.15), skin: SKIN[Math.abs(id) % SKIN.length], head: 1.4 },
+      { face: face < 0 ? -1 : 1, walk, stride: air ? 0 : dx > 0.3 ? 1 : 0, pose: air ? 'air' : 'walk', crouch: Math.max(0, sq) },
+    );
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, cy - ry - 6 * s);
+    ctx.strokeText(label, x, y - tall - 9 * s);
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, cy - ry - 6 * s);
+    ctx.fillText(label, x, y - tall - 9 * s);
   }
 
   /** A thin bar on the right: the climb from floor to balloon, a dot per climber, the lava below. */
@@ -775,9 +1022,7 @@ export class Race {
       ctx.fillStyle = '#ff6a1a';
       ctx.fillRect(x - 4, hy(lava), 8, bot - hy(lava) + 6);
     }
-    ctx.font = '14px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('🎈', x, top - 10);
+    balloonMark(ctx, x, top - 18);
     const dot = (y: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -792,23 +1037,39 @@ export class Race {
   }
 }
 
+const SKIN = ['#e0ac84', '#c98d62', '#8d5a3a', '#f0c4a0', '#6b432b'];
+
+/** The little balloon at the top of the climb bar. */
+function balloonMark(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  solid(ctx, outline([[x - 7, y - 3], [x, y - 11], [x + 7, y - 3], [x + 2, y + 5], [x - 2, y + 5]]), '#b8323a', 4, 0.5);
+  solid(ctx, outline([[x - 2.4, y + 7], [x + 2.4, y + 7], [x + 2, y + 11], [x - 2, y + 11]]), '#8a5a2a', 1);
+}
+
 function drawFeather(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  glow(ctx, x, y, 26 * s, '#fff2cc', 0.7);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(-0.6);
-  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.scale(s, s);
+  ctx.rotate(0.5);
+  // barbs sweep off a curved quill
+  for (let i = 0; i < 26; i++) {
+    const k = i / 25;
+    const y0 = 9 - k * 22;
+    const len = Math.sin(Math.PI * Math.min(1, k * 0.86 + 0.12)) * 6.4;
+    for (const d of [-1, 1]) {
+      ctx.strokeStyle = d < 0 ? `rgba(255,255,255,${0.9 - k * 0.1})` : `rgba(206,214,226,${0.95 - k * 0.1})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(Math.sin(k * 2) * 1.5, y0);
+      ctx.quadraticCurveTo(d * len * 0.6, y0 - 1, d * len + Math.sin(k * 2) * 1.5, y0 - 4.4);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#a89a84';
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.arc(0, 0, 18 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 5 * s, 13 * s, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#9ad';
-  ctx.lineWidth = 1.2 * s;
-  ctx.beginPath();
-  ctx.moveTo(0, 15 * s);
-  ctx.lineTo(0, -12 * s);
+  ctx.moveTo(-0.5, 16);
+  ctx.quadraticCurveTo(1.5, 2, 1, -14);
   ctx.stroke();
   ctx.restore();
 }
@@ -818,6 +1079,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
 }
 
+/** Blends two #rrggbb colours. */
 function mix(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16),
     pb = parseInt(b.slice(1), 16);

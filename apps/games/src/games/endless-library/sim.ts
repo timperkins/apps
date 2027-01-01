@@ -3,21 +3,25 @@
 // countdown, and the whole party jumps into that book together.
 import { cleanCharacter, type Character } from '../../hub/character';
 import {
-  AREAS, BLANKS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY, SUDDEN,
+  ALL_CHAPTERS, AREAS, BLANKS, BOOKS, BOSS_MINIONS, BOSS_MOVES, BURST, CH, ENEMIES, FLOWERS, FOLK, GROW_MS, HP_LEVELS, MAX_PLAYERS, PARTY, SUDDEN,
   PLOTS, RESPAWN, SPLASHES, SWORDS, TWISTS, checkpoint, hpCost, hpScale, maxHp, plotPos,
   type AreaId, type BookId, type BossMove, type Fear, type PadKind, type Rain, type SteedKind, type Twist,
 } from './data';
 import { collide, heightAt, isBook, propsOf } from './world';
+import { Magic } from './magic';
+import { Pages } from './pages';
+import { ADJS, ALL_VOCAB, BOSS_MARK, ELITE_WORDS, FOLK_WORD, START_VOCAB, vocabFor, type Card, type Quest } from './words';
 
 export { MAX_PLAYERS };
 
 export type Phase =
   | 'words' | 'explore' | 'boss' | 'cleared'
   | 'vote' | 'pages' | 'race' | 'results'
-  | 'read' | 'end';
+  | 'read' | 'end' | 'cards';
 
-export interface Save { ink: number; sword: number; splash: number; hpLv: number; steed: boolean }
-export interface WorldSave { chapters: number; folk: string[]; plots: [number, number][] }
+export interface Save { ink: number; sword: number; splash: number; hpLv: number; steed: boolean; vocab: number; adj: number; noun: number; mark: number }
+/** page: the last page of the Unwritten Book this world finished. */
+export interface WorldSave { chapters: number; folk: string[]; plots: [number, number][]; page: number }
 export type StoryKey = BookId | 'margin' | 'ending';
 
 export interface State {
@@ -33,6 +37,10 @@ export interface State {
   story: string[];
   party: boolean; game: '' | 'pages' | 'race'; twist: Twist | ''; twistOpts: Twist[]; votes: number[];
   scores: [number, number][]; plots: [number, number][]; folk: string[]; readers: number; readNeed: number;
+  /** the Unwritten Book: which page (0: not in it), what to do, the monsters' word, the pages to pick from, the best page */
+  un: number; quest: Quest | ''; trouble: number; cards: Card[]; best: number;
+  /** letters being collected, like "N_P" */
+  letters: string;
 }
 
 export type ToHost =
@@ -40,6 +48,8 @@ export type ToHost =
   | { t: 'p'; x: number; y: number; z: number; yaw: number; held: number; riding: boolean }
   | { t: 'atk'; dx: number; dy: number; dz: number }
   | { t: 'burst' }
+  | { t: 'spell'; dx: number; dz: number }
+  | { t: 'write'; adj: number; noun: number; mark: number }
   | { t: 'buy'; what: 'sword' | 'splash' | 'hp' }
   | { t: 'plot'; i: number }
   | { t: 'vote'; i: number }
@@ -47,14 +57,16 @@ export type ToHost =
   | { t: 'sudden'; i: number }
   | { t: 'skip' };
 
-export type FxKind = 'hit' | 'ko' | 'boom' | 'free' | 'burst' | 'heal' | 'hurt' | 'pick' | 'shoot' | 'splash' | 'bossdown' | 'swipe' | 'grow' | 'cp';
+export type FxKind = 'hit' | 'ko' | 'boom' | 'free' | 'burst' | 'heal' | 'hurt' | 'pick' | 'shoot' | 'splash' | 'bossdown' | 'swipe' | 'grow' | 'cp' | 'spell' | 'word' | 'letter' | 'fixed' | 'zap';
 export type ToFriend =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'roster'; ps: [number, string, Character][] }
   | { t: 'state'; s: State }
-  | { t: 's'; time: number; ps: number[]; es: number[]; pr: number[]; pk: number[]; ws: number[] }
-  | { t: 'me'; ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number; score: number; lap: number; cp: number; done: number }
+  | { t: 's'; time: number; ps: number[]; es: number[]; pr: number[]; pk: number[]; ws: number[]; th: number[] }
+  | { t: 'learn'; bit: number }
+  | { t: 'page'; ch: number; ink: number }
+  | { t: 'me'; vocab: number; adj: number; noun: number; mark: number; spellAt: number; spellCd: number; stolen: number; ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number; score: number; lap: number; cp: number; done: number }
   | { t: 'tp'; x: number; y: number; z: number; area: AreaId; yaw: number }
   | { t: 'fx'; k: FxKind; x: number; y: number; z: number; r?: number; c?: number; s?: string }
   | { t: 'msg'; text: string; big?: boolean }
@@ -62,42 +74,51 @@ export type ToFriend =
   | { t: 'chapter'; bit: number };
 
 /** Snapshot strides. */
-export const PS = 13, ES = 10, PR = 4, PK = 4, WS = 5;
+export const PS = 13, ES = 12, PR = 4, PK = 4, WS = 5;
 /** Special enemy kinds: a paper cocoon with someone inside. */
 export const COCOON = 30;
 export const COCOON_HP = 60;
 
-interface P {
+export interface P {
   id: number; name: string; look: Character;
   x: number; y: number; z: number; yaw: number; held: number; riding: boolean;
   hp: number; max: number; dead: boolean; deadUntil: number; hurtAt: number;
   ink: number; sword: number; splash: number; hpLv: number; steed: boolean; burst: number;
   cdUntil: number; swing: number; reading: boolean;
   score: number; cp: number; lap: number; done: number; vote: number; svote: number; dirty: boolean;
+  /** word magic: what you know, the spell you wrote, when it's ready and a word taken from a monster (-1: none) */
+  vocab: number; adj: number; noun: number; mark: number; spellAt: number; spellCd: number; stolen: number;
 }
-interface E {
+export interface E {
   id: number; k: number; x: number; y: number; z: number; yaw: number; hp: number; max: number;
   cd: number; atk: number; zone: number; flag: number; sleep: number;
   // bosses
   move?: BossMove | ''; moveAt?: number; nextAt?: number; moveI?: number; tx?: number; tz?: number; dashUntil?: number; hitIds?: Set<number>; angry?: boolean;
   thinkAt: number; ox: number; oz: number;
+  /** its describing word (-1: none), and what spells did to it */
+  adj: number; freeze: number; noFreeze: number; burnT: number; burn: number; burnAcc: number; burnBy: number;
+  wrote?: number; writing?: boolean; weak?: number; healAt?: number;
 }
 interface Proj { x: number; y: number; z: number; vx: number; vy: number; vz: number; dmg: number; splash: number; owner: number; enemy: boolean; k: number; life: number }
 interface Pick { id: number; x: number; z: number; k: number; v: number; until: number }
 interface Warn { x: number; z: number; r: number; at: number; dmg: number; kind: number; until: number; done: boolean }
 
-const DIST = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+export const DIST = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+/** Later books hit a bit harder. */
+const TOUGH: Partial<Record<AreaId, number>> = { frost: 1.15, jungle: 1.3, margin: 1.3, candy: 1.45, moon: 1.5 };
+const any = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const clampN = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 
 export function cleanSave(s: Partial<Save> | undefined): Save {
   return {
     ink: clampN(s?.ink, 0, 1e9), sword: clampN(s?.sword, 0, SWORDS.length - 1), splash: clampN(s?.splash, 0, SPLASHES.length - 1),
     hpLv: clampN(s?.hpLv, 0, HP_LEVELS), steed: !!s?.steed,
+    vocab: (clampN(s?.vocab, 0, ALL_VOCAB) & ALL_VOCAB) | START_VOCAB, adj: clampN(s?.adj, 0, 7), noun: clampN(s?.noun, 0, 7), mark: clampN(s?.mark, 0, 5),
   };
 }
 
 export function emptyWorld(): WorldSave {
-  return { chapters: 0, folk: [], plots: Array.from({ length: PLOTS }, () => [-1, 0] as [number, number]) };
+  return { chapters: 0, folk: [], plots: Array.from({ length: PLOTS }, () => [-1, 0] as [number, number]), page: 0 };
 }
 
 export class Host {
@@ -111,6 +132,12 @@ export class Host {
   world: WorldSave;
   /** Set when the world save changed (the host's screen writes it to the device). */
   worldDirty = false;
+  magic = new Magic(this);
+  pages = new Pages(this);
+  /** The Unwritten Book makes monsters tougher page by page. */
+  hpMul = 1;
+  dmgMul = 1;
+  private villain = 0;
   private nextId = 1;
   private nextE = 1;
   private time = 0;
@@ -129,18 +156,19 @@ export class Host {
   constructor(world?: Partial<WorldSave>) {
     const w = emptyWorld();
     this.world = {
-      chapters: clampN(world?.chapters, 0, 15),
+      chapters: clampN(world?.chapters, 0, ALL_CHAPTERS),
       folk: Array.isArray(world?.folk) ? world!.folk.filter((f) => typeof f === 'string' && f in FOLK) : [],
       plots: w.plots.map((p, i) => {
         const q = world?.plots?.[i];
         return Array.isArray(q) ? [clampN(q[0], -1, FLOWERS.length - 1), Number(q[1]) || 0] : p;
       }),
+      page: clampN(world?.page, 0, 9999),
     };
     this.state = {
       area: 'stacks', phase: 'explore', endAt: 0, chapters: this.world.chapters, travel: null,
       cocoons: [], boss: 0, bossName: '', words: [], wordI: 0, wordOpts: [], steed: 'horse', rain: '', fear: '', sudden: [], sVotes: [], story: [],
       party: false, game: '', twist: '', twistOpts: [], votes: [], scores: [], plots: this.world.plots, folk: this.world.folk,
-      readers: 0, readNeed: 1,
+      readers: 0, readNeed: 1, un: 0, quest: '', trouble: 0, cards: [], best: this.world.page, letters: '',
     };
   }
 
@@ -148,10 +176,10 @@ export class Host {
   humans() { return this.players.size; }
   private alive() { return [...this.players.values()].filter((p) => !p.dead); }
   private send(to: number, m: ToFriend) { this.out.push({ to, m }); }
-  private all(m: ToFriend) { this.out.push({ to: -1, m }); }
-  private fx(k: FxKind, x: number, y: number, z: number, extra: { r?: number; c?: number; s?: string } = {}) { this.all({ t: 'fx', k, x, y, z, ...extra }); }
-  private msg(text: string, big = false) { this.all({ t: 'msg', text, big }); }
-  private touch() { this.dirty = true; }
+  all(m: ToFriend) { this.out.push({ to: -1, m }); }
+  fx(k: FxKind, x: number, y: number, z: number, extra: { r?: number; c?: number; s?: string } = {}) { this.all({ t: 'fx', k, x, y, z, ...extra }); }
+  msg(text: string, big = false) { this.all({ t: 'msg', text, big }); }
+  touch() { this.dirty = true; }
 
   // ---------- people ----------
   join(name: string, look?: unknown, save?: Partial<Save>) {
@@ -163,13 +191,13 @@ export class Host {
       id, name: String(name || 'Inkwarden').slice(0, 14), look: cleanCharacter(look),
       x: a.spawn[0] + Math.sin(ang) * 2, y: 0, z: a.spawn[1] + Math.cos(ang) * 2, yaw: Math.PI, held: 0, riding: false,
       hp: maxHp(s.hpLv), max: maxHp(s.hpLv), dead: false, deadUntil: 0, hurtAt: 0,
-      ...s, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, svote: -1, dirty: true,
+      ...s, spellAt: 0, spellCd: 1, stolen: -1, burst: 0, cdUntil: 0, swing: 0, reading: false, score: 0, cp: 1, lap: 0, done: 0, vote: -1, svote: -1, dirty: true,
     };
     p.y = heightAt(this.state.area, p.x, p.z);
     this.players.set(id, p);
     this.send(id, { t: 'welcome', id });
     this.send(id, { t: 'tp', x: p.x, y: p.y, z: p.z, area: this.state.area, yaw: p.yaw });
-    if (this.state.phase === 'words' || this.state.phase === 'vote') this.tally();
+    if (this.voting()) this.tally();
     this.roster();
     this.touch();
     if (this.players.size > 1) this.msg(`${p.name} jumped into the Library!`);
@@ -181,7 +209,7 @@ export class Host {
     if (!p) return;
     this.players.delete(id);
     this.roster();
-    if (this.players.size && (this.state.phase === 'words' || this.state.phase === 'vote')) this.tally();
+    if (this.players.size && this.voting()) this.tally();
     if (this.players.size && this.state.sudden.length) this.suddenTally();
     this.touch();
     this.msg(`${p.name} closed their book.`);
@@ -189,7 +217,17 @@ export class Host {
 
   private roster() { this.all({ t: 'roster', ps: [...this.players.values()].map((p) => [p.id, p.name, p.look]) }); }
 
-  private give(p: P, ink: number) { p.ink += ink; p.dirty = true; }
+  newId() { return this.nextE++; }
+  /** How wide a monster is (Giant ones are wider). */
+  rad(e: E) { return e.k === COCOON ? 1 : ENEMIES[e.k].r * (e.adj === 3 ? 1.4 : 1); }
+  /** Someone learns a word. */
+  learn(p: P, bit: number) {
+    if (!bit || p.vocab & bit) return;
+    p.vocab |= bit; p.dirty = true;
+    this.send(p.id, { t: 'learn', bit });
+  }
+
+  give(p: P, ink: number) { p.ink += ink; p.dirty = true; }
 
   handle(id: number, m: ToHost) {
     const p = this.players.get(id);
@@ -203,11 +241,12 @@ export class Host {
         break;
       case 'atk': this.attack(p, m.dx, m.dy, m.dz); break;
       case 'burst': this.burst(p); break;
+      case 'spell': if (Number.isFinite(m.dx) && Number.isFinite(m.dz)) this.magic.cast(p, m.dx, m.dz); break;
+      case 'write': this.magic.pick(p, clampN(m.adj, 0, 7), clampN(m.noun, 0, 7), clampN(m.mark, 0, 5)); break;
       case 'buy': this.buy(p, m.what); break;
       case 'plot': this.plot(p, m.i); break;
       case 'vote':
-        if (this.state.phase === 'vote' && m.i >= 0 && m.i < this.state.twistOpts.length) { p.vote = m.i; this.tally(); }
-        if (this.state.phase === 'words' && m.i >= 0 && m.i < this.state.wordOpts.length) { p.vote = m.i; this.tally(); }
+        if (this.voting() && m.i >= 0 && m.i < this.choices()) { p.vote = m.i; this.tally(); }
         break;
       case 'read': p.reading = !!m.on; break;
       case 'sudden':
@@ -216,7 +255,7 @@ export class Host {
       case 'skip':
         if (id !== 1) return;
         if (this.state.travel) this.state.travel.at = Math.min(this.state.travel.at, this.time + 0.5);
-        else if (this.state.phase === 'vote' || this.state.phase === 'words') this.state.endAt = this.time + 0.3;
+        else if (this.voting()) this.state.endAt = this.time + 0.3;
         else if (this.state.phase === 'pages' || this.state.phase === 'race') this.endParty();
         this.touch();
         break;
@@ -241,7 +280,7 @@ export class Host {
   }
 
   // ---------- fighting ----------
-  private hurtEnemy(e: E, dmg: number, by: P | null, how: 'sword' | 'ink' | 'burst' | '' = '') {
+  hurtEnemy(e: E, dmg: number, by: P | null, how: 'sword' | 'ink' | 'burst' | 'word' | '' = '') {
     if (e.flag === 1 || e.hp <= 0) return;
     const fear = this.state.fear;
     if (ENEMIES[e.k]?.brain === 'boss') {
@@ -260,14 +299,21 @@ export class Host {
     const def = ENEMIES[e.k];
     if (def.brain === 'boss') { this.bossDown(e); return; }
     this.fx('ko', e.x, e.y + 0.6, e.z, { r: e.k });
+    if (e.k === 9) for (let i = 0; i < 2; i++) { const s = this.spawnEnemy(12, e.x + (i ? 0.8 : -0.8), e.z, e.zone, -1); s.cd = this.time + 0.8; }
+    if (e.adj >= 0) {
+      if (e.adj === 0) this.warn(e.x, e.z, 2.4, 0.9, 16, 0);
+      if (e.adj === 2) this.warn(e.x, e.z, 2.6, 0.9, 14, 3);
+      if (e.adj === 4) for (let i = 0; i < 5; i++) this.drop(e.x + Math.random() * 3 - 1.5, e.z + Math.random() * 3 - 1.5, 0, 9);
+      // whoever beats it takes its word: the next spell is ready now, and gets the word on top
+      if (by) { by.stolen = e.adj; by.spellAt = this.time; by.dirty = true; this.send(by.id, { t: 'fx', k: 'word', x: e.x, y: e.y + 1.6, z: e.z, s: `${ADJS[e.adj].icon} ${ADJS[e.adj].name}!`, r: e.adj }); }
+    }
     // ink drops for whoever's nearby to pick up
     const n = 1 + (def.ink > 5 ? 1 : 0);
     for (let i = 0; i < n; i++) this.drop(e.x + (Math.random() - 0.5) * 1.5, e.z + (Math.random() - 0.5) * 1.5, 0, Math.ceil(def.ink / n));
     if (Math.random() < 0.08) this.drop(e.x, e.z, 1, 25);
-    void by;
   }
 
-  private drop(x: number, z: number, k: number, v: number) {
+  drop(x: number, z: number, k: number, v: number) {
     const id = this.nextE++;
     this.picks.set(id, { id, x, z, k, v, until: this.time + (k >= 2 ? 1e9 : 40) });
   }
@@ -287,7 +333,7 @@ export class Host {
       const hits = [...this.enemies.values()]
         .map((e) => {
           const ex = e.x - p.x, ez = e.z - p.z, d = Math.hypot(ex, ez);
-          const r = e.k === COCOON ? 1 : ENEMIES[e.k].r;
+          const r = this.rad(e);
           const front = d < 0.01 ? 1 : (ex * fx + ez * fz) / d;
           return { e, d: d - r, front, high: e.y - p.y };
         })
@@ -334,7 +380,7 @@ export class Host {
     p.burst = 0; p.dirty = true;
     this.fx('burst', p.x, p.y + 0.3, p.z, { r: BURST.r, c: p.id });
     for (const e of [...this.enemies.values()]) {
-      const r = e.k === COCOON ? 0 : ENEMIES[e.k].r;
+      const r = this.rad(e);
       if (DIST(e.x, e.z, p.x, p.z) < BURST.r + r) this.hurtEnemy(e, BURST.dmg * (1 + p.sword * 0.3), null, 'burst');
     }
     for (const q of this.players.values()) {
@@ -346,7 +392,8 @@ export class Host {
 
   private hurtPlayer(p: P, dmg: number) {
     if (p.dead || dmg <= 0) return;
-    p.hp -= Math.round(dmg);
+    dmg *= this.dmgMul;
+    p.hp -= Math.max(this.dmgMul > 1 && dmg > 1 ? 1 : 0, Math.round(dmg));
     p.hurtAt = this.time;
     this.fx('hurt', p.x, p.y + 1, p.z, { c: p.id, r: Math.round(dmg) });
     if (p.hp <= 0) {
@@ -356,10 +403,16 @@ export class Host {
     }
   }
 
-  private spawnEnemy(k: number, x: number, z: number, zone: number) {
+  /** adj: its describing word. Leave it out and some monsters get one by chance. */
+  spawnEnemy(k: number, x: number, z: number, zone: number, adj = -2) {
     const def = ENEMIES[k];
     const n = this.humans();
-    const scale = def.brain === 'boss' ? hpScale(n) : 1 + 0.18 * Math.max(0, n - 1);
+    if (def.brain === 'boss' || k === COCOON) adj = -1;
+    else if (adj === -2) {
+      const s = this.state;
+      adj = s.un ? (Math.random() < 0.55 ? s.trouble : Math.random() < 0.12 ? any(ELITE_WORDS) : -1) : Math.random() < (zone === -1 ? 0.12 : 0.05) ? any(ELITE_WORDS) : -1;
+    }
+    const scale = (def.brain === 'boss' ? hpScale(n) : 1 + 0.18 * Math.max(0, n - 1)) * (k === COCOON ? 1 : this.hpMul) * (adj === 3 ? 2.2 : adj === 4 ? 1.5 : 1);
     const a = this.state.area;
     const pos = { x, z };
     if (def.brain !== 'boss') collide(a, pos, def.r);
@@ -367,6 +420,7 @@ export class Host {
       id: this.nextE++, k, x: pos.x, y: heightAt(a, pos.x, pos.z), z: pos.z, yaw: Math.random() * 6.28,
       hp: Math.round(def.hp * scale), max: Math.round(def.hp * scale), cd: this.time + 1 + Math.random(), atk: 0, zone, flag: 0,
       thinkAt: 0, ox: pos.x, oz: pos.z, sleep: 0,
+      adj, freeze: 0, noFreeze: 0, burnT: 0, burn: 0, burnAcc: 0, burnBy: -1,
     };
     if (def.brain === 'boss') { e.move = ''; e.nextAt = this.time + 2.5; e.moveI = 0; }
     this.enemies.set(e.id, e);
@@ -379,9 +433,14 @@ export class Host {
     this.touch();
   }
 
-  private arrive(to: AreaId, kind: PadKind) {
+  /** turn: the next page of the Unwritten Book (the story words stay). */
+  arrive(to: AreaId, kind: PadKind, turn = false, rescue = true) {
     const s = this.state;
-    const from = s.area;
+    const from = s.area, wasUn = s.un > 0;
+    this.magic.clear(); this.pages.clear();
+    this.hpMul = 1; this.dmgMul = TOUGH[to] ?? 1; this.villain = 0;
+    s.un = kind === 'unwritten' ? Math.max(1, s.un) : 0;
+    if (s.un && !turn) to = any(BOOKS);
     s.travel = null;
     s.area = to;
     this.enemies.clear(); this.projs = []; this.picks.clear(); this.warns = [];
@@ -389,12 +448,12 @@ export class Host {
     s.readers = 0;
     s.party = to === 'hearth' && kind === 'party';
     s.phase = s.party ? 'vote' : 'explore';
-    s.fear = ''; s.rain = ''; s.words = []; s.wordOpts = [];
-    this.bossDue = 0; this.bossTwist = false; s.sudden = []; s.sVotes = []; s.story = [];
-    if (isBook(to)) { s.words = BLANKS.map(() => -1); this.startWord(0); }
+    this.bossDue = 0; this.bossTwist = false; s.sudden = []; s.sVotes = [];
+    if (!turn) { s.fear = ''; s.rain = ''; s.words = []; s.wordOpts = []; s.story = []; }
+    if (isBook(to) && !turn) { s.words = BLANKS.map(() => -1); this.startWord(0); }
     const a = AREAS[to];
     if (s.party) { this.partyRound = 0; this.startVote(); }
-    if (a.rescues.length) {
+    if (a.rescues.length && (!s.un || (turn && rescue))) {
       s.cocoons = a.rescues.map((r, i) => {
         const e = this.spawnEnemy(COCOON, r.x, r.z, i);
         e.hp = e.max = COCOON_HP; e.flag = 1; e.yaw = 0;
@@ -414,7 +473,7 @@ export class Host {
       const ang = (i++ / Math.max(1, n)) * Math.PI * 2;
       let x = a.spawn[0] + Math.sin(ang) * (n > 1 ? 2.5 : 0), z = a.spawn[1] + Math.cos(ang) * (n > 1 ? 2.5 : 0), face = Math.PI;
       if (to === 'stacks' && from !== 'stacks') {
-        const pad = AREAS.stacks.pads.find((q) => q.to === from && (kind === 'party' ? q.kind === 'party' : q.kind !== 'party'));
+        const pad = AREAS.stacks.pads.find((q) => (wasUn ? q.kind === 'unwritten' : q.to === from && q.kind !== 'party' && q.kind !== 'unwritten'));
         if (pad) { const L = Math.hypot(pad.x, pad.z); x = pad.x * (1 - 8 / L) + Math.sin(ang) * 1.2; z = pad.z * (1 - 8 / L) + Math.cos(ang) * 1.2; face = Math.atan2(-pad.x, -pad.z); }
       }
       p.x = x; p.z = z; p.y = heightAt(to, x, z);
@@ -426,7 +485,7 @@ export class Host {
 
   private padsTick() {
     const s = this.state;
-    if (s.phase !== 'explore' && s.phase !== 'cleared' && s.phase !== 'end' && !(s.party) && s.phase !== 'boss') return;
+    if (s.phase !== 'explore' && s.phase !== 'cleared' && s.phase !== 'end' && !(s.party) && s.phase !== 'boss' && s.phase !== 'cards') return;
     const a = AREAS[s.area];
     let on: (typeof a.pads)[number] | null = null;
     for (const pad of a.pads) {
@@ -476,7 +535,7 @@ export class Host {
     if ((s.phase === 'explore' || s.phase === 'boss') && this.time > this.spawnAt) {
       this.spawnAt = this.time + (s.phase === 'boss' ? 4 : 2.5);
       const roam = [...this.enemies.values()].filter((e) => e.zone === -1).length;
-      const cap = (s.phase === 'boss' ? 2 : 5) + 2 * this.humans();
+      const cap = (s.phase === 'boss' ? 2 : s.quest === 'rescue' || !s.un ? 5 : 3) + 2 * this.humans();
       const ps = this.alive();
       if (roam < cap && ps.length && a.roam.length) {
         for (let tries = 0; tries < 12; tries++) {
@@ -492,7 +551,7 @@ export class Host {
     }
     if (this.bossDue && this.time > this.bossDue) {
       this.bossDue = 0;
-      const b = this.spawnEnemy(a.boss!, a.bossAt![0], a.bossAt![1], 9);
+      const b = this.spawnEnemy(this.villain || a.boss!, a.bossAt![0], a.bossAt![1], 9);
       s.boss = b.id; s.bossName = ENEMIES[b.k].name; s.phase = 'boss';
       this.fx('boom', b.x, b.y, b.z, { r: 8, s: 'ink' });
       this.msg(`${s.bossName} appears!`, true);
@@ -501,8 +560,20 @@ export class Host {
     void dt;
   }
 
+  /** The Unwritten Book's villain. */
+  callBoss(k: number, after: number) { this.villain = k; this.bossDue = this.time + after; }
+
   private freeCocoon(e: E) {
     const s = this.state;
+    if (s.un) {
+      s.cocoons[e.zone] = 3;
+      this.fx('free', e.x, e.y + 1, e.z, { s: '' });
+      for (const p of this.players.values()) this.give(p, 15);
+      this.msg('📄 Lost pages fly out of the cocoon!');
+      this.touch();
+      if (s.cocoons.every((c) => c === 3)) this.pages.done();
+      return;
+    }
     const a = AREAS[s.area];
     const who = a.rescues[e.zone].who;
     s.cocoons[e.zone] = 3;
@@ -511,6 +582,7 @@ export class Host {
     if (!this.world.folk.includes(who)) { this.world.folk.push(who); this.worldDirty = true; }
     for (const p of this.players.values()) {
       this.give(p, 50);
+      if (FOLK_WORD[who]) this.learn(p, FOLK_WORD[who]); else this.pages.teach(p.id);
       if (who === 'bolt' && !p.steed) { p.steed = true; p.dirty = true; }
     }
     if (s.cocoons.every((c) => c === 3)) {
@@ -525,8 +597,10 @@ export class Host {
     this.fx('bossdown', e.x, e.y + 2, e.z, { r: e.k });
     this.warns = [];
     for (const x of [...this.enemies.values()]) if (x.k !== COCOON) { this.fx('ko', x.x, x.y + 0.5, x.z, { r: x.k }); this.enemies.delete(x.id); }
-    s.boss = 0;
+    s.boss = 0; s.letters = '';
     s.sudden = []; s.sVotes = [];
+    if (s.un) { this.pages.done(); return; }
+    for (const p of this.players.values()) this.learn(p, BOSS_MARK[e.k] ?? 0);
     const book = s.area as BookId | 'margin';
     if (book === 'margin') {
       s.phase = 'read';
@@ -611,9 +685,7 @@ export class Host {
   private wordsTick() {
     const s = this.state;
     if (!s.endAt || this.time < s.endAt) return;
-    const top = Math.max(...s.votes);
-    const ties = s.votes.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-    s.words[s.wordI] = s.wordOpts[ties[Math.floor(Math.random() * ties.length)]];
+    s.words[s.wordI] = s.wordOpts[this.winner()];
     if (s.wordI + 1 < BLANKS.length) { this.startWord(s.wordI + 1); return; }
     const v = (i: number) => BLANKS[i].opts[s.words[i]].v;
     s.steed = v(0) as SteedKind; s.twist = v(1) as Twist; s.rain = v(2) as Rain; s.fear = v(3) as Fear;
@@ -621,6 +693,7 @@ export class Host {
     this.spawnAt = this.time + 4;
     for (const p of this.players.values()) p.vote = -1;
     s.story = BLANKS.map((b, i) => b.line.replace('___', b.opts[s.words[i]].word));
+    if (s.un) { this.touch(); this.pages.open(); return; }
     this.msg(`📖 The story is written! ${s.area === 'margin' ? 'Now find the Blank...' : 'Now free the trapped story folk.'}`, true);
     this.touch();
   }
@@ -696,8 +769,17 @@ export class Host {
     this.touch();
   }
 
+  /** Is everyone picking something (a story word, a twist or the next page)? */
+  private voting() { return ['words', 'vote', 'cards'].includes(this.state.phase); }
+  private choices() { const s = this.state; return (s.phase === 'words' ? s.wordOpts : s.phase === 'cards' ? s.cards : s.twistOpts).length; }
+  /** The choice with the most votes (a draw is settled by luck). */
+  winner() {
+    const v = this.state.votes, top = Math.max(...v);
+    return any(v.map((n, i) => (n === top ? i : -1)).filter((i) => i >= 0));
+  }
+
   private tally() {
-    const v = (this.state.phase === 'words' ? this.state.wordOpts : this.state.twistOpts).map(() => 0);
+    const v = Array.from({ length: this.choices() }, () => 0);
     for (const p of this.players.values()) if (p.vote >= 0 && p.vote < v.length) v[p.vote]++;
     this.state.votes = v;
     if ([...this.players.values()].every((p) => p.vote >= 0)) this.state.endAt = this.time + 1.2;
@@ -745,6 +827,7 @@ export class Host {
             const before = { ...pos };
             collide('hearth', pos, 0.5);
             if (DIST(pos.x, pos.z, before.x, before.z) > 0.01) continue;
+            if (AREAS.hearth.pads.some((q) => DIST(pos.x, pos.z, q.x, q.z) < q.r + 2)) continue; // never on the way out
             this.drop(pos.x, pos.z, Math.random() < 0.12 ? 3 : 2, 1);
             this.pagesLeft--;
             break;
@@ -796,7 +879,7 @@ export class Host {
     const a = s.area;
     if (e.k === COCOON || e.flag === 1) return;
     if (def.brain === 'boss') { this.bossTick(e, def, dt); return; }
-    if (this.time < e.sleep) return; // "all of a sudden, the monsters fell asleep"
+    if (this.time < e.sleep || this.time < e.freeze) return; // "all of a sudden, the monsters fell asleep"
 
     // who to go after
     let tx = 0, tz = 0, target: P | null = null, best = Infinity;
@@ -805,8 +888,15 @@ export class Host {
       const d = DIST(p.x, p.z, e.x, e.z);
       if (d < best) { best = d; target = p; }
     }
-    const aggro = e.zone >= 0 ? 30 : 22;
-    if (target && best < aggro) { tx = target.x; tz = target.z; }
+    const snack = this.magic.snackNear(e.x, e.z);
+    if (snack) { target = null; best = Infinity; }
+    if (e.adj === 7 && this.time > (e.healAt ?? 0)) {
+      e.healAt = this.time + 1.5;
+      for (const o of this.enemies.values()) if (o !== e && o.k !== COCOON && o.hp < o.max && ENEMIES[o.k].brain !== 'boss' && DIST(o.x, o.z, e.x, e.z) < 7) o.hp = Math.min(o.max, o.hp + o.max * 0.08);
+    }
+    const aggro = e.zone >= 0 && e.zone !== 12 ? 30 : 22;
+    if (snack) { tx = snack.x; tz = snack.z; }
+    else if (target && best < aggro) { tx = target.x; tz = target.z; }
     else if (e.zone >= 0 && e.zone < 3) { tx = e.ox; tz = e.oz; target = null; }
     else { target = null; tx = e.ox + Math.sin(this.time * 0.3 + e.id) * 4; tz = e.oz + Math.cos(this.time * 0.3 + e.id) * 4; }
     const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
@@ -815,6 +905,10 @@ export class Host {
     let stop = target ? def.reach * 0.8 : 0.5;
     if (def.brain === 'shoot' && target) stop = 9;
     if (def.brain === 'shoot' && target && d < 6) speed = -def.speed * 0.8; // back off
+    if (def.brain === 'leap' && target) stop = 5;
+    if (e.adj === 5) speed *= 1.6;
+    if (e.adj === 1) speed *= Math.sin(this.time * 4 + e.id) > 0.2 ? 2.2 : 0.3; // bouncy ones come in hops
+    if (e.adj === 4 && target && d < 14) { speed = -Math.max(3.4, def.speed); stop = 0; } // golden ones run for it
     if (def.brain === 'root') speed = 0;
     if (d > stop || speed < 0) {
       const mv = Math.min(Math.abs(speed) * dt, Math.max(0, d - stop) + (speed < 0 ? 1 : 0)) * Math.sign(speed);
@@ -830,25 +924,47 @@ export class Host {
     collide(a, pos, def.r);
     e.x = pos.x; e.z = pos.z;
     const gy = heightAt(a, e.x, e.z);
-    e.y = e.k === 1 ? gy + 0.6 + Math.sin(this.time * 3 + e.id) * 0.25 : gy;
+    e.y = e.k === 1 || e.k === 11 ? gy + 0.6 + Math.sin(this.time * 3 + e.id) * 0.25 : gy;
     // attacking
     if (this.time < e.cd) return;
     if (!target) return;
+    const hurts = def.dmg * (e.adj === 3 ? 1.35 : 1);
+    if (def.brain === 'leap') {
+      if (e.tx !== undefined) {
+        // landing where it aimed
+        const land = { x: e.tx, z: e.tz! };
+        collide(a, land, def.r);
+        e.x = land.x; e.z = land.z; e.tx = undefined; e.cd = this.time + def.cd;
+        return;
+      }
+      if (d < def.reach) {
+        e.tx = target.x; e.tz = target.z; e.cd = this.time + 0.95; e.atk++;
+        this.warn(target.x, target.z, 2.2 * (e.adj === 3 ? 1.4 : 1), 0.95, hurts, 0);
+      }
+      return;
+    }
     if (def.brain === 'shoot') {
       if (d < def.reach) {
         e.cd = this.time + def.cd; e.atk++;
         const ox = e.x, oy = e.y + 1, oz = e.z;
         const vx = target.x - ox, vy = target.y + 1 - oy, vz = target.z - oz, l = Math.hypot(vx, vy, vz) || 1;
-        this.projs.push({ x: ox, y: oy, z: oz, vx: (vx / l) * 13, vy: (vy / l) * 13, vz: (vz / l) * 13, dmg: def.dmg, splash: 0, owner: -1, enemy: true, k: 10, life: 2 });
+        for (const turn of e.k === 11 ? [-0.3, 0, 0.3] : [0]) {
+          const c = Math.cos(turn), sn = Math.sin(turn);
+          this.projs.push({ x: ox, y: oy, z: oz, vx: ((vx * c + vz * sn) / l) * 13, vy: (vy / l) * 13, vz: ((vz * c - vx * sn) / l) * 13, dmg: hurts, splash: 0, owner: -1, enemy: true, k: 10, life: 2 });
+        }
       }
     } else if (d < def.reach + 0.5 && Math.abs(target.y - e.y) < 2.5) {
       e.cd = this.time + def.cd; e.atk++;
-      this.hurtPlayer(target, def.dmg);
+      this.hurtPlayer(target, hurts);
     }
   }
 
-  private bossTick(e: E, def: (typeof ENEMIES)[number], dt: number) {
+  private bossTick(e: E, base: (typeof ENEMIES)[number], dt: number) {
+    const def = this.time < (e.weak ?? 0) ? { ...base, dmg: base.dmg * 0.55 } : base;
     if (!this.bossTwist && e.hp < e.max * 0.5) { this.bossTwist = true; this.startSudden(); }
+    if (this.time < e.sleep) return;
+    this.pages.bossWrites(e);
+    if (e.writing) return;
     const a = this.state.area;
     const ps = this.alive();
     if (!ps.length) return;
@@ -996,7 +1112,7 @@ export class Host {
         }
       } else if (!gone) {
         for (const e of this.enemies.values()) {
-          const r = e.k === COCOON ? 1 : ENEMIES[e.k].r, h = e.k === COCOON ? 2.2 : ENEMIES[e.k].h;
+          const r = this.rad(e), h = e.k === COCOON ? 2.2 : ENEMIES[e.k].h * (e.adj === 3 ? 1.4 : 1);
           if (DIST(pr.x, pr.z, e.x, e.z) < r + 0.35 && pr.y > e.y - 0.3 && pr.y < e.y + h + 0.3) {
             if (e.flag !== 1) this.hurtEnemy(e, pr.dmg, this.players.get(pr.owner) ?? null, 'ink');
             gone = true;
@@ -1056,11 +1172,14 @@ export class Host {
     }
     this.padsTick();
     if (s.phase === 'words') this.wordsTick();
+    else if (s.phase === 'cards') this.pages.cardsTick();
     else if (s.area === 'margin') this.marginTick();
     else if (AREAS[s.area].rescues.length) this.bookTick(dt);
     else if (s.party) this.partyTick();
     this.rainTick();
-    for (const e of [...this.enemies.values()]) if (this.enemies.has(e.id)) this.enemyTick(e, dt);
+    this.pages.tick(dt);
+    this.magic.tick(dt);
+    for (const e of [...this.enemies.values()]) if (this.enemies.has(e.id)) { this.enemyTick(e, dt); this.magic.burn(e, dt); }
     this.warnTick(dt);
     this.projTick(dt);
     this.pickTick(dt);
@@ -1068,11 +1187,11 @@ export class Host {
     for (const p of this.players.values()) {
       if (!p.dirty) continue;
       p.dirty = false;
-      this.send(p.id, { t: 'me', ink: p.ink, sword: p.sword, splash: p.splash, hpLv: p.hpLv, steed: p.steed, burst: Math.round(p.burst), score: p.score, lap: p.lap, cp: p.cp, done: p.done });
+      this.send(p.id, { t: 'me', vocab: p.vocab, adj: p.adj, noun: p.noun, mark: p.mark, spellAt: p.spellAt, spellCd: p.spellCd, stolen: p.stolen, ink: p.ink, sword: p.sword, splash: p.splash, hpLv: p.hpLv, steed: p.steed, burst: Math.round(p.burst), score: p.score, lap: p.lap, cp: p.cp, done: p.done });
     }
     if (this.dirty || this.time - this.stateAt > 1) {
       this.dirty = false; this.stateAt = this.time;
-      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], words: [...s.words], wordOpts: [...s.wordOpts], sudden: [...s.sudden], sVotes: [...s.sVotes], story: [...s.story], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
+      this.all({ t: 'state', s: { ...s, cocoons: [...s.cocoons], votes: [...s.votes], words: [...s.words], wordOpts: [...s.wordOpts], sudden: [...s.sudden], sVotes: [...s.sVotes], story: [...s.story], cards: [...s.cards], plots: this.world.plots.map((q) => [q[0], q[1]] as [number, number]), folk: [...this.world.folk], scores: [...s.scores] } });
     }
   }
 
@@ -1080,11 +1199,11 @@ export class Host {
     const ps: number[] = [], es: number[] = [], pr: number[] = [], pk: number[] = [], ws: number[] = [];
     const r = (v: number) => Math.round(v * 100);
     for (const p of this.players.values()) ps.push(p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), Math.ceil(p.hp), p.max, p.held, p.swing, p.dead ? 1 : 0, p.sword, p.splash, p.riding ? 1 : 0);
-    for (const e of this.enemies.values()) es.push(e.id, e.k, r(e.x), r(e.y), r(e.z), r(e.yaw), Math.max(0, Math.ceil(e.hp)), e.max, e.atk, e.flag);
+    for (const e of this.enemies.values()) es.push(e.id, e.k, r(e.x), r(e.y), r(e.z), r(e.yaw), Math.max(0, Math.ceil(e.hp)), e.max, e.atk, e.writing ? 0 : e.flag, e.adj + 1, (this.time < e.burnT ? 1 : 0) | (this.time < e.freeze ? 2 : 0) | (e.writing ? 4 : 0) | (this.time < e.sleep ? 8 : 0) | (e.weak && this.time < e.weak ? 16 : 0));
     for (const q of this.projs) pr.push(r(q.x), r(q.y), r(q.z), q.k);
     for (const k of this.picks.values()) pk.push(k.id, r(k.x), r(k.z), k.k);
     for (const w of this.warns) ws.push(r(w.x), r(w.z), Math.round(w.r * 10), Math.round(Math.max(0, w.at - this.time) * 10), w.until > this.time && w.done ? 2 : w.kind);
-    return { t: 's', time: this.time, ps, es, pr, pk, ws };
+    return { t: 's', time: this.time, ps, es, pr, pk, ws, th: this.magic.snapshot() };
   }
 }
 

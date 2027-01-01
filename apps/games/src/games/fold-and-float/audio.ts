@@ -149,6 +149,6 @@ let noteIdx = 4;
 export function musicNote(root: number) {
   noteIdx = Math.max(0, Math.min(SCALE.length - 3, noteIdx + [-2, -1, -1, 1, 1, 2, 0][Math.floor(Math.random() * 7)]));
   const f = SCALE[noteIdx] * root;
-  tone(f, 1.4, 0.035, 'sine');
-  tone(f / 2, 1.6, 0.02, 'triangle');
+  tone(f, 1.4, 0.13, 'sine');
+  tone(f / 2, 1.6, 0.075, 'triangle');
 }

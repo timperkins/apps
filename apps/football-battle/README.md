@@ -8,16 +8,18 @@ The teams are cartoon teams from the 32 NFL cities, in colors like each city's r
 
 - **Like Retro Bowl College** (Tim asked for that feel; the names, art and look are all our own): run a team through seasons with named star players.
 - **Seasons**: 8 games (you pick each opponent from 2). Win 5 to make the playoffs: a semifinal, then the championship against the strongest teams. Season bonus $100 for the playoffs, $300 for a title. Then seniors graduate (walk-on freshmen take their spots) and the others may gain a star.
+- **Leagues** (`src/leagues.ts`): win the championship and your team moves up, from the Backyard League through 8 leagues to the Galaxy League. Teams get tougher, prizes get bigger, and there's rain, fog, snow, storms and night games.
+- **Challenges**: each game has one ("Kick a field goal", "Win by 7 or more") that pays extra money.
 - **Star players** (`src/roster.ts`): QB, RB, 2 WRs, TE, OL, DL, LB, DB and K, each with a made-up name, 1-5 stars and a school year (FR/SO/JR/SR). Stars make a player faster and better at catching, breaking or making tackles; a QB's stars make throws longer and straighter; the kicker's stars widen the field goal window. Other teams get stars too (more for better teams and in the playoffs). Ball carriers' names show on the field.
 - **Recruiting**: after every game, new recruits want to join. Signing one costs money (more for more stars) and takes that position's spot. More fans bring better recruits.
 - **Quick games** (a checkbox on the home screen): the computer plays your defense in a blink and shows how their drive went, so you only play your own drives.
 - **Your team**: pick the team you own. Every game, your fans pay to watch (a dollar each); a win pays $50 more and brings more fans. After a win you choose between 2 teams to play next. Beat all 31 to be champions.
-- **Upgrade shop**: better quarterback (throws farther and straighter), faster quarterback, better tackling, slide farther (longer dashes and tackle dives), faster team. Each goes up 4 times.
-- **Each play**: the offense picks a play (Bombs Away, Quick Slants, Sneaky Screen, Power Run), the defense picks a plan (Blitz, Stick Like Glue, Zone Wall). Tap HIKE (or Space).
+- **Upgrade shop**: better quarterback (throws farther and straighter), faster quarterback, better tackling, slide farther (longer dashes and tackle dives), faster team, stronger blockers. Each goes up 10 times.
+- **Each play**: the offense picks a play (Bombs Away, Quick Slants, Sneaky Screen, Power Run, Corner Pockets, Crazy Cross), the defense picks a plan (Blitz, Stick Like Glue, Zone Wall, Safety Net). Tap HIKE (or Space).
 - **Throwing**: as the quarterback, drag your finger or mouse to aim and let go to throw. The teammate nearest the spot runs to catch it. Defenders can knock it away or intercept.
 - **Running**: hold your finger or mouse down and your player runs toward it (or arrow keys / WASD). 💨 **Dash** (Shift or E) runs fast for a moment and helps break tackles. 💥 **Tackle** (F, or Space on defense) dives at the ball carrier. 🔄 **Switch** (Q) takes over the defender nearest the ball.
 - **Field goals**: when you're in range (a kick of 52 yards or less) a **Field Goal** button shows. An arrow swings side to side; tap KICK when it points straight. Longer kicks swing faster with a smaller window. Good = 3 points. On 4th down you can also **Punt**.
-- First to 14, 21 or 28 points wins. Touchdowns are 7 (the extra point is automatic), safeties 2.
+- First to 14, 21, 28, 35 or 42 points wins. Touchdowns are 7 (the extra point is automatic), safeties 2.
 
 ## Multiplayer
 

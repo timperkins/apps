@@ -64,6 +64,16 @@ export function sfx(name: string) {
   last[name] = now;
   switch (name) {
     case 'jump':
+      // shoes scuff the ground, then a short "hup"
+      noise(0.09, 0.22, 1100);
+      tone(190, 0.1, 'triangle', 0.14, 70, 0.02);
+      break;
+    case 'land':
+      noise(0.1, 0.28, 450);
+      tone(95, 0.1, 'sine', 0.2, -45);
+      break;
+    case 'boing':
+      // only the springy pads boing
       tone(330, 0.15, 'square', 0.05, 330);
       break;
     case 'swing':

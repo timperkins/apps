@@ -1,8 +1,9 @@
 // CTF drawing: the top-down field, bushes, flags, jails, sky items, the three characters and their bats.
 import { BUSH, MID, ROCK, TREE, WALL, type Field, type Team } from './map';
 import {
-  BLOCKER, CHARACTERS, GHOSTLY, ITEMS, ITEM_FALL, TEAM_COLORS, ZIP, hiddenness, type Flag, type Item, type P, type Phase,
+  BOMB, BOMB_FUSE, BOMB_REACH, BLOCKER, CHARACTERS, GHOSTLY, ITEMS, ITEM_FALL, TEAM_COLORS, ZIP, hiddenness, type Flag, type Item, type P, type Phase,
 } from './sim';
+import { says, type Mood } from './living';
 
 export interface Look { name: string; team: Team; ch: number; }
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; text?: string; }
@@ -33,6 +34,8 @@ export function alphaFor(v: View, o: P) {
   const me = v.me;
   const h = hiddenness(v.field, o, v.time);
   if (!me || v.phase !== 'play') return 1;
+  // a screaming flag gives you away, even in a bush
+  if (v.flags.some((f) => f.carrier === o.id && f.loud)) return 1;
   if (o.id === me.id || v.look(o.id).team === v.look(me.id).team) return h.alpha < 1 ? 0.55 : 1;
   if (Math.hypot(o.x - me.x, o.y - me.y) < h.seenFrom) return Math.max(h.alpha, 0.6);
   return h.alpha;
@@ -118,8 +121,9 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   // flags at home or dropped (carried ones are drawn with the carrier)
   for (const [t, f] of v.flags.entries()) {
     if (f.carrier !== -1) continue;
-    flag(ctx, px(f.x), py(f.y), S, t as Team, v.time, 1);
-    if (!f.home) {
+    flag(ctx, px(f.x), py(f.y), S, t as Team, v.time, 1, f);
+    if (f.home) zees(ctx, px(f.x), py(f.y), S, v.time + t);
+    else {
       ctx.fillStyle = '#fff'; ctx.font = `700 ${S * 0.3}px system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText('dropped', px(f.x), py(f.y) + S * 0.5);
     }
@@ -145,6 +149,13 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
       const bob = Math.sin(v.time * 4 + it.id) * S * 0.06;
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(X, Y + S * 0.25, S * 0.32, S * 0.1, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = info.color + '55'; ctx.beginPath(); ctx.arc(X, Y + bob, S * (0.5 + Math.sin(v.time * 6) * 0.04), 0, TAU); ctx.fill();
+      if (it.k === BOMB) {
+        // the ring shows how far the boom reaches, and fills up as it fizzes
+        const k = Math.min(1, -left / BOMB_FUSE), r = S * BOMB_REACH;
+        ctx.fillStyle = 'rgba(255,70,40,.16)'; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255,70,40,.3)'; ctx.beginPath(); ctx.arc(X, Y, r * k, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.stroke();
+      }
       itemBox(ctx, X, Y + bob, S, info.icon, info.color);
     }
   }
@@ -161,7 +172,7 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     character(ctx, lk.ch, lk.team, X, Y, p.f, S, { swing: v.time - p.swing, t: v.time, blocked: lk.ch === BLOCKER && v.time < p.ab, zip: lk.ch === ZIP && v.time - (p.ab - CHARACTERS[ZIP].dur) < 0.4 && p.ab > 0 });
     if (p.shield) { ctx.strokeStyle = '#4fc3f7'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X, Y - S * 0.15, S * 0.62, 0, TAU); ctx.stroke(); }
     const carried = v.flags.findIndex((f) => f.carrier === p.id);
-    if (carried >= 0) { ctx.globalAlpha = Math.max(0.35, a); flag(ctx, X + S * 0.25, Y - S * 0.3, S * 0.85, carried as Team, v.time, 1); }
+    if (carried >= 0) { ctx.globalAlpha = Math.max(0.35, a); const shakeX = v.flags[carried].loud ? Math.sin(v.time * 60) * S * 0.05 : 0; flag(ctx, X + S * 0.25 + shakeX, Y - S * 0.3, S * 0.85, carried as Team, v.time, 1, v.flags[carried]); }
     ctx.globalAlpha = Math.max(a, 0.5);
     // name and hearts
     ctx.font = `800 ${Math.max(10, S * 0.3)}px system-ui, sans-serif`;
@@ -218,6 +229,20 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   }
   ctx.globalAlpha = 1;
 
+  // what the flags are saying, and rings around a screaming one
+  for (const [t, f] of v.flags.entries()) {
+    const carrier = f.carrier === -1 ? null : v.players.find((p) => p.id === f.carrier) ?? null;
+    if (carrier && alphaFor(v, carrier) < 0.3) continue;
+    const X = px(f.x), Y = py(f.y);
+    if (f.loud) for (let i = 0; i < 3; i++) {
+      const k = (v.time * 0.9 + i / 3) % 1;
+      ctx.strokeStyle = `rgba(255,82,82,${(1 - k) * 0.7})`; ctx.lineWidth = S * 0.09;
+      ctx.beginPath(); ctx.arc(X, Y - S * 0.4, S * (0.6 + k * 3.4), 0, TAU); ctx.stroke();
+    }
+    const text = says(f, f.carrier !== -1, f.home, Math.floor(v.time / (f.loud ? 1.6 : 3)) + t);
+    if (text) bubble(ctx, X + S * 0.3, Y - S * 1.55, S * (f.loud ? 0.4 : 0.28), text, f.loud);
+  }
+
   // slowed: a green tint at the edges
   if (v.me && v.phase === 'play' && v.time < v.slow[v.look(v.me.id).team]) {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
@@ -240,7 +265,20 @@ function minimap(ctx: CanvasRenderingContext2D, W: number, H: number, v: View) {
     ctx.fillStyle = t === BUSH ? '#2f8a3a' : t ? '#555c66' : x < MID ? '#8a6a5a' : '#5a6a8a';
     ctx.fillRect(X + x * s, Y + y * s, s, s);
   }
+  const mine = v.me ? v.look(v.me.id).team : -1;
   for (const [t, f] of v.flags.entries()) {
+    // your own flag was taken quietly: you only see an empty spot, until it screams
+    if (t === mine && f.carrier !== -1 && !f.loud) {
+      const b = m.base[t];
+      ctx.fillStyle = '#fff'; ctx.font = `900 ${s * 5}px system-ui, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('?', X + b.x * s, Y + b.y * s + s * 2);
+      continue;
+    }
+    if (f.loud) {
+      const k = (v.time * 1.5) % 1;
+      ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X + f.x * s, Y + f.y * s, s * (1 + k * 6), 0, TAU); ctx.stroke();
+    }
     ctx.fillStyle = TEAM_COLORS[t];
     ctx.fillRect(X + f.x * s - s, Y + f.y * s - s * 2, s * 2, s * 2);
     ctx.fillStyle = '#fff'; ctx.fillRect(X + f.x * s - s, Y + f.y * s - s * 2, s * 0.5, s * 3);
@@ -274,7 +312,7 @@ function heart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   ctx.fill();
 }
 
-export function flag(ctx: CanvasRenderingContext2D, X: number, Y: number, S: number, team: Team, t: number, alpha: number) {
+export function flag(ctx: CanvasRenderingContext2D, X: number, Y: number, S: number, team: Team, t: number, alpha: number, mood?: Mood) {
   const a = ctx.globalAlpha;
   ctx.globalAlpha = a * alpha;
   ctx.fillStyle = 'rgba(0,0,0,.25)';
@@ -296,7 +334,46 @@ export function flag(ctx: CanvasRenderingContext2D, X: number, Y: number, S: num
   }
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = TEAM_DARK[team]; ctx.lineWidth = 1.5; ctx.stroke();
+  // a little face: asleep, waking up or screaming
+  const wake = mood?.wake ?? 0, loud = !!mood?.loud;
+  const cx = X + S * 0.32, cy = Y - S * 0.77 + Math.sin(t * 6 + 2) * S * 0.025;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, S * 0.035); ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const ex = cx + side * S * 0.1, ey = cy - S * 0.03;
+    if (wake < 0.5 && !loud) { ctx.beginPath(); ctx.arc(ex, ey, S * 0.045, 0.15, Math.PI - 0.15); ctx.stroke(); }
+    else {
+      const r = S * (loud ? 0.07 : 0.05);
+      ctx.beginPath(); ctx.arc(ex, ey, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#1b1b2a'; ctx.beginPath(); ctx.arc(ex, ey, r * 0.45, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff';
+    }
+  }
+  if (loud) { ctx.fillStyle = '#1b1b2a'; ctx.beginPath(); ctx.ellipse(cx, cy + S * 0.09, S * 0.07, S * (0.06 + Math.abs(Math.sin(t * 14)) * 0.04), 0, 0, TAU); ctx.fill(); }
+  else { ctx.beginPath(); ctx.arc(cx, cy + S * 0.05, S * 0.03, 0, Math.PI); ctx.stroke(); }
+  ctx.lineCap = 'butt';
   ctx.globalAlpha = a;
+}
+
+/** Little z's floating off a sleeping flag. */
+function zees(ctx: CanvasRenderingContext2D, X: number, Y: number, S: number, t: number) {
+  ctx.textAlign = 'center';
+  for (let i = 0; i < 2; i++) {
+    const k = (t * 0.4 + i / 2) % 1;
+    ctx.fillStyle = `rgba(255,255,255,${(1 - k) * 0.9})`;
+    ctx.font = `800 ${S * (0.18 + k * 0.14)}px system-ui, sans-serif`;
+    ctx.fillText('z', X + S * (0.5 + k * 0.35), Y - S * (0.95 + k * 0.6));
+  }
+}
+
+function bubble(ctx: CanvasRenderingContext2D, X: number, Y: number, size: number, text: string, loud: boolean) {
+  ctx.font = `900 ${size}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + size, h = size * 1.6;
+  ctx.fillStyle = loud ? '#fff3c4' : 'rgba(255,255,255,.88)';
+  ctx.strokeStyle = loud ? '#e53935' : 'rgba(0,0,0,.35)'; ctx.lineWidth = loud ? 3 : 1.5;
+  ctx.beginPath(); ctx.roundRect(X - w / 2, Y - h / 2, w, h, h * 0.4); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = loud ? '#b71c1c' : '#37415a';
+  ctx.fillText(text, X, Y + size * 0.05);
+  ctx.textBaseline = 'alphabetic';
 }
 
 export interface CharOpts { swing: number; t: number; blocked: boolean; zip: boolean; }

@@ -1,5 +1,6 @@
 // Isometric drawing for Survivle: terrain with cliffs, trees, the hero, Murks, chests, traders,
 // campfires, the castle, the Dark Beast, the spreading darkness and the HUD.
+import { drawBlocky, stride } from '../../hub/blocky';
 import { BOSS_HP, CROP_TIME, GOODS, ENEMY_KINDS, jobById, outfitById, swordColor, type Outfit } from './data';
 import { WALL_HP, type Game, type Particle, type Wall } from './game';
 import { MINI_KINDS, type Mini } from './minis';
@@ -261,21 +262,8 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
   const s = opts.scale ?? 1;
   x.save();
   x.scale(s, s);
-  const legSwing = Math.sin(walk * 12) * (opts.climbing ? 2 : 3);
   if (opts.hurt) x.globalAlpha *= 0.55;
-  // legs
-  x.fillStyle = o.pants;
-  x.fillRect(-5, -14 + Math.max(0, legSwing) * 0.3, 4, 10);
-  x.fillRect(1, -14 + Math.max(0, -legSwing) * 0.3, 4, 10);
-  x.fillStyle = '#4a2e1a';
-  x.fillRect(-5.5, -4 - legSwing * 0.3, 5, 3.5);
-  x.fillRect(0.5, -4 + legSwing * 0.3, 5, 3.5);
   const arm0 = opts.armor;
-  if (arm0?.legs) {
-    x.fillStyle = arm0.legs;
-    x.fillRect(-5.5, -9 - legSwing * 0.3, 5, 8.5);
-    x.fillRect(0.5, -9 + legSwing * 0.3, 5, 8.5);
-  }
   const wpn = opts.weapon ?? 'sword';
   // shield on the back when not in use
   if (!front && opts.shield && !opts.blocking) {
@@ -283,7 +271,7 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
     x.strokeStyle = opts.shield.rim;
     x.lineWidth = 2;
     x.beginPath();
-    x.ellipse(0, -21, 7, 9, 0, 0, 7);
+    x.ellipse(0, -21, 10, 11, 0, 0, 7);
     x.fill();
     x.stroke();
   }
@@ -292,78 +280,13 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
     x.strokeStyle = '#8a5a2b';
     x.lineWidth = 2;
     x.beginPath();
-    x.arc(0, -22, 8, -1.2, 1.2);
+    x.arc(0, -22, 10, -1.2, 1.2);
     x.stroke();
   }
-  // body
-  x.fillStyle = o.shirt;
-  x.beginPath();
-  x.roundRect(-7, -27, 14, 15, 4);
-  x.fill();
-  x.fillStyle = '#5a3a1e';
-  x.fillRect(-7, -16, 14, 2.5);
-  x.fillStyle = '#d9b44a';
-  x.fillRect(-1.5, -16, 3, 2.5);
-  if (arm0?.body) {
-    x.fillStyle = arm0.body;
-    x.beginPath();
-    x.roundRect(-7.5, -27.5, 15, 12, 4);
-    x.fill();
-    x.fillStyle = 'rgba(255,255,255,.3)';
-    x.fillRect(-5, -26, 3, 9);
-    x.fillStyle = 'rgba(0,0,0,.18)';
-    x.fillRect(-7.5, -19, 15, 1.5);
-  }
-  // arms
-  const arm = opts.climbing ? -8 + Math.sin(walk * 12) * 3 : Math.sin(walk * 12) * 2;
-  x.fillStyle = o.shirt;
-  x.fillRect(-10, -26 + arm, 4, 10);
-  x.fillRect(6, -26 - arm, 4, 10);
-  x.fillStyle = '#f0c7a0';
-  x.fillRect(-10, -17 + arm, 4, 3);
-  x.fillRect(6, -17 - arm, 4, 3);
-  // head
-  x.fillStyle = '#f0c7a0';
-  x.beginPath();
-  x.arc(0, -34, 7, 0, 7);
-  x.fill();
-  // hood
-  x.fillStyle = o.hood;
-  x.beginPath();
-  if (front) {
-    x.moveTo(-8, -31);
-    x.quadraticCurveTo(-9, -44, 0, -43);
-    x.quadraticCurveTo(9, -44, 8, -31);
-    x.lineTo(6, -36);
-    x.quadraticCurveTo(0, -40, -6, -36);
-    x.closePath();
-  } else {
-    x.arc(0, -35, 8, 0, 7);
-  }
-  x.fill();
-  // hood tip
-  x.beginPath();
-  x.moveTo(-side * 4, -41);
-  x.quadraticCurveTo(-side * 13, -40, -side * 14, -30);
-  x.quadraticCurveTo(-side * 9, -36, -side * 2, -37);
-  x.fill();
-  if (front) {
-    x.fillStyle = '#1d1d24';
-    const ex = sdx * 2;
-    x.fillRect(-3.5 + ex, -34, 2, 2.5);
-    x.fillRect(1.5 + ex, -34, 2, 2.5);
-  }
-  if (arm0?.head) {
-    x.fillStyle = arm0.head;
-    x.beginPath();
-    x.arc(0, -37, 8.2, Math.PI * 1.02, Math.PI * 1.98);
-    x.lineTo(8.2, -35);
-    x.lineTo(-8.2, -35);
-    x.closePath();
-    x.fill();
-    x.fillStyle = 'rgba(255,255,255,.35)';
-    x.fillRect(-4, -43, 3, 4);
-  }
+  drawBlocky(x, 0, 0, 42, {
+    skin: '#f0c7a0', hair: '#5a3a1e', shirt: arm0?.body ?? o.shirt, pants: arm0?.legs ?? o.pants, shoes: arm0?.legs ?? '#4a2e1a',
+    trim: arm0?.body ? 'rgba(255,255,255,.3)' : undefined, hat: arm0?.head ?? o.hood, hatKind: arm0?.head ? 'helmet' : 'hood',
+  }, { look: sdx, back: !front, step: opts.climbing ? Math.sin(walk * 12) * 0.6 : 0, walk: stride(walk * 12, !opts.climbing && walk !== 0, sdx), arms: opts.climbing ? 0.8 : 0, noShadow: true });
   // shield held up in front
   if (opts.shield && opts.blocking && !opts.climbing) {
     x.save();

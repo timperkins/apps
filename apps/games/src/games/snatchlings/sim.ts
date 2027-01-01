@@ -1,5 +1,25 @@
 // Snatchlings rules. No DOM: the host runs this; guests only draw snapshots of it.
+import { advanced, modOn, perk, type Card } from '../../hub/mods/state';
 import { BASES, CREATURES, LANE_Y, MAX_BASES, PEDS, W, rollCreature, type Rect } from './data';
+
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'fast', icon: '👟', name: 'Quick feet', note: 'Run 12% faster.' },
+  { id: 'arms', icon: '💪', name: 'Strong arms', note: 'Run 20% faster while you carry a snatchling.' },
+  { id: 'food', icon: '🍪', name: 'Snatchling snacks', note: 'Your snatchlings earn a quarter more.' },
+  { id: 'reach', icon: '🥊', name: 'Long bonk', note: 'Bonk from farther away.' },
+  { id: 'shop', icon: '🏷️', name: 'Good deals', note: 'Everything costs you 12% less.' },
+  { id: 'lock', icon: '🔒', name: 'Better lock', note: 'Your door stays locked 15 seconds longer.' },
+];
+/** The host's own player: the one the mods and cards work for. */
+const mod = (p: { id: number }, id: string) => p.id === 0 && modOn(id);
+const card = (p: { id: number }, id: string) => (p.id === 0 ? perk(id) : 0);
+/** What this player pays for a snatchling. */
+export const priceFor = (p: { id: number }, cid: number) => Math.ceil(CREATURES[cid].price * 0.88 ** card(p, 'shop'));
+
+/** Advanced mode: how often a golden rush of rare snatchlings comes by, and how long it lasts. */
+const RUSH_EVERY = 70;
+const RUSH_TIME = 12;
 
 export const SPEED = 270;
 export const CARRY_SPEED = 165;
@@ -50,12 +70,14 @@ export interface Walker { uid: number; cid: number; x: number }
 export type GameEvent =
   | { k: 'buy'; p: number; cid: number }
   | { k: 'steal'; p: number; victim: number; cid: number }
-  | { k: 'stolen'; p: number; victim: number; cid: number } // made it home
+  | { k: 'stolen'; p: number; victim: number; cid: number; /** What the owner is paid back. */ cash: number } // made it home
   | { k: 'bonk'; p: number; target: number }
   | { k: 'save'; p: number; thief: number; cid: number }
   | { k: 'lock'; p: number }
   | { k: 'sell'; p: number; cid: number; cash: number }
   | { k: 'spawn'; cid: number }
+  | { k: 'rush' }
+  | { k: 'king'; p: number; cash: number }
   | { k: 'full'; p: number }
   | { k: 'poor'; p: number };
 
@@ -68,6 +90,12 @@ export interface State {
   uid: number;
   events: GameEvent[];
   seed: number;
+  /** Advanced mode: the computer snatcher who is the Snatch King (-1 for nobody) and when bonking him pays again. */
+  king: number;
+  kingPays: number;
+  /** Advanced mode: when the next golden rush starts, and when this one ends. */
+  rushAt: number;
+  rushUntil: number;
 }
 
 export function newState(): State {
@@ -80,6 +108,10 @@ export function newState(): State {
     uid: 1,
     events: [],
     seed: (Math.random() * 2 ** 31) | 0,
+    king: -1,
+    kingPays: 0,
+    rushAt: 45,
+    rushUntil: 0,
   };
 }
 
@@ -149,7 +181,8 @@ export function income(s: State, b: number) {
   const base = s.bases[b];
   let sum = 0;
   for (let i = 0; i < PEDS; i++) if (base.peds[i] >= 0 && !base.out[i]) sum += CREATURES[base.peds[i]].income;
-  return sum;
+  const o = { id: base.owner };
+  return sum * (mod(o, 'rich') ? 5 : 1) * (1 + 0.25 * card(o, 'food'));
 }
 
 export const isLocked = (s: State, b: number) => s.bases[b].lockedUntil > s.t;
@@ -190,7 +223,7 @@ export function action(s: State, p: Player): Action {
       const d = d2(p.x, p.y, w.x, LANE_Y);
       if (d < bd) { bd = d; best = w; }
     }
-    if (best) return { kind: 'buy', walker: best, ok: p.cash >= CREATURES[best.cid].price && freePed >= 0 };
+    if (best) return { kind: 'buy', walker: best, ok: p.cash >= priceFor(p, best.cid) && freePed >= 0 };
   }
   return { kind: 'none', hint: '' };
 }
@@ -208,11 +241,10 @@ function grab(s: State, p: Player) {
   const a = action(s, p);
   const mine = s.bases[p.base];
   if (a.kind === 'buy') {
-    const c = CREATURES[a.walker.cid];
     const free = mine.peds.indexOf(-1);
     if (free < 0) return s.events.push({ k: 'full', p: p.id });
-    if (p.cash < c.price) return s.events.push({ k: 'poor', p: p.id });
-    p.cash -= c.price;
+    if (p.cash < priceFor(p, a.walker.cid)) return s.events.push({ k: 'poor', p: p.id });
+    p.cash -= priceFor(p, a.walker.cid);
     mine.peds[free] = a.walker.cid;
     s.parade = s.parade.filter((w) => w !== a.walker);
     s.events.push({ k: 'buy', p: p.id, cid: a.walker.cid });
@@ -226,34 +258,42 @@ function grab(s: State, p: Player) {
       return;
     }
     const cid = mine.peds[a.ped];
-    const cash = Math.floor(CREATURES[cid].price / 2);
+    const cash = Math.floor(priceFor(p, cid) / 2);
     mine.peds[a.ped] = -1;
     p.cash += cash;
     p.sellArm = null;
     s.events.push({ k: 'sell', p: p.id, cid, cash });
   } else if (a.kind === 'lock') {
-    mine.lockedUntil = s.t + LOCK_TIME;
-    mine.lockReadyAt = s.t + LOCK_TIME + LOCK_COOLDOWN;
+    const time = LOCK_TIME + 15 * card(p, 'lock');
+    mine.lockedUntil = s.t + time;
+    mine.lockReadyAt = s.t + time + LOCK_COOLDOWN;
     s.events.push({ k: 'lock', p: p.id });
   }
 }
 
 function bonk(s: State, p: Player) {
   if (p.bonkAt > s.t || p.stunUntil > s.t) return;
-  let target: Player | null = null, bd = BONK_REACH ** 2;
+  let target: Player | null = null, bd = (BONK_REACH * (mod(p, 'mega') ? 2.6 : 1) * (1 + 0.2 * card(p, 'reach'))) ** 2;
   for (const q of s.players) {
-    if (q === p || q.stunUntil > s.t) continue;
+    if (q === p || q.stunUntil > s.t || mod(q, 'god')) continue;
     const d = d2(p.x, p.y, q.x, q.y);
     if (d < bd) { bd = d; target = q; }
   }
-  p.bonkAt = s.t + BONK_COOLDOWN;
+  p.bonkAt = s.t + BONK_COOLDOWN * (mod(p, 'mega') ? 0.3 : 1);
   if (!target) return;
-  target.stunUntil = s.t + STUN;
+  target.stunUntil = s.t + STUN * (mod(p, 'mega') ? 2.5 : 1);
   // knock them back a little
   const dx = target.x - p.x, dy = target.y - p.y, len = Math.hypot(dx, dy) || 1;
   target.x += (dx / len) * 40;
   target.y += (dy / len) * 40;
   s.events.push({ k: 'bonk', p: p.id, target: target.id });
+  if (target.id === s.king && s.kingPays <= s.t && !p.bot) {
+    // the Snatch King drops a bag of cash
+    const cash = Math.floor(50 + income(s, p.base) * 20);
+    s.kingPays = s.t + 10;
+    p.cash += cash;
+    s.events.push({ k: 'king', p: p.id, cash });
+  }
   if (target.carry) {
     const base = s.bases[target.carry.base];
     s.events.push({ k: 'save', p: p.id, thief: target.id, cid: base.peds[target.carry.ped] });
@@ -296,7 +336,8 @@ export function movePlayer(s: State, p: Player, dt: number, stunned = p.stunUnti
     let { mx, my } = p.input;
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
-    const sp = p.carry ? CARRY_SPEED : SPEED;
+    const sp = (p.carry ? (mod(p, 'arms') ? SPEED : CARRY_SPEED * (1 + 0.2 * card(p, 'arms'))) : SPEED)
+      * (mod(p, 'quick') ? 1.6 : 1) * (1 + 0.12 * card(p, 'fast')) * (p.bot && modOn('sleepy') ? 0.5 : 1) * (p.id === s.king ? 1.2 : 1);
     p.x += mx * sp * dt;
     p.y += my * sp * dt;
     if (Math.abs(mx) > 0.1) p.face = mx > 0 ? 1 : -1;
@@ -309,10 +350,18 @@ export function movePlayer(s: State, p: Player, dt: number, stunned = p.stunUnti
 export function step(s: State, dt: number) {
   s.t += dt;
   // the parade
-  s.nextWalker -= dt;
+  if (advanced() && s.t >= s.rushAt) {
+    s.rushAt = s.t + RUSH_EVERY;
+    s.rushUntil = s.t + RUSH_TIME;
+    s.events.push({ k: 'rush' });
+  }
+  const rush = s.t < s.rushUntil;
+  s.nextWalker -= dt * (rush ? 2 : 1);
   if (s.nextWalker <= 0) {
     s.nextWalker = PARADE_EVERY * (0.7 + rand(s) * 0.6);
-    const cid = rollCreature(() => rand(s));
+    // in a rush, or with Lucky parade on, the best of a few picks walks out
+    let cid = rollCreature(() => rand(s));
+    for (let k = (rush ? 5 : 0) + (modOn('lucky') ? 5 : 0); k > 0; k--) cid = Math.max(cid, rollCreature(() => rand(s)));
     s.parade.push({ uid: s.uid++, cid, x: -40 });
     const r = CREATURES[cid].rarity;
     if (r === 'legendary' || r === 'mythic' || r === 'cosmic') s.events.push({ k: 'spawn', cid });
@@ -336,12 +385,17 @@ export function step(s: State, dt: number) {
         from.peds[p.carry.ped] = -1;
         from.out[p.carry.ped] = false;
         mine.peds[free] = cid;
-        s.events.push({ k: 'stolen', p: p.id, victim: from.owner, cid });
+        // the owner gets the whole price back, so losing a favorite isn't the end
+        const owner = s.players.find((o) => o.id === from.owner);
+        const cash = owner ? priceFor(owner, cid) : 0;
+        if (owner) owner.cash += cash;
+        s.events.push({ k: 'stolen', p: p.id, victim: from.owner, cid, cash });
         p.carry = null;
         p.steals++;
       }
     }
   }
+  if (modOn('door')) { const me = s.players.find((p) => p.id === 0); if (me) s.bases[me.base].lockedUntil = s.t + 1; }
   // income
   for (const p of s.players) p.cash += income(s, p.base) * dt;
 }

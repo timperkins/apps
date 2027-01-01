@@ -111,3 +111,10 @@
 @media (hover: hover) and (pointer: fine) { .ll-reel { right: 40px; } }
 @media (min-width: 700px) { .ll-harbor { width: min(720px, calc(100% - 24px)); } .ll-harbor .ll-ups { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 760px) { .ll-harbor .ll-title { font-size: 34px; } .ll-harbor .ll-sub { display: none; } .ll-harbor .ll-up { padding: 5px 8px; } }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 480px) {
+  .ll-pill { padding: 0 8px; }
+  .ll-depth b { font-size: 18px; }
+  .ll-depth span { display: block; font-size: 12px; line-height: 1; overflow: hidden; text-overflow: ellipsis; }
+}

@@ -1,4 +1,5 @@
 // Citys: drawing helpers. Everything is drawn in code.
+import { drawBlocky, stride } from '../../hub/blocky';
 import type { Building, Furn } from './map';
 
 export type Hair = 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'cap';
@@ -14,68 +15,11 @@ export function drawPerson(
   c: CanvasRenderingContext2D, px: number, py: number, s: number,
   colors: [string, string, string], hair: Hair, dir: number, walk: number, opts: { baby?: boolean; hat?: string } = {},
 ) {
-  const k = opts.baby ? 0.55 : 1;
-  const u = s * k;
-  const bob = Math.abs(Math.sin(walk * 8)) * u * 0.04;
-  c.save();
-  c.translate(px, py);
-  c.fillStyle = 'rgba(0,0,0,.22)';
-  c.beginPath(); c.ellipse(0, 0, u * 0.28, u * 0.1, 0, 0, Math.PI * 2); c.fill();
-  // legs
-  const step = Math.sin(walk * 8) * u * 0.06;
-  c.fillStyle = '#4a3b30';
-  c.fillRect(-u * 0.13, -u * 0.22 + step, u * 0.1, u * 0.2);
-  c.fillRect(u * 0.03, -u * 0.22 - step, u * 0.1, u * 0.2);
-  c.translate(0, -bob);
-  // body
-  c.fillStyle = colors[0];
-  round(c, -u * 0.2, -u * 0.55, u * 0.4, u * 0.36, u * 0.1); c.fill();
-  // arms
-  c.fillStyle = colors[1];
-  c.beginPath(); c.arc(-u * 0.22, -u * 0.32 - step * 0.5, u * 0.06, 0, Math.PI * 2); c.arc(u * 0.22, -u * 0.32 + step * 0.5, u * 0.06, 0, Math.PI * 2); c.fill();
-  // head
-  const hy = -u * 0.78;
-  c.fillStyle = colors[1];
-  c.beginPath(); c.arc(0, hy, u * 0.24, 0, Math.PI * 2); c.fill();
-  // hair
-  c.fillStyle = colors[2];
-  const back = dir === 3; // facing up
-  if (hair === 'short' || hair === 'cap') {
-    c.beginPath(); c.arc(0, hy - u * 0.04, u * 0.25, Math.PI, 0); c.fill();
-    if (back) { c.beginPath(); c.arc(0, hy, u * 0.25, 0, Math.PI * 2); c.fill(); }
-  } else if (hair === 'long') {
-    c.beginPath(); c.arc(0, hy - u * 0.04, u * 0.26, Math.PI, 0); c.fill();
-    c.fillRect(-u * 0.26, hy - u * 0.04, u * 0.1, u * 0.34); c.fillRect(u * 0.16, hy - u * 0.04, u * 0.1, u * 0.34);
-    if (back) { c.fillRect(-u * 0.26, hy - u * 0.1, u * 0.52, u * 0.4); }
-  } else if (hair === 'bun') {
-    c.beginPath(); c.arc(0, hy - u * 0.05, u * 0.25, Math.PI, 0); c.fill();
-    c.beginPath(); c.arc(0, hy - u * 0.3, u * 0.11, 0, Math.PI * 2); c.fill();
-    if (back) { c.beginPath(); c.arc(0, hy, u * 0.25, 0, Math.PI * 2); c.fill(); }
-  } else if (hair === 'curly') {
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i / 6) * Math.PI;
-      c.beginPath(); c.arc(Math.cos(a) * u * 0.22, hy + Math.sin(a) * u * 0.2 - u * 0.03, u * 0.1, 0, Math.PI * 2); c.fill();
-    }
-    if (back) { c.beginPath(); c.arc(0, hy, u * 0.26, 0, Math.PI * 2); c.fill(); }
-  } else if (hair === 'bald') {
-    c.fillRect(-u * 0.25, hy - u * 0.02, u * 0.07, u * 0.12); c.fillRect(u * 0.18, hy - u * 0.02, u * 0.07, u * 0.12);
-    // beard
-    if (!back) { c.beginPath(); c.arc(0, hy + u * 0.12, u * 0.15, 0, Math.PI); c.fill(); }
-  }
-  if (hair === 'cap' || opts.hat) {
-    c.fillStyle = opts.hat ?? '#f2c14e';
-    c.beginPath(); c.arc(0, hy - u * 0.08, u * 0.24, Math.PI, 0); c.fill();
-    if (!back) c.fillRect(dir === 1 ? -u * 0.38 : dir === 2 ? -u * 0.06 : -u * 0.22, hy - u * 0.1, dir === 0 ? u * 0.44 : u * 0.32, u * 0.06);
-  }
-  // face
-  if (!back) {
-    const ox = dir === 1 ? -u * 0.08 : dir === 2 ? u * 0.08 : 0;
-    c.fillStyle = '#2a1e18';
-    c.beginPath(); c.arc(ox - u * 0.08, hy + u * 0.02, u * 0.03, 0, Math.PI * 2); c.arc(ox + u * 0.08, hy + u * 0.02, u * 0.03, 0, Math.PI * 2); c.fill();
-    c.fillStyle = 'rgba(255,120,120,.45)';
-    c.beginPath(); c.arc(ox - u * 0.14, hy + u * 0.09, u * 0.035, 0, Math.PI * 2); c.arc(ox + u * 0.14, hy + u * 0.09, u * 0.035, 0, Math.PI * 2); c.fill();
-  }
-  c.restore();
+  const h = s * (opts.baby ? 0.55 : 1) * 1.05;
+  drawBlocky(c, px, py, h, {
+    shirt: colors[0], skin: colors[1], hair: colors[2], pants: '#4a3b30',
+    style: hair === 'cap' ? 'short' : hair, hat: opts.hat ?? (hair === 'cap' ? '#f2c14e' : undefined),
+  }, { look: dir === 1 ? -1 : dir === 2 ? 1 : 0, back: dir === 3, walk: stride(walk * 8, walk !== 0, dir === 1 ? -1 : dir === 2 ? 1 : 0) });
 }
 
 export function round(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

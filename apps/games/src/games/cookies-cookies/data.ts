@@ -13,6 +13,9 @@ export interface Producer {
 }
 
 // Costs from the page: 5, 25, 100, 705, 1095, 3560, 9900, 11400, 15665.
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Cookies per second. */
+export const BASE_IDLE = 0.5;
+
 export const PRODUCERS: Producer[] = [
   { kind: 'finger', name: 'C. Finger', cps: 1, cost: 5, blurb: 'Pokes cookies out of thin air.', box: { inside: '#ffe3c2', wall: '#ff9f7a', rim: '#ffd1bd' } },
   { kind: 'grandma', name: 'C. Grandma', cps: 5, cost: 25, blurb: 'Bakes with love and extra chips.', box: { inside: '#ffe0ef', wall: '#e97fb4', rim: '#ffc7e2' } },

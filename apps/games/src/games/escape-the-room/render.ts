@@ -1,4 +1,5 @@
 // Escape the Room drawing: everything is drawn in code on a 2D canvas, seen from above.
+import { drawBlocky, gait } from '../../hub/blocky';
 import { ITEM_INFO, KEY_COLORS, T, TK_MAX, type Item } from './data';
 import { BARS, FLOOR, GLASS, SHELF, TABLE, VOID, WALL, ITEM_LIST, FOE_KINDS, type Parsed, type Seen } from './sim';
 
@@ -420,10 +421,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Seen, look: Look, me: bool
   const fx = Math.cos(p.face), fy = Math.sin(p.face);
   ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
   if (me) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 18, 8, 0, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; }
-  // suit
-  ctx.fillStyle = p.hurt ? '#fff' : '#22252e';
-  ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = look.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+  drawBlocky(ctx, p.x, p.y + 12, 38, { skin: '#f1c9a5', hair: look.color, shirt: p.hurt ? '#ffffff' : '#22252e', trim: look.color, pants: '#1a1c24', glasses: true }, { look: fx, back: fy < -0.6, walk: gait('escape' + p.id, p.x, p.y, time, 38), noShadow: true });
   // telekinesis gloves
   const glow = p.held ? 1 : 0.4 + 0.1 * Math.sin(time * 4);
   for (const side of [-1, 1]) {
@@ -431,11 +429,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Seen, look: Look, me: bool
     ctx.fillStyle = `rgba(170,140,255,${glow * 0.5})`; ctx.beginPath(); ctx.arc(hx, hy, 7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#9b7bff'; ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fill();
   }
-  // head with sunglasses
-  ctx.fillStyle = '#f1c9a5'; ctx.beginPath(); ctx.arc(p.x + fx * 2, p.y + fy * 2, 7.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = look.color; ctx.beginPath(); ctx.arc(p.x - fx * 1.5, p.y - fy * 1.5, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath(); ctx.arc(p.x + fx * 6 - fy * 3, p.y + fy * 6 + fx * 3, 2.2, 0, Math.PI * 2); ctx.arc(p.x + fx * 6 + fy * 3, p.y + fy * 6 - fx * 3, 2.2, 0, Math.PI * 2); ctx.fill();
+
   if (p.shield) {
     ctx.strokeStyle = '#c0d4ff'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(p.x, p.y, 20, p.face - 1, p.face + 1); ctx.stroke();
@@ -444,7 +438,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Seen, look: Look, me: bool
   ctx.font = '700 11px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
   const label = look.name + (look.bot ? ' 🤖' : '');
-  ctx.strokeText(label, p.x, p.y - 20); ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y - 20); ctx.lineWidth = 1;
+  ctx.strokeText(label, p.x, p.y - 32); ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y - 32); ctx.lineWidth = 1;
   if (!me && p.hp < 5) { for (let k = 0; k < 5; k++) { ctx.fillStyle = k < p.hp ? '#ff4d6d' : 'rgba(255,255,255,.25)'; ctx.fillRect(p.x - 12 + k * 5, p.y + 18, 4, 3); } }
   void TK_MAX;
 }

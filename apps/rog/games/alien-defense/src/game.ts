@@ -1,3 +1,5 @@
+import type { Stage } from '../../../shared/levels';
+
 // The battle itself. The host's device (or yours, playing solo) runs a Battle; every device draws
 // what the Battle's snapshots say. Guests only send where their cannon is and what they buy.
 
@@ -6,6 +8,17 @@ export const H = 700;
 /** The top of the city. UFOs that get this low crash into it. */
 export const GROUND = 630;
 export const CITY_MAX = 100;
+
+export interface CityLevel extends Stage {
+  /** Waves to beat to save this city (0: they never stop coming). */
+  waves: number;
+  /** How far into the invasion this city is: its first wave is as big as wave `from` + 1. */
+  from: number;
+  /** Coins everyone starts with. */
+  coins: number;
+  /** The boss of the last wave. */
+  boss: number;
+}
 
 export const FIRE_EVERY = 0.16;
 export const POWER_DMG = [1, 1.5, 2, 3, 4, 5, 6.5, 8];
@@ -22,7 +35,6 @@ export const TOWER_NEAR = 26;
 
 export const REPAIR_COST = 15;
 export const REPAIR_HP = 20;
-export const START_COINS = 20;
 
 export interface Kind {
   name: string;
@@ -40,14 +52,39 @@ export const KINDS: Kind[] = [
   { name: 'bomber', r: 18, hp: 5, coins: 4, harm: 10, color: '#ff9f1c' },
   { name: 'tank', r: 26, hp: 22, coins: 10, harm: 20, color: '#ff5a5f' },
   { name: 'mothership', r: 58, hp: 160, coins: 40, harm: 50, color: '#3ec1ff' },
+  { name: 'splitter', r: 20, hp: 7, coins: 3, harm: 10, color: '#ff6fb5' },
+  { name: 'shield ship', r: 19, hp: 11, coins: 6, harm: 12, color: '#7fd4ff' },
+  { name: 'hive queen', r: 50, hp: 210, coins: 60, harm: 50, color: '#a6d84a' },
+  { name: 'overlord', r: 66, hp: 380, coins: 100, harm: 80, color: '#ff3d5a' },
 ];
 export const BOSS = 4;
+const SPLITTER = 5;
+export const SHIELD = 6;
+export const QUEEN = 7;
+export const OVERLORD = 8;
+/** The big ones that hover, bomb and turn up at the end of a set of waves. */
+export const isBoss = (k: number) => k === BOSS || k === QUEEN || k === OVERLORD;
+
+export const LEVELS: CityLevel[] = [
+  { name: 'Little town', note: 'Save the town: beat 5 waves and the mothership.', waves: 5, from: 0, coins: 20, boss: BOSS },
+  { name: 'Farm country', note: 'Pink ships split in two when you pop them. 6 waves.', mood: 'dawn', waves: 6, from: 2, coins: 40, boss: BOSS },
+  { name: 'Harbor city', note: 'Beat 7 waves in the rain. The hive queen makes more ships!', mood: 'rain', waves: 7, from: 3, coins: 50, boss: QUEEN },
+  { name: 'Desert base', note: 'Blue shield ships heal. Hit them fast! 7 waves.', mood: 'sand', waves: 7, from: 5, coins: 80, boss: BOSS },
+  { name: 'Ice station', note: '8 waves in a blizzard.', mood: 'blizzard', waves: 8, from: 6, coins: 90, boss: QUEEN },
+  { name: 'Storm island', note: '8 waves, two kinds of boss.', mood: 'storm', waves: 8, from: 8, coins: 120, boss: OVERLORD },
+  { name: 'Burning capital', note: 'Hold the capital for 10 waves.', mood: 'embers', waves: 10, from: 9, coins: 150, boss: QUEEN },
+  { name: 'The Overlord', note: 'Everything they have, for 10 waves. Save Earth!', mood: 'night', waves: 10, from: 11, coins: 200, boss: OVERLORD },
+  { name: 'Endless invasion', note: 'They never stop. How many waves can you beat?', waves: 0, from: 0, coins: 20, boss: BOSS },
+];
+export const levelOf = (i: number) => Math.max(0, Math.min(LEVELS.length - 1, Math.floor(Number(i) || 0)));
 const BOMB_HARM = 4;
 
 export enum Phase {
   Play = 0,
   Break = 1,
   Over = 2,
+  /** Every wave beaten: the city is saved. */
+  Won = 3,
 }
 
 /** Things that happened, for sounds and sparks: pop (a UFO blown up), boom (a big one), crash (the city got hit), bomb (a bomb shot down), wave (a new wave), clear (a wave beaten). */
@@ -73,6 +110,8 @@ interface Ufo {
   max: number;
   t: number;
   cd: number;
+  /** Seconds since it was last hit. */
+  calm: number;
   hoverY: number;
 }
 interface Bomb {
@@ -151,7 +190,11 @@ export class Battle {
   private fx: { id: number; x: number; y: number; k: FxKind; t: number }[] = [];
   private rand: () => number;
 
-  constructor(ids: number[], rand: () => number = Math.random) {
+  constructor(
+    ids: number[],
+    rand: () => number = Math.random,
+    readonly level: CityLevel = LEVELS[LEVELS.length - 1],
+  ) {
     this.rand = rand;
     ids.forEach(id => this.addGunner(id));
   }
@@ -162,7 +205,7 @@ export class Battle {
     this.gunners.set(id, {
       id,
       x: clampX(W / 2 + (slot % 2 ? 1 : -1) * Math.ceil(slot / 2) * 44),
-      coins: START_COINS,
+      coins: this.level.coins,
       power: 1,
       kills: 0,
       earned: 0,
@@ -181,7 +224,7 @@ export class Battle {
 
   buy(id: number, what: Buy): boolean {
     const g = this.gunners.get(id);
-    if (!g || this.phase === Phase.Over) return false;
+    if (!g || this.phase >= Phase.Over) return false;
     if (what === 'power') {
       const c = powerCost(g.power);
       if (c == null || g.coins < c) return false;
@@ -209,7 +252,8 @@ export class Battle {
 
   private startWave() {
     this.wave++;
-    const n = this.wave;
+    const n = this.wave + this.level.from;
+    const last = this.wave === this.level.waves;
     const P = Math.max(1, this.gunners.size);
     const f = 1 + 0.45 * (P - 1);
     const counts = [
@@ -217,6 +261,9 @@ export class Battle {
       n >= 2 ? Math.round((n - 1) * f) : 0,
       n >= 3 ? Math.round(Math.floor((n - 1) / 2) * f) : 0,
       n >= 4 ? Math.round(Math.floor((n - 2) / 3) * f) : 0,
+      0,
+      n >= 3 ? Math.round(Math.floor(n / 3) * f) : 0,
+      n >= 6 ? Math.round(Math.floor((n - 3) / 3) * f) : 0,
     ];
     const total = counts.reduce((a, b) => a + b, 0);
     const span = Math.min(40, 6 + (total * 0.9) / f);
@@ -224,42 +271,49 @@ export class Battle {
     counts.forEach((c, k) => {
       for (let i = 0; i < c; i++) this.queue.push({ k, at: this.clock + 1 + this.rand() * span });
     });
-    if (n % 5 === 0) for (let i = 0; i < 1 + Math.floor(P / 4); i++) this.queue.push({ k: BOSS, at: this.clock + 1 + span * (0.3 + 0.3 * i) });
+    // a boss every fifth wave, and the city's own boss in its last one
+    if (last || this.wave % 5 === 0) {
+      const k = last ? this.level.boss : [BOSS, QUEEN, OVERLORD][Math.floor(this.wave / 5 - 1) % 3];
+      for (let i = 0; i < 1 + Math.floor(P / 4); i++) this.queue.push({ k, at: this.clock + 1 + span * (0.3 + 0.3 * i) });
+    }
     this.queue.sort((a, b) => a.at - b.at);
     this.phase = Phase.Play;
     this.addFx(W / 2, H / 2, FxKind.Wave);
   }
 
-  private spawn(k: number) {
-    const n = this.wave;
+  private spawn(k: number, from?: { x: number; y: number }) {
+    const n = this.wave + this.level.from;
     const P = Math.max(1, this.gunners.size);
     const kind = KINDS[k];
     const hp = kind.hp * (1 + 0.15 * (n - 1)) * (1 + 0.15 * (P - 1));
-    const x = kind.r + this.rand() * (W - 2 * kind.r);
+    const x = from ? Math.max(kind.r, Math.min(W - kind.r, from.x)) : kind.r + this.rand() * (W - 2 * kind.r);
     const side = this.rand() < 0.5 ? -1 : 1;
-    const speeds = [Math.min(75, 32 + 3 * n), 16 + n, 30, 11 + n * 0.4, 18];
+    const speeds = [Math.min(75, 32 + 3 * n), 16 + n, 30, 11 + n * 0.4, 18, Math.min(60, 26 + 2 * n), Math.min(44, 18 + 1.6 * n), 16, 14];
     this.ufos.push({
       id: this.nextId++,
       k,
       x,
-      y: -kind.r - 10,
+      y: from ? from.y : -kind.r - 10,
       bx: Math.max(40, Math.min(W - 40, x)),
-      vx: side * (k === 1 ? 70 + n * 3 : k === BOSS ? 30 : 45),
+      vx: side * (k === 1 ? 70 + n * 3 : isBoss(k) ? 30 : 45),
       vy: speeds[k],
       hp,
       max: hp,
       t: this.rand() * 6,
       cd: 1.5 + this.rand() * 2,
-      hoverY: k === BOSS ? 150 : 170 + this.rand() * 140,
+      calm: 9,
+      hoverY: isBoss(k) ? 150 : 170 + this.rand() * 140,
     });
   }
 
   private damage(u: Ufo, dmg: number, by: number) {
     u.hp -= dmg;
+    u.calm = 0;
     if (u.hp > 0) return;
     const kind = KINDS[u.k];
     this.ufos.splice(this.ufos.indexOf(u), 1);
-    this.addFx(u.x, u.y, u.k >= 3 ? FxKind.Boom : FxKind.Pop);
+    this.addFx(u.x, u.y, u.k === 3 || isBoss(u.k) ? FxKind.Boom : FxKind.Pop);
+    if (u.k === SPLITTER) for (const d of [-22, 22]) this.spawn(0, { x: u.x + d, y: u.y });
     const g = this.gunners.get(by);
     if (g) {
       g.coins += kind.coins;
@@ -280,7 +334,7 @@ export class Battle {
     dt = Math.min(dt, 0.1);
     this.clock += dt;
     this.fx = this.fx.filter(f => this.clock - f.t < 1);
-    if (this.phase === Phase.Over) return;
+    if (this.phase >= Phase.Over) return;
 
     if (this.phase === Phase.Break) {
       this.brk -= dt;
@@ -288,7 +342,7 @@ export class Battle {
     } else {
       while (this.queue.length && this.queue[0].at <= this.clock) this.spawn(this.queue.shift()!.k);
       if (!this.queue.length && !this.ufos.length && !this.bombs.length) {
-        this.phase = Phase.Break;
+        this.phase = this.wave === this.level.waves ? Phase.Won : Phase.Break;
         this.brk = 5;
         const bonus = 5 + 2 * this.wave;
         for (const g of this.gunners.values()) {
@@ -296,6 +350,7 @@ export class Battle {
           g.earned += bonus;
         }
         this.addFx(W / 2, H / 2, FxKind.Clear);
+        if (this.phase === Phase.Won) return;
       }
     }
 
@@ -303,7 +358,10 @@ export class Battle {
     for (const u of this.ufos.slice()) {
       const r = KINDS[u.k].r;
       u.t += dt;
-      if (u.k === 0) {
+      // shield ships mend themselves when nobody hits them for a while
+      u.calm += dt;
+      if (u.k === SHIELD && u.calm > 1) u.hp = Math.min(u.max, u.hp + u.max * 0.35 * dt);
+      if (u.k === 0 || u.k === SPLITTER) {
         u.y += u.vy * dt;
         u.x = u.bx + Math.sin(u.t * 2) * 28;
       } else if (u.k === 1) {
@@ -313,14 +371,14 @@ export class Battle {
           u.vx = -u.vx;
           u.x = Math.max(r, Math.min(W - r, u.x));
         }
-      } else if (u.k === 3) {
+      } else if (u.k === 3 || u.k === SHIELD) {
         u.y += u.vy * dt;
         u.x = u.bx + Math.sin(u.t * 0.7) * 40;
       } else {
         // bombers and motherships come down to a height, then cruise sideways dropping bombs
         if (u.y < u.hoverY) u.y += u.vy * dt;
         else {
-          u.y += (u.k === BOSS ? 2.5 : 3.5) * dt;
+          u.y += (isBoss(u.k) ? 2.5 : 3.5) * dt;
           u.x += u.vx * dt;
           if (u.x < r || u.x > W - r) {
             u.vx = -u.vx;
@@ -328,9 +386,15 @@ export class Battle {
           }
           u.cd -= dt;
           if (u.cd <= 0) {
-            u.cd = u.k === BOSS ? 1.1 : Math.max(1.6, 3.4 - this.wave * 0.1);
-            const off = u.k === BOSS ? (this.rand() - 0.5) * r * 1.4 : 0;
-            this.bombs.push({ id: this.nextId++, x: u.x + off, y: u.y + r * 0.4, vy: 85 + this.wave * 2 });
+            u.cd = u.k === QUEEN ? 2.6 : u.k === OVERLORD ? 1.9 : u.k === BOSS ? 1.1 : Math.max(1.6, 3.4 - this.wave * 0.1);
+            if (u.k === QUEEN) {
+              // the queen lays little ships instead of dropping bombs
+              if (this.ufos.length < 26) this.spawn(0, { x: u.x + (this.rand() - 0.5) * r, y: u.y + r * 0.5 });
+              continue;
+            }
+            // the overlord drops a spread of three
+            const offs = u.k === OVERLORD ? [-0.8, 0, 0.8] : [isBoss(u.k) ? (this.rand() - 0.5) * 1.4 : 0];
+            for (const o of offs) this.bombs.push({ id: this.nextId++, x: clampX(u.x + o * r), y: u.y + r * 0.4, vy: 85 + (this.wave + this.level.from) * 2 });
           }
         }
       }

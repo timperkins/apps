@@ -11,6 +11,8 @@ import {
 } from './models';
 import { BOOK_COLORS, buildProp, spineMat } from './props';
 import { COCOON, ES, PK, PR, WS, type State } from './sim';
+import { Things } from './things';
+import { ADJS } from './words';
 import { heightAt, isBook, propsOf } from './world';
 
 export interface ShownP {
@@ -23,7 +25,7 @@ interface PersonV {
   rig: Rig; key: string; tag: THREE.Sprite | null; sword: THREE.Group | null; wand: THREE.Group | null; gear: string;
   lastSwing: number; swingT: number; px: number; pz: number; speed: number; steed: ReturnType<typeof buildSteed> | null; held: number;
 }
-interface EnemyV { m: Monster; rig?: Rig; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; atk: number; atkT: number; bar: THREE.Sprite | null; barV: number; seen: boolean; flag: number }
+interface EnemyV { m: Monster; rig?: Rig; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; atk: number; atkT: number; bar: THREE.Sprite | null; barV: number; seen: boolean; flag: number; big: number; status: number; ice: THREE.Mesh | null; shell: THREE.Mesh | null; puffT: number }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: 'ring' | 'puff' | 'text' | 'flash' | 'swipe' | 'rise'; vx?: number; vy?: number; vz?: number; s?: number }
 interface FolkV { g: THREE.Group; who: string; hx: number; hz: number; tx: number; tz: number; wait: number; tag: THREE.Sprite }
 
@@ -113,6 +115,7 @@ export class View {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(62, 1, 0.1, 500);
   area: AreaId | '' = '';
+  things = new Things();
   private world = new THREE.Group();
   private outline: OutlineEffect;
   private hemi = new THREE.HemisphereLight('#ffffff', '#806040', 1.8);
@@ -162,7 +165,7 @@ export class View {
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -34; sc.right = sc.top = 34; sc.near = 5; sc.far = 140;
     this.sun.shadow.bias = -0.0006;
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.world, this.camera, this.myLight);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.world, this.camera, this.myLight, this.things.group);
     this.outline = new OutlineEffect(this.renderer, { defaultThickness: phone ? 0.0045 : 0.0034, defaultColor: [0.1, 0.07, 0.06], defaultAlpha: 1 });
     this.resize();
   }
@@ -196,6 +199,7 @@ export class View {
     if (this.area === id) return;
     this.area = id;
     this.clearWorld();
+    this.things.clear();
     const a = AREAS[id];
     this.scene.background = skyTex(a.sky);
     this.scene.fog = new THREE.Fog(a.fog, id === 'stacks' ? 40 : 60, id === 'stacks' ? 150 : 190);
@@ -423,6 +427,31 @@ export class View {
       add(mesh(new THREE.CircleGeometry(8, 30).rotateX(-Math.PI / 2), toon({ color: '#5ac8c0', emissive: '#2a8a8a', emissiveIntensity: 0.25 }), -26, heightAt(id, -26, -4) + 0.06, -4));
       const fl = new Particles(P(70), new THREE.SphereGeometry(0.06, 6, 4), glow('#d8ff6a', 2), 'fly');
       this.particles.push(fl); add(fl.mesh);
+    } else if (id === 'candy') {
+      for (let i = 0; i < 12; i++) {
+        const a2 = (i / 12) * Math.PI * 2 + 0.2, d = a.radius + 20 + (i % 3) * 9;
+        const c = buildProp('cake', 0);
+        c.position.set(Math.sin(a2) * d, -1, Math.cos(a2) * d); c.scale.setScalar(2 + (i % 3) * 0.7);
+        add(c);
+        const l = buildProp(i % 2 ? 'cane' : 'lolly', i);
+        l.position.set(Math.sin(a2 + 0.25) * (a.radius + 8), heightAt(id, Math.sin(a2 + 0.25) * (a.radius + 8), Math.cos(a2 + 0.25) * (a.radius + 8)), Math.cos(a2 + 0.25) * (a.radius + 8));
+        l.rotation.y = a2; l.scale.setScalar(3.5);
+        add(l);
+      }
+      add(mesh(new THREE.CircleGeometry(8, 30).rotateX(-Math.PI / 2), toon({ color: '#7a3a1a', emissive: '#4a1a08', emissiveIntensity: 0.3 }), 15, heightAt(id, 15, 22) + 0.05, 22));
+      const sp = new Particles(P(90), new THREE.CapsuleGeometry(0.04, 0.16, 3, 5), glow('#ff8ac8', 0.5), 'snow');
+      this.particles.push(sp); add(sp.mesh);
+    } else if (id === 'moon') {
+      const stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshBasicMaterial({ color: '#fff8d8', fog: false }), P(220));
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < stars.count; i++) { const a2 = i * 2.4, up = 0.05 + ((i * 37) % 100) / 110, d = 230; m4.makeScale(0.5 + (i % 4) * 0.4, 0.5 + (i % 4) * 0.4, 0.5).setPosition(Math.sin(a2) * d * Math.cos(up), Math.sin(up) * d, Math.cos(a2) * d * Math.cos(up)); stars.setMatrixAt(i, m4); }
+      add(noOutline(stars));
+      // the Library's own world, far away
+      const world = mesh(new THREE.SphereGeometry(26, 32, 24), new THREE.MeshBasicMaterial({ map: canvasTex(256, 128, (c) => { c.fillStyle = '#4a8ad8'; c.fillRect(0, 0, 256, 128); c.fillStyle = '#6ac06a'; for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse((i * 61) % 256, 20 + ((i * 37) % 90), 26, 14, i, 0, Math.PI * 2); c.fill(); } c.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 10; i++) c.fillRect((i * 83) % 256, (i * 29) % 128, 40, 5); }), fog: false }), -70, 80, -170);
+      add(noOutline(world));
+      for (let i = 0; i < 14; i++) { const a2 = (i / 14) * Math.PI * 2, d = a.radius + 14 + (i % 3) * 8; const r = buildProp('moonrock', i); r.position.set(Math.sin(a2) * d, 1, Math.cos(a2) * d); r.scale.setScalar(7 + (i % 4) * 2.5); add(r); }
+      const fl = new Particles(P(60), new THREE.OctahedronGeometry(0.08), glow('#fff4a0', 2), 'fly');
+      this.particles.push(fl); add(fl.mesh);
     } else if (id === 'margin') {
       for (let i = 0; i < 14; i++) {
         const a2 = (i / 14) * Math.PI * 2, d = a.radius + 12 + (i % 3) * 10;
@@ -450,12 +479,12 @@ export class View {
     g.add(noOutline(mesh(new THREE.CircleGeometry(p.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.18, depthWrite: false }), 0, 0.04, 0)));
     // face the middle of the room
     const face = Math.atan2(-p.x, -p.z);
-    if (p.kind === 'book') {
+    if (p.kind === 'book' || p.kind === 'unwritten') {
       const book = new THREE.Group();
       book.position.set(-Math.sin(face) * 2.6, 0, -Math.cos(face) * 2.6);
       book.rotation.y = face;
       book.add(mesh(new THREE.CylinderGeometry(0.9, 1.2, 1.4, 10), mat('#6a4a2a'), 0, 0.7, 0));
-      const id = p.to;
+      const id = p.kind === 'unwritten' ? 'unwritten' : p.to;
       const art = bookArt(id);
       for (const s of [-1, 1]) {
         const pg = new THREE.Group();
@@ -491,7 +520,7 @@ export class View {
       }
     }
     const tag = nameTag(open ? p.label : `🔒 ${p.label}`, open ? '#ffe6a0' : '#a0a0b0');
-    tag.position.y = p.kind === 'book' ? 7 : 4.8;
+    tag.position.y = p.kind === 'book' || p.kind === 'unwritten' ? 7 : 4.8;
     tag.scale.multiplyScalar(2.2);
     g.add(tag);
     return g;
@@ -526,7 +555,7 @@ export class View {
     if (st.area === 'hearth') {
       st.folk.forEach((who, i) => {
         if (this.folk.has(who)) return;
-        const ang = (i / 10) * Math.PI * 2 + 0.4, d = who === 'gus' ? 18 : who === 'marina' ? 2.4 : 6 + (i % 3) * 3.5;
+        const ang = (i / 16) * Math.PI * 2 * 3 + 0.4, d = who === 'gus' ? 18 : who === 'marina' ? 2.4 : 6 + (i % 3) * 3.5;
         const g = buildFolk(who);
         const hx = Math.sin(ang) * d, hz = Math.cos(ang) * d;
         g.position.set(hx, who === 'marina' ? 0.5 : 0, hz);
@@ -641,7 +670,7 @@ export class View {
     for (const v of this.enemies.values()) v.seen = false;
     for (let i = 0; i < es.length; i += ES) {
       const id = es[i], k = es[i + 1];
-      const x = es[i + 2] / 100, y = es[i + 3] / 100, z = es[i + 4] / 100, yaw = es[i + 5] / 100, hp = es[i + 6], max = es[i + 7], atk = es[i + 8], flag = es[i + 9];
+      const x = es[i + 2] / 100, y = es[i + 3] / 100, z = es[i + 4] / 100, yaw = es[i + 5] / 100, hp = es[i + 6], max = es[i + 7], atk = es[i + 8], flag = es[i + 9], adj = es[i + 10] - 1;
       let v = this.enemies.get(id);
       if (!v) {
         const { m, rig } = this.makeMonster(k);
@@ -655,11 +684,21 @@ export class View {
           bar.visible = false;
           m.g.add(bar);
         }
-        v = { m, rig, k, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, atk, atkT: 1, bar, barV: 1, seen: true, flag };
+        const big = adj === 3 ? 1.5 : 1;
+        m.g.scale.setScalar(big);
+        if (adj >= 0) {
+          const tag = nameTag(`${ADJS[adj].icon} ${ADJS[adj].name}`, ADJS[adj].color);
+          tag.position.y = ENEMIES[k].h + 0.85;
+          tag.name = 'word';
+          m.g.add(tag);
+          const ring = noOutline(mesh(new THREE.TorusGeometry(ENEMIES[k].r + 0.25, 0.07, 6, 26).rotateX(Math.PI / 2), glow(ADJS[adj].color, 1.3), 0, 0.14, 0));
+          m.g.add(ring);
+        }
+        v = { m, rig, k, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, atk, atkT: 1, bar, barV: 1, seen: true, flag, big, status: 0, ice: null, shell: null, puffT: 0 };
         this.enemies.set(id, v);
       }
       v.seen = true;
-      v.tx = x; v.ty = y; v.tz = z; v.tyaw = yaw; v.flag = flag;
+      v.tx = x; v.ty = y; v.tz = z; v.tyaw = yaw; v.flag = flag; v.status = es[i + 11];
       if (atk !== v.atk) { v.atk = atk; v.atkT = 0; }
       const frac = max ? hp / max : 1;
       if (v.bar && Math.abs(frac - v.barV) > 0.02) {
@@ -684,7 +723,34 @@ export class View {
       v.atkT = Math.min(1, v.atkT + dt / 0.5);
       v.m.g.position.set(v.x, v.y, v.z);
       v.m.g.rotation.y = v.yaw;
-      this.pose(v);
+      if (!(v.status & 10)) this.pose(v); // frozen and sleeping monsters stand still
+      this.wear(v, dt);
+    }
+  }
+
+  /** What the spells did to it: flames, a block of ice, or the wall of words a boss hides behind. */
+  private wear(v: EnemyV, dt: number) {
+    // its word stays readable from afar without filling the screen up close
+    const tag = v.m.g.children.find((c) => c.name === 'word');
+    if (tag) {
+      const near = this.camera.position.distanceTo(v.m.g.position), s = (1.3 / v.big) * Math.min(1, near / 11);
+      tag.scale.set(s, (s * 112) / 512, 1);
+      tag.visible = near < 24;
+    }
+    const d = ENEMIES[v.k] ?? { r: 1, h: 2 };
+    const ice = !!(v.status & 2), shell = !!(v.status & 4);
+    if (ice !== !!v.ice) {
+      if (ice) { v.ice = noOutline(mesh(new THREE.BoxGeometry(d.r * 2.3, d.h * 1.05, d.r * 2.3), toon({ color: '#bfeeff', transparent: true, opacity: 0.55, emissive: '#5ac8ff', emissiveIntensity: 0.3, depthWrite: false }), 0, d.h * 0.52, 0)); v.m.g.add(v.ice); } else { v.ice!.removeFromParent(); v.ice = null; }
+    }
+    if (shell !== !!v.shell) {
+      if (shell) { v.shell = noOutline(mesh(new THREE.SphereGeometry(d.r + 2, 24, 16).scale(1, Math.max(1, (d.h * 0.62) / (d.r + 2)), 1), new THREE.MeshBasicMaterial({ map: paper(), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }), 0, d.h * 0.45, 0)); v.m.g.add(v.shell); } else { v.shell!.removeFromParent(); v.shell = null; }
+    }
+    if (v.shell) v.shell.rotation.y += dt * 0.8;
+    v.puffT -= dt;
+    if (v.puffT < 0 && v.status & 25) {
+      v.puffT = v.status & 1 ? 0.12 : 0.6;
+      if (v.status & 1) this.puff(v.x + (Math.random() - 0.5) * d.r, v.y + d.h * 0.6, v.z + (Math.random() - 0.5) * d.r, Math.random() < 0.5 ? '#ff7a2a' : '#ffd23a', 1, 1.5, 0.16);
+      else if (v.status & 8) this.text(v.x, v.y + d.h + 0.4, v.z, 'z', '#c8d8ff');
     }
   }
 
@@ -732,6 +798,32 @@ export class View {
         P.body.position.y = 0.3 + Math.sin(t * 2) * 0.15;
         P.body.rotation.z = Math.sin(t * 1.3) * 0.08;
         P.body.rotation.x = -hit * 0.4;
+        break;
+      case 9: case 12: {
+        const w = Math.sin(t * 8) * run;
+        P.body.rotation.z = w * 0.14;
+        P.body.scale.set(1 + Math.abs(w) * 0.06, 1 - Math.abs(w) * 0.08 + hit * 0.15, 1);
+        P.body.rotation.x = hit * 0.3;
+        break;
+      }
+      case 10: case 24:
+        P.body.rotation.z = Math.sin(t * 6) * 0.05 * run;
+        P.al.rotation.x = -hit * 1.3 + Math.sin(t * 6) * 0.3 * run; P.ar.rotation.x = -hit * 1.7;
+        break;
+      case 11:
+        P.body.scale.set(1 - Math.sin(t * 3) * 0.06, 1 + Math.sin(t * 3) * 0.1 + hit * 0.2, 1 - Math.sin(t * 3) * 0.06);
+        break;
+      case 13: {
+        // it squashes, then jumps to where it aimed
+        P.body.position.y = v.speed > 5 ? 1.6 : Math.abs(Math.sin(t * 5)) * 0.2 * run;
+        P.body.scale.set(1 + hit * 0.25, 1 - hit * 0.35, 1);
+        break;
+      }
+      case 25:
+        P.wl.rotation.y = Math.sin(t * 5) * 0.55; P.wr.rotation.y = -Math.sin(t * 5) * 0.55;
+        P.body.position.y = 0.4 + Math.sin(t * 2.2) * 0.25;
+        P.body.rotation.x = v.flag === 2 ? 0.7 : hit * 0.35;
+        P.head.rotation.z = Math.sin(t * 0.8) * 0.12;
         break;
       case 21:
         P.wl.rotation.z = Math.sin(t * 2.5) * 0.35; P.wr.rotation.z = -Math.sin(t * 2.5) * 0.35;
@@ -855,6 +947,14 @@ export class View {
     m.position.set(x - Math.sin(yaw) * 1.2, y, z - Math.cos(yaw) * 1.2);
     this.add(m, 0.22, 'swipe');
   }
+  /** Lightning, or a cannonball's path. */
+  zap(from: { x: number; y: number; z: number }, x: number, y: number, z: number, color: string) {
+    const pts = [new THREE.Vector3(from.x, from.y, from.z)];
+    for (let i = 1; i < 5; i++) pts.push(new THREE.Vector3(from.x + (x - from.x) * (i / 5) + (Math.random() - 0.5) * 0.9, from.y + (y - from.y) * (i / 5), from.z + (z - from.z) * (i / 5) + (Math.random() - 0.5) * 0.9));
+    pts.push(new THREE.Vector3(x, y, z));
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05), 12, 0.07, 5), new THREE.MeshBasicMaterial({ color, transparent: true }));
+    this.add(m, 0.22, 'swipe');
+  }
   burst(x: number, y: number, z: number, r: number) {
     this.ring(x, y, z, r, '#ff6fb4', 0.8);
     this.ring(x, y + 0.2, z, r * 0.7, '#ffd23a', 0.6);
@@ -932,6 +1032,7 @@ export class View {
     // shadows follow you around
     this.sun.position.set(cam.x - 30, cam.y + 60, cam.z + 22);
     this.sun.target.position.set(cam.x, cam.y, cam.z);
+    this.things.frame(dt, t);
     for (const p of this.particles) p.update(dt, t, cam.x, cam.z);
     for (const f of this.falls) ((f.material as THREE.MeshToonMaterial).map as THREE.Texture).offset.y = -t * 0.8;
     if (this.owl) {
@@ -975,6 +1076,7 @@ export class View {
 
   dispose() {
     this.clearWorld();
+    this.things.clear();
     this.renderer.dispose();
   }
 }

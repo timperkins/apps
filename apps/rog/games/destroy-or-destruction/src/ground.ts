@@ -5,8 +5,8 @@ import { disposeScene, Fx, glow } from './fx';
 import type { Input } from './input';
 import { LOOKS, makeBaton, makeCage, makeDrone, makeMaker, makeShield, makeGun, makePlayerShip, makeSaber, makeStick, add, box, mat, neon, Rig, type Action, type Blade, type Look } from './models';
 import { buildPlace, lights, sky, Specks, type Gate, type Solid } from './places';
-import { count, type Save } from './save';
-import { arenaWave, type BossDef, type Foe, type GroundDef, type Move, type Thing } from './story';
+import { count, store, type Save } from './save';
+import { arenaWave, bladeColor, COLORS, type BossDef, type Foe, type GroundDef, type Move, type Thing } from './story';
 import type { Ui } from './ui';
 
 export interface Ctx {
@@ -52,7 +52,7 @@ export class Enemy {
   hp: number;
   max: number;
   r: number;
-  state: 'drop' | 'chase' | 'windup' | 'swing' | 'rest' | 'stun' | 'dead' | 'move' = 'drop';
+  state: 'drop' | 'chase' | 'windup' | 'swing' | 'rest' | 'stun' | 'dead' | 'move' | 'thrown' = 'drop';
   t = 0;
   cool = rnd(0.4, 1.4);
   rig?: Rig;
@@ -125,10 +125,10 @@ export class Enemy {
 }
 
 interface Bolt { m: THREE.Group; v: THREE.Vector3; mine: boolean; dmg: number; life: number; from?: Enemy; wave?: boolean; hit?: Set<Enemy> }
-interface Hazard { kind: 'circle' | 'wave'; pos: THREE.Vector3; r: number; t: number; dur: number; dmg: number; done: boolean; m: THREE.Mesh; fill?: THREE.Mesh; meteor?: THREE.Mesh; by?: Enemy }
+interface Hazard { kind: 'circle' | 'wave' | 'beam'; pos: THREE.Vector3; r: number; t: number; dur: number; dmg: number; done: boolean; m: THREE.Mesh; fill?: THREE.Mesh; meteor?: THREE.Mesh; by?: Enemy }
 
 /** The streak of light behind a swing. */
-class Trail {
+export class Trail {
   private n = 12;
   private pts: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   private geo = new THREE.BufferGeometry();
@@ -209,9 +209,22 @@ export class Ground implements Mode {
   private gunCool = 0;
   private trail: Trail;
   private stickMode: boolean;
+  /** Height above the floor, and speed upward. */
+  private y = 0;
+  private vy = 0;
+  /** Climbing through a hatch: how far along, and from where. */
+  private vault = -1;
+  private vaultFrom = V();
+  private vaultTo = 0;
+  private pushT = 0;
+  private forceCool = 0;
+  private stepT = 0;
+  private beamT = 3;
+  private beamTold = false;
+  private crystal?: { g: THREE.Group; id: string; room: number; told: boolean };
+  private leakT = 2;
   private n: number;
   hasGun: boolean;
-  private cutter: boolean;
   dmg: number;
 
   enemies: Enemy[] = [];
@@ -223,6 +236,8 @@ export class Ground implements Mode {
   /** Arena waves beaten. */
   waves = 0;
   onRoom: (room: number) => void = () => {};
+  /** Reached an elevator. */
+  onLift?: () => void;
   private hearts: { m: THREE.Group; t: number }[] = [];
   private trails = new Map<Enemy, Trail[]>();
   private bossLight = new THREE.PointLight('#fff', 0, 9);
@@ -280,16 +295,16 @@ export class Ground implements Mode {
     this.again = !!opts.extra;
     this.stickMode = !!opts.young;
     this.n = save.planets;
-    this.cutter = this.hasGun = save.chapter === 'planets';
+    this.hasGun = save.chapter === 'planets';
     this.maxHp = 5 + count(save, 'heart') * 2 + Math.floor(this.n / 3) + (opts.extra ?? 0) + (save.finale ? 3 : 0);
     this.hp = this.maxHp;
     const g = count(save, 'guard');
     this.guardCost = 0.22 / (1 + g * 0.7);
     this.window = 0.3 + g * 0.07;
-    this.dmg = opts.young ? 1 : (2 + count(save, 'saber') + (this.cutter ? 1 : 0) + (this.n > 1 ? 1 : 0) + (this.n > 6 ? 1 : 0)) * (this.n > 9 ? 2 : 1);
+    this.dmg = opts.young ? 1 : (2 + count(save, 'saber') + (this.hasGun ? 1 : 0) + (this.n > 1 ? 1 : 0) + (this.n > 6 ? 1 : 0)) * (this.n > 9 ? 2 : 1);
 
     this.rig = new Rig((opts.young ? LOOKS.boy : save.finale ? LOOKS.champion : LOOKS.hero) as Look);
-    this.rig.hold(opts.young ? makeStick() : makeSaber(save.color, this.n > 0 ? 1.6 : 1.2, this.n > 6));
+    this.rig.hold(opts.young ? makeStick() : makeSaber(bladeColor(save.color), this.n > 0 ? 1.6 : 1.2, this.n > 6));
     if (this.hasGun) this.rig.handL.add(makeGun('#ff5a3c'));
     // make every body in this level now, so nothing stutters mid-fight
     for (const k of new Set(def.rooms.flatMap((r) => r.waves.flat()))) if (k !== 'drone') new Rig(LOOKS[k] as Look);
@@ -306,7 +321,9 @@ export class Ground implements Mode {
     this.camPos.copy(this.pos);
     this.camAim.copy(this.pos);
     if (def.end !== 'none') this.makeGoal();
-    ctx.ui.buttons('ground', this.hasGun);
+    if (def.crystal && !def.endless) this.growCrystal(Math.min(2, def.rooms.length - 2));
+    ctx.ui.buttons('ground', this.hasGun, this.saber);
+    ctx.ui.force(1);
     ctx.ui.health(this.hp, this.maxHp);
     ctx.ui.meter(null);
   }
@@ -316,6 +333,48 @@ export class Ground implements Mode {
   }
   get saber() {
     return !this.stickMode;
+  }
+
+  /** A lightsaber crystal floating just too high to walk into. */
+  private growCrystal(room: number) {
+    const id = this.def.crystal!;
+    if (this.stickMode || this.crystal || room < this.room || this.ctx.save.crystals.includes(id)) return;
+    const g = new THREE.Group();
+    const m = new THREE.MeshPhysicalMaterial({ color: id, emissive: id, emissiveIntensity: 0.9, roughness: 0.08, clearcoat: 1, flatShading: true, transparent: true, opacity: 0.92 });
+    for (const [x, h, a] of [[0, 0.62, 0], [0.13, 0.36, -0.4], [-0.13, 0.4, 0.45]] as const) {
+      const c = add(g, new THREE.CylinderGeometry(0.075, 0.095, h, 6), m, x, 0, 0);
+      add(c, new THREE.ConeGeometry(0.075, 0.16, 6), m, 0, h / 2 + 0.08, 0);
+      add(c, new THREE.ConeGeometry(0.095, 0.16, 6), m, 0, -h / 2 - 0.08, 0).rotation.x = Math.PI;
+      c.rotation.z = a;
+    }
+    g.add(glow(id, 2.4, 0.55));
+    const beam = add(g, new THREE.CylinderGeometry(0.5, 0.7, 2.6, 20, 1, true), new THREE.MeshBasicMaterial({ color: id, transparent: true, opacity: 0.1, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }), 0, -1.3, 0, false);
+    beam.renderOrder = 2;
+    g.position.set(this.def.endless ? 0 : -this.def.width / 2 + 3.6, 2.6, this.starts[room] - this.def.rooms[room].len * (this.def.endless ? 0.5 : 0.74));
+    this.scene.add(g);
+    this.crystal = { g, id, room, told: false };
+  }
+  private sparkle(dt: number) {
+    const c = this.crystal;
+    if (!c) return;
+    c.g.children[0].rotation.y += dt * 1.6;
+    c.g.position.y = 2.6 + Math.sin(this.time * 2) * 0.1;
+    if (c.room === this.room && !c.told && this.pos.z < this.starts[this.room] - 2) {
+      c.told = true;
+      this.ctx.ui.banner('A lightsaber crystal!', 'Jump to grab it');
+    }
+    if (this.y < 0.5 || dist(c.g.position, this.pos) > 1.25) return;
+    const { save, sfx, ui } = this.ctx;
+    this.crystal = undefined;
+    this.scene.remove(c.g);
+    save.crystals.push(c.id);
+    save.color = c.id;
+    store(save);
+    this.rig.weapon!.setColor(c.id);
+    sfx.crystal();
+    this.fx.fireball(c.g.position, 5, c.id, 0.5);
+    this.fx.burst(c.g.position, c.id, 26, 6, 0.09, 0.9);
+    ui.banner(`${COLORS.find((x) => x.id === c.id)!.label} lightsaber!`, 'You can change the color in the menu');
   }
 
   private makeGoal() {
@@ -394,6 +453,8 @@ export class Ground implements Mode {
     this.moveBolts(dt);
     this.moveHazards(dt);
     this.pickups(dt);
+    this.sparkle(dt);
+    if (this.def.theme.indoor) this.damageTo(dt);
     this.director(dt);
     this.fx.update(dt);
     this.specks?.update(dt, this.time, this.pos.z);
@@ -403,6 +464,16 @@ export class Ground implements Mode {
     else if (this.metered) this.ctx.ui.meter(null);
     this.metered = !!boss;
     this.free(dt);
+  }
+
+  /** This ship has seen some fights: a cable sparks now and then. */
+  private damageTo(dt: number) {
+    this.leakT -= dt;
+    if (this.leakT > 0) return;
+    this.leakT = rnd(0.7, 2.6);
+    const p = V().set((Math.random() < 0.5 ? -1 : 1) * (this.def.width / 2 - 0.9), rnd(4.2, 5.4), this.pos.z - rnd(1, 15));
+    this.fx.burst(p, '#ffd9a0', 9, 3.2, 0.035, 0.8);
+    this.fx.fireball(p, 1.5, '#cfe4ff', 0.12);
   }
 
   /** The boss walks out and lights its blades while the camera moves in close. */
@@ -466,7 +537,7 @@ export class Ground implements Mode {
     // look between the player and the boss, so both stay in the picture
     const want = boss ? clamp((this.pos.z - boss.pos.z) * 0.5, 0.4, 4.2) : this.wide > 1.2 ? 0.6 : 2.2;
     this.ahead += (want - this.ahead) * (1 - Math.exp(-3 * dt));
-    t1.set(this.camAim.x * 0.75, 4.9 * k, this.camAim.z + 7.3 * k);
+    t1.set(this.camAim.x * 0.75, 4.9 * k + this.y * 0.25, this.camAim.z + 7.3 * k);
     this.camPos.lerp(t1, 1 - Math.exp(-6 * dt));
     this.camera.position.copy(this.camPos);
     if (this.shake > 0) {
@@ -487,7 +558,11 @@ export class Ground implements Mode {
         g.t = Math.min(1, g.t + dt * (g.metal ? 1.4 : 1.8));
         g.leaves.forEach((l, i) => {
           const s = i ? 1 : -1;
-          if (g.metal) {
+          if (g.high) {
+            // the hatch flies in and drops to the floor
+            l.position.set(s * (0.9 + g.t * 0.5), Math.max(0.1, 1.73 + g.t * 0.6 - g.t * g.t * 3.4), -g.t * 4.5);
+            l.rotation.x = -g.t * 1.5;
+          } else if (g.metal) {
             l.rotation.x = -g.t * g.t * 1.5;
             l.rotation.z = s * -0.12 * g.t;
             l.position.y = 0.1 * g.t;
@@ -497,7 +572,7 @@ export class Ground implements Mode {
     }
     if (this.saber) {
       const w = this.rig.weapon!;
-      if (this.n > 9) w.setColor(t3.setHSL((this.time * 0.35) % 1, 1, 0.6));
+      if (this.ctx.save.color === 'rainbow') w.setColor(t3.setHSL((this.time * 0.35) % 1, 1, 0.6));
       this.rig.tip.getWorldPosition(this.glowLight.position);
       this.glowLight.color.copy(w.color);
       this.glowLight.intensity = this.def.theme.indoor ? 8 : 4;
@@ -552,6 +627,10 @@ export class Ground implements Mode {
     this.gunCool -= dt;
     this.comboT -= dt;
     this.blockAge += dt;
+    this.pushT -= dt;
+    this.forceCool -= dt;
+    if (this.saber) ui.force(clamp(1 - this.forceCool / FORCE_WAIT, 0, 1));
+    if (this.vault >= 0) return this.climb(dt);
     let action: Action = 'none';
     let at = 0;
     let speed = 0;
@@ -585,6 +664,24 @@ export class Ground implements Mode {
       } else this.swingQueued = true;
     } else if (input.held('a') && this.swingT < 0 && this.dodgeT < 0 && this.comboT < 0.36 && !want) this.startSwing();
 
+    // jump
+    if (this.saber && input.pressed('j') && this.y <= 0 && this.dodgeT < 0) {
+      this.vy = 8.6;
+      sfx.hop();
+      this.fx.burst(t1.copy(this.pos).setY(0.1), '#a8a8b0', 5, 2, 0.06, 0.35);
+    }
+    if (this.vy || this.y > 0) {
+      this.vy -= 20 * dt;
+      this.y += this.vy * dt;
+      if (this.y <= 0) {
+        this.y = this.vy = 0;
+        sfx.step();
+      }
+    }
+
+    // the Force
+    if (this.saber && input.pressed('f') && this.forceCool <= 0) this.force();
+
     // gun
     if (this.hasGun && (input.held('d') || input.pressed('d')) && this.gunCool <= 0 && this.dodgeT < 0) this.shoot();
 
@@ -617,14 +714,94 @@ export class Ground implements Mode {
         if (th) this.turn(this.angleTo(th), 26 * dt);
       } else if (moving > 0.1) this.turn(Math.atan2(ax.x, -ax.y), 13 * dt);
       speed = Math.min(1, this.vel.length() / 5.6);
+      if (this.pushT > 0) action = 'push';
+      else if (this.y > 0.05 && action === 'none') action = 'jump';
+      if (this.y <= 0 && speed > 0.3 && (this.stepT -= dt * speed) <= 0) {
+        this.stepT = 0.29;
+        sfx.step();
+      }
     }
     this.pos.addScaledVector(this.vel, dt);
     this.collide(this.pos, 0.4, true);
-    this.rig.root.position.copy(this.pos);
+    const g = this.gates[this.room];
+    if (g?.high && g.open && this.y > 0.35 && this.pos.z - g.z < 1.9 && Math.abs(this.pos.x) < 1.9) {
+      this.vault = 0;
+      this.vaultFrom.copy(this.pos).setY(this.y);
+      this.vaultTo = g.z - 1.9;
+      sfx.dodge();
+    }
+    this.rig.root.position.copy(this.pos).setY(this.y);
     this.rig.root.rotation.y = this.face;
     this.rig.root.visible = this.hurtT <= 0 || Math.floor(this.time * 18) % 2 === 0;
     this.rig.pose(dt, speed, action, at);
     this.trail.update(action === 'swing' && at < 0.75, this.stickMode ? 0.2 : 0.6);
+  }
+  /** Diving through a hatch, over the wall below it. */
+  private climb(dt: number) {
+    const k = (this.vault = Math.min(1, this.vault + dt / 0.75));
+    const from = this.vaultFrom;
+    this.pos.set(from.x * (1 - k), 0, from.z + (this.vaultTo - from.z) * k);
+    this.y = from.y * (1 - k) + Math.sin(Math.PI * k) * 1.75;
+    this.face = Math.PI;
+    this.rig.root.position.copy(this.pos).setY(this.y);
+    this.rig.root.rotation.y = this.face;
+    this.rig.root.visible = true;
+    this.rig.pose(dt, 0, 'jump', k);
+    this.trail.update(false, 0);
+    if (k < 1) return;
+    this.vault = -1;
+    this.y = this.vy = 0;
+    this.vel.set(0, 0, -3);
+    this.ctx.sfx.slam();
+    this.fx.burst(t1.copy(this.pos).setY(0.1), '#a8a8b0', 10, 3, 0.08, 0.5);
+  }
+
+  /** Throws every robot in front away, and sends their shots back. */
+  private force() {
+    const { sfx, ui, save } = this.ctx;
+    this.forceCool = FORCE_WAIT;
+    this.pushT = 0.35;
+    this.swingT = -1;
+    this.blocking = false;
+    const e0 = this.nearest(9);
+    if (e0) this.face = this.angleTo(e0.pos);
+    sfx.force();
+    this.shake = 0.5;
+    if (!save.forced) {
+      save.forced = true;
+      store(save);
+      ui.glow(null);
+    }
+    const d = V().set(Math.sin(this.face), 0, Math.cos(this.face));
+    for (let i = 0; i < 3; i++) this.fx.ring(t1.copy(this.pos).addScaledVector(d, 1 + i * 1.6).setY(0.07), 2.2 + i * 1.3, '#a8d8ff', 0.35 + i * 0.12);
+    this.fx.burst(t1.copy(this.pos).addScaledVector(d, 1.2).setY(1), '#cfe8ff', 22, 9, 0.05, 0.4, 0);
+    for (const e of this.enemies) {
+      if (e.state === 'dead' || e.state === 'drop' || e.thing) continue;
+      const far = dist(e.pos, this.pos);
+      if (far > 9 || (far > 3 && Math.abs(wrap(this.angleTo(e.pos) - this.face)) > 1)) continue;
+      const away = V().copy(e.pos).sub(this.pos).setY(0).normalize();
+      if (e.boss) {
+        // too strong to throw, but it slides back
+        if (e.state === 'move' && (e.move === 'slam' || e.move === 'blink')) continue;
+        e.pos.addScaledVector(away, 2.4);
+        e.state = 'chase';
+        e.cool = 0.7;
+        e.root.visible = true;
+        this.collide(e.pos, e.r, false);
+        continue;
+      }
+      e.state = 'thrown';
+      e.t = 0;
+      e.struck = false;
+      e.from.copy(away).multiplyScalar(e.kind === 'brute' ? 7 : 12);
+    }
+    for (const b of this.bolts) {
+      if (b.mine || dist(b.m.position, this.pos) > 9) continue;
+      b.mine = true;
+      b.dmg = this.dmg * 1.6;
+      b.v.multiplyScalar(-1.6);
+      b.m.lookAt(t1.copy(b.m.position).add(b.v));
+    }
   }
   private turn(a: number, max: number) {
     this.face += clamp(wrap(a - this.face), -max, max);
@@ -676,7 +853,6 @@ export class Ground implements Mode {
       const k = this.rig.combo === 3 ? 2 : this.combo === 2 ? 1.5 : 1;
       this.damage(e, this.dmg * k, this.pos, true);
     }
-    if (!this.cutter) return;
     for (const s of this.solids) {
       if (!s.cut || Math.hypot(s.x - this.pos.x, s.z - this.pos.z) - s.r > reach - 0.4) continue;
       s.cut = false;
@@ -694,22 +870,33 @@ export class Ground implements Mode {
     const g = this.gates[this.room];
     if (g && g.metal && !g.open && this.cleared && !this.swingHit.size && this.pos.z - g.z < reach + 0.4 && Math.abs(this.pos.x) < 2.6 && this.swingT < 0.12) {
       this.swingT = 0.121;
+      if (g.high && this.y < 0.3) {
+        // too low: the blade only scratches the wall
+        this.ctx.sfx.block();
+        this.fx.burst(t1.set(this.pos.x, 1, g.z + 0.5), '#ffd27a', 5, 4, 0.05, 0.3);
+        this.text(this.pos, 'JUMP!', '#ffd21f', 2.2);
+        this.ctx.ui.glow('j');
+        return;
+      }
       g.cuts++;
+      const top = g.high ? 2.55 : 1.3;
       // a red-hot cut across the metal
       const cut = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.09, 0.06), neon(g.cuts === 2 ? '#ffd27a' : '#ff9a3c'));
-      cut.position.set(0, 1.3, 0.3);
-      cut.rotation.z = [0.6, -0.6, 0][g.cuts - 1] ?? 0;
+      cut.position.set(0, top, 0.3);
+      cut.rotation.z = ([0.6, -0.6, 0][g.cuts - 1] ?? 0) * (g.high ? 0.6 : 1);
       const gl = glow('#ff7a2e', 2.6, 0.7);
-      gl.position.set(0, 1.3, 0.5);
+      gl.position.set(0, top, 0.5);
       g.group.add(cut, gl);
-      this.fx.burst(t1.set(this.pos.x, 1.3, g.z + 0.5), '#ffd27a', 24, 6, 0.07, 0.6);
-      this.ctx.sfx.perfect();
+      this.fx.burst(t1.set(this.pos.x, top, g.z + 0.5), '#ffd27a', 24, 6, 0.05, 0.6);
+      this.fx.burst(t1, '#ff7a2e', 14, 2, 0.06, 1.1);
+      this.ctx.sfx.sizzle();
       this.shake = 0.35;
       if (g.cuts >= 3) {
         g.group.remove(...g.group.children.filter((c) => c instanceof THREE.Sprite || (c as THREE.Mesh).position.z === 0.3));
         this.ctx.sfx.boom(true);
-        this.fx.explode(t1.set(0, 1.3, g.z), 1.6);
+        this.fx.explode(t1.set(0, top, g.z), 1.6);
         this.openGate(g);
+        if (g.high) this.ctx.ui.objective('Jump through the hole!');
       }
     }
   }
@@ -740,7 +927,7 @@ export class Ground implements Mode {
 
   /** Something reaches the player. Returns what happened. */
   private strike(src: THREE.Vector3, dmg: number, kind: 'melee' | 'bolt' | 'ground', by?: Enemy): 'miss' | 'block' | 'perfect' | 'hit' {
-    if (this.dead || this.dodgeT >= 0) {
+    if (this.dead || this.dodgeT >= 0 || this.vault >= 0 || (kind === 'ground' && this.y > 0.3) || (kind === 'bolt' && this.y > 1.1)) {
       if (!this.dead) this.onDodged();
       return 'miss';
     }
@@ -895,17 +1082,20 @@ export class Ground implements Mode {
 
   private damage(e: Enemy, d: number, src: THREE.Vector3, melee: boolean) {
     if (e.state === 'dead' || e.state === 'drop') return;
+    // nothing but a boss survives a lightsaber
+    const slice = melee && this.saber && !e.boss && !e.thing;
+    if (slice) d = e.hp + 1;
     const open = e.state === 'stun' || e.state === 'rest';
     const p = t1.copy(e.pos).setY(e.height).clone();
     if (e.thing) e.spark = 0.25;
-    if (e.kind === 'shield' && (e.state === 'chase' || e.state === 'windup') && Math.abs(wrap(Math.atan2(src.x - e.pos.x, src.z - e.pos.z) - e.face)) < 1.15) {
+    if (!slice && e.kind === 'shield' && (e.state === 'chase' || e.state === 'windup') && Math.abs(wrap(Math.atan2(src.x - e.pos.x, src.z - e.pos.z) - e.face)) < 1.15) {
       // hits from the front stop at the shield
       this.ctx.sfx.block();
       this.fx.burst(p, '#bfe4ff', 8, 5, 0.05, 0.3);
       e.cool = Math.min(e.cool, 0.3);
       if (!this.told) {
         this.told = true;
-        this.ctx.ui.banner('Shield robot!', 'Block its hit, then strike. Or dodge behind it');
+        this.ctx.ui.banner('Shield robot!', 'Your lightsaber cuts right through the shield');
       }
       return;
     }
@@ -1017,6 +1207,7 @@ export class Ground implements Mode {
     let at = 0;
     let speed = 0;
     let lift = 0;
+    if (e.state !== 'thrown') e.root.rotation.x = 0;
     const face = (rate: number) => (e.face += clamp(wrap(to - e.face), -rate * dt, rate * dt));
 
     if (e.state === 'dead') {
@@ -1038,6 +1229,33 @@ export class Ground implements Mode {
         this.ctx.sfx.slam();
         this.fx.burst(t1.copy(e.pos).setY(0.1), '#b8a88f', 8, 3, 0.1, 0.5);
         if (e.boss) this.shake = 0.9;
+      }
+    } else if (e.state === 'thrown') {
+      const k = Math.min(1, e.t / 0.85);
+      action = 'stun';
+      lift = Math.sin(Math.PI * k) * (e.kind === 'brute' ? 1.3 : 2.5) + 0.001;
+      e.root.rotation.x = -k * Math.PI * 2;
+      const x = e.pos.x + e.from.x * dt;
+      e.pos.addScaledVector(e.from, dt);
+      this.collide(e.pos, e.r, false);
+      // into a wall, or into a friend
+      if (!e.struck && Math.abs(e.pos.x - x) > 0.05) {
+        e.struck = true;
+        this.fx.burst(t1.copy(e.pos).setY(lift + 1), '#ffb14a', 10, 5, 0.06, 0.4);
+        this.ctx.sfx.hit();
+        this.damage(e, this.dmg * 2, this.pos, false);
+      }
+      for (const o of this.enemies) {
+        if (o === e || o.thing || o.state === 'dead' || o.state === 'thrown' || dist(o.pos, e.pos) > o.r + e.r + 0.4) continue;
+        this.damage(o, this.dmg * 2, e.pos, false);
+        if (!o.boss) this.stun(o, 0.9);
+      }
+      if (k >= 1 && (e.state as string) === 'thrown') {
+        e.root.rotation.x = 0;
+        this.ctx.sfx.slam();
+        this.fx.burst(t1.copy(e.pos).setY(0.1), '#b8a88f', 10, 4, 0.1, 0.5);
+        this.stun(e, 1.1);
+        this.damage(e, this.dmg * 2, this.pos, false);
       }
     } else if (e.state === 'stun') {
       action = 'stun';
@@ -1072,7 +1290,7 @@ export class Ground implements Mode {
           e.pos.z += vz * f.speed * dt;
           speed = Math.min(1, Math.hypot(vx, vz)) * 0.75;
           const busy = this.enemies.filter((o) => o !== e && (o.state === 'windup' || o.state === 'swing')).length;
-          if (e.cool <= 0 && d < f.range + e.r + (ranged ? 3 : 0.3) && busy < (this.def.tough > 2 ? 3 : 2) && !this.dead) this.begin(e);
+          if (e.cool <= 0 && d < f.range + e.r + (ranged ? 3 : 0.3) && busy < (this.def.tough > 5 ? 4 : this.def.tough > 2 ? 3 : 2) && !this.dead) this.begin(e);
         }
       } else if (e.state === 'windup') {
         action = ranged ? 'shoot' : e.kind === 'brute' ? 'slam' : 'windup';
@@ -1466,11 +1684,36 @@ export class Ground implements Mode {
     this.scene.add(m);
     this.hazards.push({ kind: 'wave', pos: V().copy(p), r: 0.5, t: 0, dur: 16 / speed, dmg, done: false, m });
   }
+  /** A low laser beam sweeps through the room toward the player. */
+  private beam() {
+    const { sfx, ui } = this.ctx;
+    const w = this.def.width - 0.6;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w, 8), neon('#ff3a2a'));
+    m.rotation.z = Math.PI / 2;
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.7), new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    halo.rotation.set(-Math.PI / 2, 0, Math.PI / 2, 'ZXY');
+    halo.position.x = -0.22;
+    m.add(halo);
+    const len = this.def.rooms[this.room].len;
+    m.position.set(0, 0.32, this.starts[this.room] - len + 0.8);
+    this.scene.add(m);
+    this.hazards.push({ kind: 'beam', pos: m.position.clone(), r: 7, t: 0, dur: (len - 1.6) / 7, dmg: 1, done: false, m });
+    sfx.laser(true);
+    if (this.beamTold) return;
+    this.beamTold = true;
+    ui.banner('Laser beam!', 'Jump over it');
+    ui.glow('j');
+  }
   private moveHazards(dt: number) {
     for (const h of this.hazards) {
       h.t += dt;
       const d = dist(h.pos, this.pos);
-      if (h.kind === 'circle') {
+      if (h.kind === 'beam') {
+        h.pos.z += h.r * dt;
+        h.m.position.z = h.pos.z;
+        if (Math.abs(h.pos.z - this.pos.z) < 0.28 && h.dmg && this.strike(h.pos, h.dmg, 'ground') === 'hit') h.dmg = 0;
+        if (h.t >= h.dur) h.done = true;
+      } else if (h.kind === 'circle') {
         const k = Math.min(1, h.t / h.dur);
         h.fill!.scale.setScalar(Math.max(0.01, k));
         if (h.meteor) h.meteor.position.y = 14 * (1 - k * k);
@@ -1602,7 +1845,7 @@ export class Ground implements Mode {
     const back = this.starts[this.room] - (this.room ? 0.7 : 0.4);
     const g = this.gates[this.room];
     const front = g ? g.z : -this.total;
-    if (me && g?.open) {
+    if (me && g?.open && !g.high) {
       if (p.z < front + 1 && p.z > front - 1.2) {
         if (Math.abs(p.x) > 1.5) {
           if (this.pos.z > front + 0.7) p.z = Math.max(p.z, front + 1);
@@ -1639,10 +1882,16 @@ export class Ground implements Mode {
     return e;
   }
 
+  /** With a blade that beats a robot in one hit, more of them come at once. */
+  private crowd(ks: Foe[]): Foe[] {
+    return this.saber ? [...ks, ...ks.slice(0, Math.ceil(ks.length * 0.7))].slice(0, 8) : ks;
+  }
+
   /** The next arena wave. */
   private arena() {
     const { ui } = this.ctx;
     this.waves = this.wave;
+    if (this.wave === 5 && this.def.crystal) this.growCrystal(0);
     this.def.tough = 1.1 + this.n * 0.45 + this.wave * 0.2 + this.wave ** 2 * 0.012;
     if (this.wave && this.wave % 3 === 0) this.dropHeart(this.pos);
     const next = arenaWave(this.wave);
@@ -1676,6 +1925,10 @@ export class Ground implements Mode {
     if (!this.cleared) {
       if (alive) {
         this.waveT = 0.7;
+        if (room.beams && (this.beamT -= dt) <= 0) {
+          this.beamT = room.beams;
+          this.beam();
+        }
         return;
       }
       this.waveT -= dt;
@@ -1684,7 +1937,11 @@ export class Ground implements Mode {
       const boss = room.boss ?? (last ? this.def.boss : undefined);
       if (this.def.endless) return this.arena();
       if (this.wave < room.waves.length) {
-        for (const k of room.waves[this.wave]) this.spawnNear(k);
+        for (const k of this.crowd(room.waves[this.wave])) this.spawnNear(k);
+        if (this.saber && !this.ctx.save.forced && this.wave === room.waves.length - 1) {
+          ui.banner('Use the Force!', 'Press FORCE to throw the robots');
+          ui.glow('f');
+        }
         if (!this.wave && room.things) {
           for (let i = 0; i < room.things.n; i++) this.place(room.things.kind, i, room.things.n);
           this.things();
@@ -1715,17 +1972,22 @@ export class Ground implements Mode {
         }
         const g = this.gates[this.room];
         if (g?.metal) {
-          ui.objective('Cut through the metal wall!');
-          ui.glow('a');
+          ui.objective(g.high ? 'Jump and cut the hatch!' : 'Cut through the metal wall!');
+          ui.glow(g.high ? 'j' : 'a');
         } else if (g) {
           this.openGate(g);
-          ui.objective('The way is open. Go!');
+          ui.objective(this.def.lift === this.room + 1 ? 'Get in the elevator!' : 'The way is open. Go!');
         } else ui.objective(this.def.goal);
       }
       return;
     }
     const g = this.gates[this.room];
     if (g) {
+      if (g.open && this.def.lift === this.room + 1 && this.onLift && this.pos.z < g.z - 0.7) {
+        this.ending = 99;
+        ui.arrow(null);
+        return this.onLift();
+      }
       if (g.open && this.pos.z < g.z - 1.6) {
         this.room++;
         this.onRoom(this.room);
@@ -1735,8 +1997,8 @@ export class Ground implements Mode {
         ui.glow(null);
         ui.objective('');
         ui.arrow(null);
-      } else this.point(t1.set(0, 1, g.z));
-      if (g.open) ui.glow(null);
+      } else this.point(t1.set(0, g.high ? 2.6 : 1, g.z));
+      if (g.open && !g.high) ui.glow(null);
     } else if (this.goalObj) {
       const p = this.goalObj.position;
       this.point(t1.copy(p).setY(1.4));
@@ -1772,3 +2034,5 @@ export class Ground implements Mode {
   }
 }
 const t3 = new THREE.Color();
+/** Seconds before the Force can be used again. */
+const FORCE_WAIT = 5;

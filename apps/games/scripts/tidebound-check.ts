@@ -171,5 +171,107 @@ check(h.snapshot().ps.length === 12, 'Snapshots carry the crew');
 }
 void ticks;
 
+// ---------- the second half: sea monsters, relics, bounties, ranks, shot, floating things and the ending ----------
+{
+  const { BEASTS, RANKS, RELICS, SHOTS, WON_RELICS, newJob, rankOf, jobText } = await import('../src/games/tidebound/voyage');
+  const { cleanSave, freshSave, isBeast } = await import('../src/games/tidebound/sim');
+  const { TREASURES, hullMax } = await import('../src/games/tidebound/data');
+  type H = InstanceType<typeof Host>;
+  const start = (save?: Partial<ReturnType<typeof freshSave>>): [H, number] => { const f = freshSave(); const g = new Host({ ...f, ...save, flags: { ...f.flags, talked: true, sailed: true, ...save?.flags } }); return [g, g.join('Tester', DEFAULT_CHARACTER)]; };
+  const go = (g: H, secs: number, each?: () => void) => { for (let t = 0; t < secs; t += dt) { each?.(); g.tick(dt); g.out = []; } };
+  const ang = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  check(BEASTS.every((b) => { for (let a = 0; a < 6.3; a += 0.3) for (const r of [0, 40, 90]) if (groundAt(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r) > -6) return false; return true; }), 'The sea monsters live in deep water with room to sail');
+  check(TREASURES.filter((t) => t.kind === 'keep').every((t) => RELICS[t.id]) && WON_RELICS.every((id) => TREASURES.some((t) => t.id === id)), 'Every keepsake is a relic with a power');
+
+  // one sailor alone at the wheel, firing broadsides, can beat each monster
+  // (the simple autopilot gets up to 3 tries, like a player would)
+  for (const b of BEASTS) for (let tries = 1; tries <= 3; tries++) {
+    const [g, id2] = start({ renown: 7, ups: { hull: 1, sails: 1, cannons: 1, blade: 0, shovel: 0 } });
+    Object.assign(g.ship, { x: b.x - 110, z: b.z, h: 0, speed: 8, hull: hullMax(g.save.ups) });
+    p2(g, id2);
+    let t = 0, low = 1e9, woke = false;
+    while (t < 400 && !g.save.flags[b.pearl]) {
+      go(g, 0.2, undefined); t += 0.2;
+      const s = g.ship, e = g.es.find((q) => isBeast(q.kind));
+      woke ||= !!e; low = Math.min(low, s.hull);
+      if (s.sinking) break;
+      const tx = e?.x ?? b.x, tz = e?.z ?? b.z, d = Math.hypot(tx - s.x, tz - s.z), to = Math.atan2(tx - s.x, tz - s.z);
+      // keep the monster off to one side, at a good distance
+      const side = Math.sin(to - s.h) > 0 ? 1 : -1;
+      const want = d > 60 ? to - side * 0.7 : to - side * (d < 40 ? 2.2 : 1.57);
+      g.handle(id2, { t: 'helm', turn: Math.max(-1, Math.min(1, ang(want - s.h) * 2)), sail: 3 });
+      if (e && d < 90 && Math.abs(Math.abs(ang(to - s.h)) - Math.PI / 2) < 0.3) g.handle(id2, { t: 'broad', side: Math.sin(to - s.h) > 0 ? 1 : -1, a: 0 });
+    }
+    if (!g.save.flags[b.pearl] && tries < 3) continue;
+    check(woke && g.save.flags[b.pearl] && g.save.owned.includes(b.relic) && g.save.worn.includes(b.relic), `${b.name} can be beaten by one sailor (try ${tries}, ${t.toFixed(0)}s, lowest ship health ${low.toFixed(0)} of ${hullMax(g.save.ups)})`);
+    break;
+  }
+  function p2(g: H, id2: number) { const q = g.ps.get(id2)!; q.mode = 0; q.x = 0; q.z = -7.6; g.handle(id2, { t: 'st', s: 0 }); }
+
+  { // doing nothing next to a monster hurts
+    const [g] = start(); const b = BEASTS[0];
+    Object.assign(g.ship, { x: b.x + 60, z: b.z, h: 0 });
+    const before = g.ship.hull; go(g, 40);
+    check(g.ship.hull < before || g.ship.sinking > 0 || Math.hypot(g.ship.x, g.ship.z) < 90, 'Thunderfin hits a ship that just sits there');
+  }
+  { // relics: only as many as your rank allows, and only ones you own
+    const [g, id2] = start({ owned: ['keep-duck', 'keep-shell', 'keep-glass'], renown: 0 });
+    for (const s of ['keep-duck', 'keep-crown', 'keep-shell']) g.handle(id2, { t: 'act', k: 'wear', s });
+    check(g.save.worn.length === 1 && g.save.worn[0] === 'keep-shell', 'A Deckhand hangs one relic at a time, and only ones they own');
+    g.save.renown = 13; g.handle(id2, { t: 'act', k: 'wear', s: 'keep-duck' }); g.handle(id2, { t: 'act', k: 'wear', s: 'keep-glass' });
+    check(g.save.worn.length === 3 && RANKS[rankOf(13)].slots === 3, 'A Captain hangs three');
+    const sp = (g as unknown as { spawn: (k: number, x: number, y: number, z: number, hp: number, a: string) => { hp: number } }).spawn.bind(g);
+    g.handle(id2, { t: 'st', s: 0 }); g.handle(id2, { t: 'helm', turn: 0, sail: 3 });
+    Object.assign(g.ship, { x: 200, z: 60, h: 0, speed: 12 });
+    const e = sp(EK.ghost, 200, 0, 70, 160, 'x'); go(g, 0.5);
+    check(e.hp < 160, `The rubber duck rams enemy ships (health ${e.hp.toFixed(0)} of 160)`);
+  }
+  { // shot types wait for the rank
+    const [g, id2] = start({ renown: 0 });
+    const fire = (a: number) => { g.balls = []; g.cannonCd = [0, 0, 0, 0]; const q = g.ps.get(id2)!; q.mode = 0; g.handle(id2, { t: 'st', s: 1 }); g.handle(id2, { t: 'fire', a }); return g.balls[0]?.shot; };
+    const no = fire(2); g.save.renown = 7; const yes = fire(2);
+    check(no === 0 && yes === 2 && SHOTS.length === 3, 'Fire shot is locked until First Mate');
+  }
+  { // bounties: every kind can finish, pays once, and a new one takes its place
+    const kinds = new Set<string>();
+    for (let i = 0; i < 400; i++) { const j = newJob([], i % 5, 'haven', true); kinds.add(j.k); if (!jobText(j) || j.need < 1 || j.pay < 1) fail2(); }
+    check(kinds.size === 8, `All 8 kinds of bounty turn up (${[...kinds].join(', ')})`);
+    const [g, id2] = start();
+    g.save.jobs = [{ k: 'fish', n: 0, need: 1, s: 'tuna', pay: 100 }, { k: 'deliver', n: 0, need: 1, s: 'market', pay: 100 }, { k: 'wind', n: 0, need: 1, s: '', pay: 100 }];
+    const c0 = g.save.coins;
+    g.handle(id2, { t: 'act', k: 'caught', s: 'sardine' });
+    const wrongFish = g.save.coins === c0;
+    g.handle(id2, { t: 'act', k: 'caught', s: 'tuna' });
+    Object.assign(g.ship, { x: PLACES.market.x + 41, z: PLACES.market.z, speed: 0 }); go(g, 0.2);
+    g.floats = [{ id: 1, kind: 2, x: g.ship.x, z: g.ship.z, a: 0 }]; g.ship.speed = 9; go(g, 0.1);
+    check(wrongFish && g.save.done === 3 && g.save.coins >= c0 + 300 && g.save.jobs.length === 3 && rankOf(g.save.renown) === 1, `Finishing three bounties pays and makes you a Sailor (${g.save.done} done, renown ${g.save.renown})`);
+    check(g.ship.gust > g.now(), 'A wind stream fills the sails');
+    const j0 = g.save.jobs[0]; g.handle(id2, { t: 'act', k: 'swap', i: 0 });
+    check(g.save.jobs[0].k !== j0.k && new Set(g.save.jobs.map((j) => j.k)).size === 3, 'You can swap a bounty you don’t like');
+  }
+  function fail2() { check(false, 'A bounty came out broken'); }
+  { // sailing finds things floating
+    const [g, id2] = start(); p2(g, id2);
+    Object.assign(g.ship, { x: 150, z: 100, h: 0.8 });
+    let most = 0; go(g, 25, () => { g.handle(id2, { t: 'helm', turn: 0, sail: 3 }); most = Math.max(most, g.floats.length); });
+    check(most >= 3, `Crates, bottles and wind streams float on the open sea (${most} at once)`);
+  }
+  { // the ending
+    const [g, id2] = start({ renown: 13, flags: { ...freshSave().flags, courage: true, joy: true, sorrow: true, hope: true, wisdom: true, wonder: true, boss: true, door: true, sawMarket: true } });
+    g.handle(id2, { t: 'act', k: 'talk', s: 'home' });
+    let story = '';
+    for (let t = 0; t < 1; t += dt) { g.tick(dt); for (const o of g.out) if (o.m.t === 'story') story = o.m.id; g.out = []; }
+    check(g.save.flags.home && g.save.flags.finale && story === 'home', 'Bram gives a Captain the last pearl, and seven pearls raise the lighthouse');
+    const back = cleanSave(JSON.parse(JSON.stringify(g.save)));
+    check(JSON.stringify(back) === JSON.stringify(cleanSave(g.save)) && back.flags.finale && back.renown === g.save.renown, 'The whole voyage saves and loads');
+  }
+  { // a voyage saved before all this
+    const old = cleanSave({ coins: 500, ups: { hull: 2 }, flags: { talked: true, courage: true, joy: true, sorrow: true, boss: true, ghosts: 3 }, chests: [1], rings: [1, 4, 2], maps: [2], owned: ['keep-duck', 'sail-ember'], paint: ['sail-ember', 'flag-tide'], dug: 4 });
+    check(old.coins === 500 && old.renown === 9 && old.owned.includes('keep-duck') && !old.flags.hope && old.worn.length === 0, `An older voyage loads, with renown for its legends (${RANKS[rankOf(old.renown)].name})`);
+    check(cleanSave({ jobs: [{ k: 'nope' }, null, 5], worn: ['keep-duck', 7], renown: 'x' }).jobs.length === 0, 'Broken saves are cleaned up');
+  }
+}
+
 console.log(bad ? `\n${bad} check(s) failed` : '\nAll good!');
 if (bad) process.exit(1);

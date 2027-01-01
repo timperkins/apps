@@ -1,5 +1,6 @@
 // Draws the world in 3D with three.js: the land in 32×32 chunks around you (it wraps, so positions are
 // measured from you), villages, machines, animals, players and cars, caves, the space ship and effects.
+import { getCharacter, randomCharacter } from '../../hub/character';
 import * as THREE from 'three';
 import { BUILDS, CHUNK, DESTINATIONS, MOBS, ROCK_COLOR, WATER_LEVEL, type Biome, type BuildId } from './data';
 import type { Building, Dim, Fx, Game, Mob, Player, Target, Vehicle } from './game';
@@ -766,13 +767,13 @@ export class Renderer {
       seen.add(p.slot);
       let rig = this.pObjs.get(p.slot);
       if (!rig) {
-        const base = personModel(p.color, '#f1c9a0', '#5a3a22');
+        const base = personModel(p === g.me ? getCharacter() : { ...randomCharacter(), shirtColor: p.color });
         const label = textSprite(`${p.slot + 1}`, '#111', p.color);
         label.scale.set(0.6, 0.6, 1);
-        label.position.y = 2.4;
+        label.position.y = 2.15;
         base.root.add(label);
         const held = new THREE.Group();
-        held.position.set(0.33, 0.8, 0.15);
+        held.position.set(0.33, 0.52, 0.12);
         base.root.add(held);
         rig = { ...base, label, held, heldId: '' };
         this.scene.add(rig.root);

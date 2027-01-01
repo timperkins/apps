@@ -313,6 +313,44 @@ export class Renderer {
         for (const a of [armL, armR]) box(a, 0.18, 0.4, 0.2, C, 0, -0.17, 0);
         break;
       }
+      case 'pokey': {
+        legL = limb(body, -0.2, 0.3, 0); legR = limb(body, 0.2, 0.3, 0);
+        for (const l of [legL, legR]) box(l, 0.28, 0.3, 0.32, '#2c7f40', 0, -0.15, 0);
+        box(body, 0.8, 1.25, 0.72, C, 0, 0.92, 0);
+        for (const s of [-1, 0, 1]) box(body, 0.06, 1.15, 0.04, '#2c7f40', s * 0.26, 0.92, 0.36);
+        for (let k = 0; k < 12; k++) {
+          const s = k % 2 ? 1 : -1;
+          box(body, 0.14, 0.05, 0.05, '#f4ffe0', s * 0.45, 0.45 + Math.floor(k / 2) * 0.18, ((k * 7) % 5 - 2) * 0.12);
+        }
+        const head = new THREE.Group(); head.position.set(0, 1.18, 0.1); body.add(head);
+        eyes(head, 0.02, 0.3, 0.17, 0.17);
+        for (const s of [-1, 1]) { const w = box(head, 0.22, 0.05, 0.05, '#1c5a2c', s * 0.17, 0.15, 0.32); w.rotation.z = s * 0.35; }
+        box(head, 0.24, 0.05, 0.05, '#1c5a2c', 0, -0.2, 0.3);
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2;
+          box(body, 0.2, 0.12, 0.2, A, Math.sin(a) * 0.17, 1.6, Math.cos(a) * 0.17);
+        }
+        box(body, 0.16, 0.16, 0.16, '#ffe24a', 0, 1.64, 0);
+        armL = limb(body, -0.5, 1, 0); armR = limb(body, 0.5, 1, 0);
+        for (const [a, s] of [[armL, -1], [armR, 1]] as const) { box(a, 0.3, 0.24, 0.26, C, s * 0.08, -0.05, 0); box(a, 0.24, 0.5, 0.26, C, s * 0.18, 0.2, 0); }
+        break;
+      }
+      case 'gusty': {
+        // no legs: it floats
+        box(body, 1.05, 0.6, 0.75, C, 0, 0.95, 0);
+        box(body, 0.6, 0.45, 0.65, '#b8d2f6', -0.2, 1.35, 0);
+        box(body, 0.45, 0.35, 0.55, '#dcebff', 0.28, 1.3, 0.02);
+        for (const s of [-1, 1]) box(body, 0.35, 0.42, 0.6, '#b8d2f6', s * 0.58, 0.92, 0);
+        const bolt = limb(body, 0, 0.62, 0);
+        box(bolt, 0.18, 0.26, 0.1, A, 0.08, -0.05, 0, { emissive: '#c89a00' });
+        box(bolt, 0.18, 0.26, 0.1, A, -0.06, -0.25, 0, { emissive: '#c89a00' });
+        const head = new THREE.Group(); head.position.set(0, 1.0, 0.1); body.add(head);
+        eyes(head, 0.06, 0.29, 0.2, 0.17);
+        box(head, 0.18, 0.16, 0.06, '#3a5a9a', 0, -0.15, 0.29);
+        armL = limb(body, -0.72, 0.95, 0.05); armR = limb(body, 0.72, 0.95, 0.05);
+        for (const a of [armL, armR]) box(a, 0.24, 0.3, 0.26, '#dcebff', 0, -0.15, 0);
+        break;
+      }
       default: {
         // boo the ghost: no legs, a wavy hem
         box(body, 0.8, 0.95, 0.7, C, 0, 1.0, 0, { opacity: 0.85 });
@@ -386,6 +424,19 @@ export class Renderer {
           for (let k = 0; k < 30; k++) {
             const a = e.face + (Math.random() - 0.5) * 1.1, s = 4 + Math.random() * 5;
             this.spawn(e.x, 1, e.z, Math.sin(a) * s, Math.random() * 1.5, Math.cos(a) * s, 0.5, 0.13, Math.random() < 0.5 ? '#ffffff' : '#9cd8ff', 0);
+          }
+          break;
+        case 'spikes':
+          this.addRing(e.x, e.z, 2.7, '#9cf07a');
+          for (let k = 0; k < 36; k++) {
+            const a = (k / 36) * Math.PI * 2, s = 8 + Math.random() * 3;
+            this.spawn(e.x, e.y + 0.4 + Math.random(), e.z, Math.sin(a) * s, Math.random() * 1.5, Math.cos(a) * s, 0.35, 0.13, k % 3 ? '#e8ffd0' : '#3fae5a', 0);
+          }
+          break;
+        case 'gust':
+          for (let k = 0; k < 40; k++) {
+            const a = e.face + (Math.random() - 0.5) * 1.2, s = 7 + Math.random() * 7;
+            this.spawn(e.x, e.y + 0.4 + Math.random(), e.z, Math.sin(a) * s, Math.random(), Math.cos(a) * s, 0.5, 0.16, Math.random() < 0.6 ? '#ffffff' : '#bcd8ff', 0);
           }
           break;
         case 'blink':
@@ -584,7 +635,7 @@ export class Renderer {
     const sc = this.game.scale(f);
     const cur = p.root.scale.x;
     p.root.scale.setScalar(cur + (sc - cur) * Math.min(1, dt * 8));
-    const bob = f.def.id === 'boo' ? 0.15 + Math.sin(this.time * 4) * 0.08 : 0;
+    const bob = f.def.id === 'boo' || f.def.id === 'gusty' ? 0.15 + Math.sin(this.time * 4) * 0.08 : 0;
     p.root.position.set(f.x, f.y + bob, f.z);
     // turn smoothly toward the facing direction
     let dr = f.face - p.root.rotation.y;
@@ -692,6 +743,18 @@ export function portrait(d: MonsterDef): string {
         <rect x="6" y="16" width="52" height="42" fill="${C}"/><rect x="12" y="32" width="40" height="18" fill="#5a0a1a"/>
         <rect x="16" y="32" width="5" height="6" fill="#fff"/><rect x="25" y="32" width="5" height="6" fill="#fff"/><rect x="34" y="32" width="5" height="6" fill="#fff"/><rect x="43" y="32" width="5" height="6" fill="#fff"/>
         <rect x="20" y="44" width="24" height="5" fill="${A}"/>`;
+      break;
+    case 'pokey':
+      inner = `<rect x="4" y="24" width="8" height="18" fill="${C}"/><rect x="52" y="20" width="8" height="20" fill="${C}"/>
+        <rect x="12" y="10" width="40" height="48" fill="${C}"/><rect x="22" y="2" width="20" height="9" fill="${A}"/><rect x="29" y="4" width="6" height="5" fill="#ffe24a"/>
+        <rect x="8" y="16" width="5" height="3" fill="#f4ffe0"/><rect x="51" y="46" width="5" height="3" fill="#f4ffe0"/><rect x="8" y="50" width="5" height="3" fill="#f4ffe0"/>
+        ${eye(18, 24, 11)}${eye(35, 24, 11)}<rect x="17" y="20" width="12" height="3" fill="#1c5a2c"/><rect x="35" y="20" width="12" height="3" fill="#1c5a2c"/><rect x="24" y="44" width="16" height="4" fill="#1c5a2c"/>`;
+      break;
+    case 'gusty':
+      inner = `<rect x="12" y="8" width="24" height="16" fill="#b8d2f6"/><rect x="34" y="12" width="18" height="12" fill="#dcebff"/>
+        <rect x="6" y="20" width="52" height="26" fill="${C}"/><rect x="2" y="26" width="8" height="14" fill="#b8d2f6"/><rect x="54" y="26" width="8" height="14" fill="#b8d2f6"/>
+        ${eye(16, 25, 11)}${eye(37, 25, 11)}<rect x="28" y="37" width="8" height="7" fill="#3a5a9a"/>
+        <rect x="32" y="46" width="8" height="6" fill="${A}"/><rect x="26" y="51" width="8" height="8" fill="${A}"/>`;
       break;
     default:
       inner = `<rect x="10" y="8" width="44" height="44" fill="${C}" opacity=".9"/><rect x="10" y="50" width="12" height="8" fill="${C}" opacity=".9"/><rect x="26" y="52" width="12" height="6" fill="${C}" opacity=".9"/><rect x="42" y="50" width="12" height="8" fill="${C}" opacity=".9"/>

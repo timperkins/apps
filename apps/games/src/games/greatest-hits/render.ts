@@ -499,7 +499,7 @@ export class Renderer {
     if (hp < 1) this.bar(x - 30, y - 30, 60, 5, hp, '#ffcc80');
   }
 
-  private drawTank(x: number, y: number, body: number, aim: number, recoil: number, blink: boolean, t: number, speed: number) {
+  drawTank(x: number, y: number, body: number, aim: number, recoil: number, blink: boolean, t: number, speed: number) {
     const { ctx } = this;
     if (blink) ctx.globalAlpha = 0.45;
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x + 5, y + 8, 30, 26, 0, 0, TAU); ctx.fill();

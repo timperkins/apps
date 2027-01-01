@@ -167,3 +167,8 @@
   .sl-toasts { top: 110px; }
   .sl-goal { font-size: 11.5px; }
 }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 700px) {
+  .sl-back { position: static; display: block; margin: 0 auto 0 0; }
+}

@@ -2,8 +2,11 @@
 // little details (books on shelves, snacks in the vending machines, mud on your clothes, clocks that show the game time).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stageOf, type Look } from './data';
+import type { Other } from '../../net/together';
 import type { Game, Person } from './game';
+import { browOf, faceOf } from '../../hub/character';
 import { CRACK, DOOR_SIGNS, FRONT_DOORS, H, ROOMS, SECRET, TILE, W, WALL_H, tileX, toTile, type Prop, type School } from './world';
 
 // ---------- materials ----------
@@ -34,7 +37,7 @@ const G = {
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
   cone: new THREE.ConeGeometry(0.5, 1, 10),
   cap: new THREE.CapsuleGeometry(0.5, 1, 4, 10),
-  hairCap: new THREE.SphereGeometry(0.5, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  block: new RoundedBoxGeometry(1, 1, 1, 2, 0.1),
 };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 class Geo {
@@ -58,6 +61,10 @@ class Geo {
   }
   cone(r: number, h: number, x: number, y: number, z: number, c: string | THREE.Color, rx = 0, ry = 0, rz = 0) { this.add(G.cone, c, x, y, z, r * 2, h, r * 2, rx, ry, rz); }
   cap(r: number, len: number, x: number, y: number, z: number, c: string | THREE.Color, rx = 0, ry = 0, rz = 0) { this.add(G.cap, c, x, y, z, r * 2, len / 2 + r, r * 2, rx, ry, rz); }
+  /** A block arm or leg, the size of the round one `cap` would make. */
+  limb(r: number, len: number, x: number, y: number, z: number, c: string | THREE.Color) { this.block(r * 1.9, len + r * 1.2, r * 1.9, x, y, z, c); }
+  /** A box with soft edges, so its outline has no gaps at the corners. */
+  block(w: number, h: number, d: number, x: number, y: number, z: number, c: string | THREE.Color) { this.add(G.block, c, x, y, z, w, h, d); }
   mesh(outline: THREE.Material | null = OUTLINE): THREE.Object3D {
     const grp = new THREE.Group();
     if (!this.list.length) return grp;
@@ -172,6 +179,10 @@ function ceilingTex() {
 }
 
 // ---------- people ----------
+/** What a friend at your school sends. dx and dz are the way they face. */
+export interface AtSchool { x: number; z: number; dx: number; dz: number; walk: number; mov: boolean; run: boolean; sit: boolean; hid: boolean; g: 'b' | 'g' }
+export type Classmate = Other<AtSchool> & { view: AtSchool };
+
 export interface Rig {
   root: THREE.Group; body: THREE.Group; legL: THREE.Group; legR: THREE.Group; armL: THREE.Group; armR: THREE.Group; head: THREE.Group;
   smile: THREE.Object3D; frown: THREE.Object3D; key: string; bat?: THREE.Object3D; shadow: THREE.Mesh; hip: number;
@@ -201,33 +212,33 @@ export function buildRig(o: RigOpts): Rig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const hip = 0.86;
-  const headScale = adult ? 1 : 1 + (1 - o.scale) * 0.75;
+  // Short and chunky, like the people in the other games: every piece is drawn in the old, taller numbers and reshaped here.
+  const LEG = [1.3, 0.62, 1.3] as const, TORSO = [1.14, 0.88, 1.25] as const, ARM = [1.3, 0.86, 1.3] as const, HEAD = 1.32;
+  const hip = 0.86 * LEG[1];
+  const headScale = (adult ? 1 : 1 + (1 - o.scale) * 0.4) * HEAD;
   const pivot = (x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); body.add(g); return g; };
   // legs
   const legs: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const leg = pivot(s * 0.105 * wide, hip, 0);
+    const leg = pivot(s * 0.13 * wide, hip, 0);
     const g = new Geo();
     const shortPants = kidStage === 'kinder' || (kidStage === 'elem' && s === 1 && o.dirt > 0.5);
-    if (shortPants && !zombie) { g.cap(0.1, 0.3, 0, -0.18, 0, pants); g.cap(0.075, 0.36, 0, -0.55, 0, skin); }
-    else g.cap(0.1 * wide, 0.68, 0, -0.38, 0, pants);
+    if (shortPants && !zombie) { g.limb(0.1, 0.3, 0, -0.18, 0, pants); g.limb(0.075, 0.36, 0, -0.55, 0, skin); }
+    else g.limb(0.1 * wide, 0.68, 0, -0.38, 0, pants);
     g.box(0.16, 0.11, 0.28, 0, -0.81, 0.05, L.shoes);
     g.box(0.165, 0.03, 0.29, 0, -0.86, 0.05, '#f4f4f4');
     if (o.dirt > 0.2) { g.ball(0.06, 0.04 * s, -0.3, 0.09, mud, 1, 1, 0.4, true); g.box(0.17, 0.04, 0.2, 0, -0.78, 0.1, mud); }
     if (o.dirt > 0.55) g.ball(0.05, -0.05 * s, -0.55, 0.085, '#3a2a1a', 1.3, 0.7, 0.3, true); // a torn knee
     if (zombie) g.ball(0.05, 0.03, -0.45, 0.09, '#2a3a2a', 1.4, 0.8, 0.3, true);
-    const m = g.mesh(); leg.add(m); legs.push(leg);
+    const m = g.mesh(); m.scale.set(...LEG); leg.add(m); legs.push(leg);
   }
   // torso
   {
     const g = new Geo();
     const tw = 0.42 * wide;
     g.box(tw * 0.92, 0.16, 0.24, 0, 0.03, 0, pants); // hips
-    g.add(G.cyl, shirt, 0, 0.32, 0, tw, 0.52, 0.26 * wide); // body
-    g.ball(0.13 * wide, -0.19 * wide, 0.53, 0, shirt); g.ball(0.13 * wide, 0.19 * wide, 0.53, 0, shirt); // shoulders
-    g.add(G.ball, shirt, 0, 0.56, 0, tw * 1.05, 0.16, 0.27 * wide);
-    g.cyl(0.07, 0.1, 0, 0.64, 0, skin); // neck
+    g.block(tw, 0.56, 0.27 * wide, 0, 0.34, 0, shirt); // a block body
+        g.cyl(0.07, 0.1, 0, 0.64, 0, skin); // neck
     g.box(tw * 0.95, 0.05, 0.27, 0, 0.1, 0, '#3a2a1a'); // belt
     if (!adult && !zombie) {
       if (kidStage === 'middle') { // hoodie: hood, pocket, strings
@@ -279,20 +290,20 @@ export function buildRig(o: RigOpts): Rig {
         g.cone(0.035, 0.09, Math.sin(a) * tw * 0.5, 0.04, Math.cos(a) * 0.13 * wide, shirt, Math.PI, 0, 0);
       }
     }
-    const m = g.mesh(); m.position.y = hip; body.add(m);
+    const m = g.mesh(); m.position.y = hip; m.scale.set(...TORSO); body.add(m);
   }
   // arms
   const arms: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const arm = pivot(s * 0.26 * wide, hip + 0.53, 0);
+    const arm = pivot(s * 0.325 * wide, hip + 0.53 * TORSO[1], 0);
     const g = new Geo();
     const short = !adult && (kidStage === 'kinder' || kidStage === 'elem' || kidStage === 'high') && !zombie;
-    if (short) { g.cap(0.075, 0.12, 0, -0.08, 0, shirt); g.cap(0.06, 0.3, 0, -0.32, 0, skin); }
-    else { g.cap(0.075 * wide, 0.44, 0, -0.25, 0, kidStage === 'late' ? darken(L.shirt, 0.6) : shirt); g.cyl(0.07, 0.04, 0, -0.48, 0, '#fff'); }
-    g.ball(0.07, 0, -0.56, 0, skin);
+    if (short) { g.limb(0.075, 0.12, 0, -0.08, 0, shirt); g.limb(0.06, 0.3, 0, -0.32, 0, skin); }
+    else { g.limb(0.075 * wide, 0.44, 0, -0.25, 0, kidStage === 'late' ? darken(L.shirt, 0.6) : shirt); g.box(0.155 * wide, 0.04, 0.155 * wide, 0, -0.48, 0, '#fff'); }
+    g.box(0.13, 0.12, 0.13, 0, -0.56, 0, skin);
     if (zombie) g.box(0.03, 0.08, 0.03, 0.03, -0.64, 0.02, skin, 0.3);
     if (o.dirt > 0.3) g.ball(0.04, 0, -0.3, 0.06, mud, 1, 1, 0.4, true);
-    const m = g.mesh(); arm.add(m); arms.push(arm);
+    const m = g.mesh(); m.scale.set(...ARM); arm.add(m); arms.push(arm);
   }
   // a baseball bat for Apocalypse
   let bat: THREE.Object3D | undefined;
@@ -302,36 +313,43 @@ export function buildRig(o: RigOpts): Rig {
     g.cyl(0.03, 0.55, 0, 0.42, 0, '#c8964e', 0, 0, 0, 0.055);
     g.ball(0.055, 0, 0.7, 0, '#c8964e');
     bat = g.mesh();
-    bat.position.set(0, -0.58, 0.05); bat.rotation.x = Math.PI / 2.4;
+    bat.position.set(0, -0.58 * ARM[1], 0.05); bat.rotation.x = Math.PI / 2.4;
     arms[1].add(bat);
   }
   // head
-  const head = pivot(0, hip + 0.68, 0);
+  const head = pivot(0, hip + 0.64 * TORSO[1], 0);
   head.scale.setScalar(headScale);
   {
     const g = new Geo();
     const hr = 0.22;
-    g.ball(hr, 0, hr * 0.95, 0, skin);
-    g.ball(0.045, -hr * 0.98, hr * 0.92, 0, skin, 0.6, 1, 1); g.ball(0.045, hr * 0.98, hr * 0.92, 0, skin, 0.6, 1, 1); // ears
-    // eyes
+    g.block(hr * 1.9, hr * 1.95, hr * 1.7, 0, hr * 0.95, 0, skin); // a square block head
+    for (const s of [-1, 1]) g.box(0.04, 0.09, 0.07, s * hr * 0.98, hr * 0.92, 0, skin); // ears
+    // tall two-tone eyes under thick brows, like My Character's
+    const hx = `#${new THREE.Color(hairCol).getHexString()}`;
+    const { iris } = faceOf({ skin, hair: String(L.hairStyle), hairColor: hx }), brow = browOf({ skin, hairColor: hx });
     for (const s of [-1, 1]) {
-      g.ball(0.055, s * 0.08, hr * 1.02, hr * 0.84, '#ffffff', 1, 1.15, 0.6);
-      g.ball(0.032, s * 0.08, hr * 0.99, hr * 0.84 + 0.03, zombie ? '#d02020' : '#1a1420', 1, 1.15, 0.6);
-      g.ball(0.011, s * 0.08 + 0.012, hr * 1.06, hr * 0.84 + 0.045, '#ffffff');
-      g.box(0.08, 0.018, 0.02, s * 0.085, hr * 1.36, hr * 0.86, darken(hairCol, 0.8), 0, 0, (bully || zombie ? 1 : -1) * s * 0.25);
+      const x = s * 0.092, z = hr * 0.86;
+      g.box(0.078, 0.115, 0.012, x, hr * 1.02, z, zombie ? '#3a0a0a' : '#231a2b');
+      g.box(0.054, 0.042, 0.012, x, hr * 0.87, z + 0.005, zombie ? '#d02020' : iris);
+      g.box(0.028, 0.032, 0.012, x - 0.013, hr * 1.18, z + 0.006, '#ffffff');
+      g.box(0.105, 0.03, 0.02, x, hr * 1.42, z, brow, 0, 0, (bully || zombie ? 1 : -1) * s * (bully || zombie ? 0.25 : 0.06));
     }
-    g.ball(0.032, 0, hr * 0.84, hr * 1.0, darken(skin, 0.92)); // nose
+    g.box(0.04, 0.03, 0.03, 0, hr * 0.76, hr * 0.86, darken(skin, 0.85)); // nose
     if (!zombie && !bully) { g.ball(0.035, -0.13, hr * 0.72, hr * 0.78, '#ff9a9a', 1, 0.6, 0.3); g.ball(0.035, 0.13, hr * 0.72, hr * 0.78, '#ff9a9a', 1, 0.6, 0.3); }
     if (L.freckles) for (let i = 0; i < 6; i++) g.ball(0.008, (i % 3 - 1) * 0.03 + (i < 3 ? -0.11 : 0.11), hr * 0.78 + (i % 2) * 0.02, hr * 0.86, '#a0603a');
     if (o.dirt > 0.6) g.ball(0.04, 0.12, hr * 0.62, hr * 0.8, mud, 1.2, 0.7, 0.3, true); // mud on your cheek
     if (L.glasses) {
-      for (const s of [-1, 1]) g.add(new THREE.TorusGeometry(0.058, 0.01, 6, 18), '#222', s * 0.08, hr * 1.02, hr * 0.98, 1, 1, 1);
-      g.box(0.05, 0.012, 0.012, 0, hr * 1.04, hr * 0.99, '#222');
+      for (const s of [-1, 1]) g.add(new THREE.TorusGeometry(0.076, 0.007, 6, 18), '#222', s * 0.092, hr * 1.02, hr * 0.98, 1, 1, 1);
+      g.box(0.04, 0.012, 0.012, 0, hr * 1.04, hr * 0.99, '#222');
     }
     // hair styles
     const hc = hairCol;
     const hs = zombie ? 2 : L.hairStyle;
-    const top = () => g.add(G.hairCap, hc, 0, hr * 0.97, -0.012, hr * 2.14, hr * 2.2, hr * 2.14, -0.42);
+    const top = () => { // a slab on top, one down the back and two sideburns
+      g.block(hr * 2.02, hr * 0.42, hr * 1.86, 0, hr * 1.92, -0.004, hc);
+      g.block(hr * 2.02, hr * 1.3, hr * 0.3, 0, hr * 1.35, -hr * 0.8, hc);
+      for (const s of [-1, 1]) g.block(hr * 0.16, hr * 0.7, hr * 0.8, s * hr * 0.97, hr * 1.5, -hr * 0.3, hc);
+    };
     if (hs === 0) { top(); g.ball(hr * 0.5, 0, hr * 1.5, hr * 0.55, hc, 1.6, 0.35, 0.6); }
     else if (hs === 1) { top(); for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; g.cone(0.06, 0.16, Math.sin(a) * 0.12, hr * 1.7, Math.cos(a) * 0.1 - 0.02, hc, Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5); } }
     else if (hs === 2) { top(); for (let i = 0; i < 6; i++) g.ball(0.08, Math.sin(i * 1.3) * 0.15, hr * 1.6 + (i % 2) * 0.04, Math.cos(i * 1.3) * 0.12, hc, 1, 0.8, 1, true); }
@@ -339,15 +357,15 @@ export function buildRig(o: RigOpts): Rig {
     else if (hs === 4) { top(); g.ball(0.09, -hr * 1.05, hr * 1.25, -0.02, hc); g.ball(0.09, hr * 1.05, hr * 1.25, -0.02, hc); g.ball(0.03, -hr * 0.95, hr * 1.4, 0.03, '#ffd23f'); g.ball(0.03, hr * 0.95, hr * 1.4, 0.03, '#ffd23f'); }
     else if (hs === 5) { top(); g.box(hr * 1.9, hr * 1.7, 0.1, 0, hr * 0.6, -hr * 0.85, hc); g.ball(hr * 0.5, -0.1, hr * 1.5, hr * 0.5, hc, 1.4, 0.4, 0.7); }
     else if (hs === 6) { // backward cap
-      g.ball(hr * 1.05, 0, hr * 1.12, 0, '#2a2a30', 1, 0.62, 1); g.box(0.2, 0.025, 0.16, 0, hr * 1.25, -hr * 1.05, '#2a2a30');
-      g.ball(0.02, 0, hr * 1.78, 0, '#e33');
+      g.block(hr * 2.06, hr * 0.62, hr * 1.9, 0, hr * 1.86, 0, '#2a2a30'); g.box(0.24, 0.03, 0.16, 0, hr * 1.62, -hr * 1.1, '#2a2a30');
+      g.ball(0.02, 0, hr * 2.18, 0, '#e33');
     } else if (hs === 7) { // bald on top, hair at the sides
       g.ball(0.08, -hr * 0.92, hr * 1.05, -0.03, hc, 0.8, 1.2, 1.3); g.ball(0.08, hr * 0.92, hr * 1.05, -0.03, hc, 0.8, 1.2, 1.3); g.ball(0.1, 0, hr * 0.95, -hr * 0.92, hc, 1.8, 1, 0.6);
     } else if (hs === 8) { // coach cap
-      g.ball(hr * 1.05, 0, hr * 1.12, 0, '#e33b3b', 1, 0.62, 1); g.box(0.22, 0.025, 0.18, 0, hr * 1.22, hr * 1.0, '#e33b3b'); g.ball(0.05, 0, hr * 1.55, hr * 0.62, '#fff', 1, 0.6, 0.3);
+      g.block(hr * 2.06, hr * 0.62, hr * 1.9, 0, hr * 1.9, 0, '#e33b3b'); g.box(0.3, 0.03, 0.18, 0, hr * 1.66, hr * 1.2, '#e33b3b'); g.box(0.1, 0.07, 0.02, 0, hr * 1.92, hr * 0.96, '#fff');
     }
     if (o.dirt > 0.45 && !zombie) for (let i = 0; i < 4; i++) g.cone(0.03, 0.1, (i - 1.5) * 0.08, hr * 1.82, 0.02, hc, (i % 2 ? 0.5 : -0.4), 0, (i - 1.5) * 0.4); // messy tufts
-    if (o.id === 'dumpling') g.ball(hr * 1.08, 0, hr * 1.15, 0, '#f0f0ff', 1, 0.7, 1); // hairnet
+    if (o.id === 'dumpling') g.block(hr * 2.12, hr * 0.6, hr * 1.98, 0, hr * 1.92, 0, '#f0f0ff'); // hairnet
     if (o.kind === 'player' && o.age > 0.66 && o.g === 'b') g.ball(0.12, 0, hr * 0.5, hr * 0.7, '#f2f2f2', 1.4, 1, 0.8); // a long white beard
     const m = g.mesh(); head.add(m);
   }
@@ -373,6 +391,8 @@ export class Renderer {
   cam: THREE.PerspectiveCamera;
   private game: Game;
   private rigs = new Map<string, Rig>();
+  /** Friends playing on other devices, at the same school. */
+  classmates: Classmate[] = [];
   private me!: Rig;
   private meKey = '';
   private walls: THREE.Object3D[] = [];
@@ -781,11 +801,11 @@ export class Renderer {
   private secretFloor: THREE.Mesh | null = null;
 
   // ---------- people ----------
-  private rigKey(p: Person) {
+  private rigKey(p: Pick<Person, 'kind'>) {
     const g = this.game;
     return `${g.grade >= 13 ? stageOf(g.grade) : stageOf(g.grade)}|${g.scale.toFixed(2)}|${g.grade >= 19 ? 1 : 0}${g.grade >= 21 ? 1 : 0}|${p.kind}`;
   }
-  private rigFor(p: Person): Rig {
+  private rigFor(p: Pick<Person, 'id' | 'kind' | 'look' | 'g'>): Rig {
     const g = this.game;
     let r = this.rigs.get(p.id);
     const key = this.rigKey(p);
@@ -831,7 +851,7 @@ export class Renderer {
     const s = Math.sin(o.walk);
     if (extra.sit) {
       r.legL.rotation.x = r.legR.rotation.x = -1.45;
-      r.body.position.y = -0.4;
+      r.body.position.y = 0.46 - r.hip;
       r.armL.rotation.x = r.armR.rotation.x = -0.5;
     } else {
       r.body.position.y = o.moving ? Math.abs(Math.cos(o.walk)) * 0.05 : 0;
@@ -857,6 +877,15 @@ export class Renderer {
       const lunchSit = p.state === 'seated' && g.school.roomOf(p.x, p.z) === 'cafeteria';
       const happy = p.kind === 'zombie' ? true : p.kind === 'student' || p.kind === 'bully' ? p.friend > -20 : true;
       this.pose(r, p, { sit: sit || lunchSit, zombie: p.kind === 'zombie', happy, hit: p.hit > 0 ? p.hit : 0, y: floorY(p.x, p.z) });
+      r.root.visible = true;
+    }
+    for (const f of this.classmates) {
+      const v = f.view, c = f.char, id = `friend${f.id}`;
+      if (v.hid) continue;
+      const style = { none: 0, short: 0, spiky: 1, wavy: 2, curly: 2, afro: 2, ponytail: 3, long: 5 }[c.hair] ?? 0;
+      const r = this.rigFor({ id, kind: 'student', g: v.g, look: { skin: c.skin, hair: c.hairColor, hairStyle: style, shirt: c.shirtColor, pants: c.pantsColor, shoes: c.shoes, glasses: c.glasses !== 'none' } });
+      seen.add(id);
+      this.pose(r, { x: v.x, z: v.z, dir: Math.atan2(v.dx, v.dz), moving: v.mov, walk: v.walk, running: v.run, swing: 0 }, { sit: v.sit, y: floorY(v.x, v.z) });
       r.root.visible = true;
     }
     for (const [id, r] of this.rigs) if (!seen.has(id)) { this.scene.remove(r.root); this.rigs.delete(id); }
@@ -1005,10 +1034,10 @@ export class Renderer {
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h };
   }
   /** Head height of a person, for speech bubbles. */
-  headY(p: Person) {
+  headY(p: Pick<Person, 'kind'>) {
     const g = this.game;
     const kid = p.kind === 'student' || p.kind === 'bully';
-    return (kid ? g.scale : 1) * 2.05;
+    return (kid ? g.scale : 1) * 1.85;
   }
 
   dispose() {

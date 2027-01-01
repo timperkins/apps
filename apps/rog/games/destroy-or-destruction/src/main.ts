@@ -3,13 +3,17 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import './style.css';
 import { Sfx } from './audio';
 import { Ground, type Ctx, type Mode } from './ground';
+import { ROLES, teamOf, type Role } from './battle';
+import { Chase } from './chase';
 import { Input } from './input';
 import { gameFinished, gameStarted } from './lab';
 import { fresh, load, store, type UpgradeId } from './save';
+import { Lift } from './lift';
+import { Match } from './match';
 import { Post } from './post';
 import { Space, type Trip } from './space';
 import { deckLight } from './places';
-import { arena, BOSS_NAME, CRAWL, FINALE, GIANT, MASTER, PLANETS, planetLevel, raidAgain, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
+import { arena, BOSS_NAME, COLORS, CRAWL, FINALE, GIANT, MASTER, PLANETS, planetLevel, raidAgain, RAIDERS, RAIDS, UPGRADES, VALLEY, type GroundDef } from './story';
 import { Training } from './training';
 import { ICON, Ui } from './ui';
 
@@ -75,6 +79,13 @@ function next(): Promise<void> {
   const s = ctx.save;
   if (s.chapter === 'train') return change(training, () => (mode as Training).start());
   if (s.chapter === 'valley') return fight(VALLEY, afterValley, () => ui.say(MASTER, 'Robots are coming! Fight your way to your spaceship!', 6));
+  if (s.chapter === 'space' && s.raids > s.chases) {
+    return chase(s.chases, () => {
+      s.chases++;
+      store(s);
+      void next();
+    });
+  }
   if (s.chapter === 'space') return fly({ kind: 'raid', n: s.raids }, () => fight(RAIDS[s.raids], () => void afterRaid()));
   if (s.chapter === 'giant') return fly({ kind: 'giant' }, () => fight(GIANT, () => void afterChambu()));
   if (s.planets >= 10 && !s.finale) return fly({ kind: 'giant', again: true }, () => fight(FINALE, () => void afterFinale()));
@@ -87,7 +98,7 @@ function training(): Mode {
     freeze();
     const color = await ui.ask({
       title: 'Pick your lightsaber',
-      choices: [['#46e0ff', 'Blue'], ['#5aff5a', 'Green'], ['#b05aff', 'Purple'], ['#ffc22e', 'Yellow'], ['#ff5ab8', 'Pink']].map(([id, label]) => ({ id, label, color: id })),
+      choices: COLORS.filter((c) => !c.found).map(({ id, label }) => ({ id, label, color: id })),
     });
     sfx.ignite();
     ctx.save.color = color;
@@ -106,7 +117,7 @@ const savedRoom = (def: GroundDef) => (!replay && ctx.save.at?.level === def.tit
 /** Fighting for fun from the menu: the story doesn't move. */
 let replay = false;
 
-function fight(def: GroundDef, done: () => void, intro?: () => void, room = savedRoom(def), tries = 0): Promise<void> {
+function fight(def: GroundDef, done: () => void, intro?: () => void, room = savedRoom(def), tries = 0, quiet = false): Promise<void> {
   return change(
     () => {
       const g = new Ground(ctx, def, { room, extra: Math.min(4, tries) }); // one more heart after each knock-out
@@ -119,6 +130,7 @@ function fight(def: GroundDef, done: () => void, intro?: () => void, room = save
         ctx.save.at = { level: def.title, room: r };
         store(ctx.save);
       };
+      if (def.lift) g.onLift = () => void ride(def, done, tries);
       g.onDead = async () => {
         freeze();
         const pick = await ui.ask({
@@ -134,11 +146,60 @@ function fight(def: GroundDef, done: () => void, intro?: () => void, room = save
       return g;
     },
     () => {
-      (mode as Ground).start();
-      sfx.ignite();
+      if (!quiet) {
+        (mode as Ground).start();
+        sfx.ignite();
+      }
       intro?.();
     },
   );
+}
+
+/** The elevator between two rooms of a ship. */
+function ride(def: GroundDef, done: () => void, tries: number): Promise<void> {
+  return change(
+    () => {
+      const l = new Lift(ctx);
+      l.onDone = () => {
+        if (!replay) {
+          ctx.save.at = { level: def.title, room: def.lift! };
+          store(ctx.save);
+        }
+        void fight(def, done, undefined, def.lift, tries, true);
+      };
+      l.onDead = async () => {
+        freeze();
+        const pick = await ui.ask({
+          title: 'The elevator crashed!',
+          text: 'Press UP again and again, as fast as you can.',
+          choices: [{ id: 'again', label: 'Try again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
+        });
+        if (pick === 'again') void ride(def, done, tries);
+        else void title();
+      };
+      return l;
+    },
+    () => (mode as Lift).start(),
+  );
+}
+
+/** Speeder bikes, on the way to the next ship. */
+function chase(n: number, done: () => void): Promise<void> {
+  return change(() => {
+    const c = new Chase(ctx, n);
+    c.onDone = done;
+    c.onDead = async () => {
+      freeze();
+      const pick = await ui.ask({
+        title: 'You crashed!',
+        text: 'Steer around the trees, jump over the logs, and hold SHOOT behind a rider.',
+        choices: [{ id: 'again', label: 'Try again' }, { id: 'menu', label: 'Menu', cls: 'alt' }],
+      });
+      if (pick === 'again') void chase(n, done);
+      else void title();
+    };
+    return c;
+  });
 }
 
 function fly(trip: Trip, arrive: (i: number) => void): Promise<void> {
@@ -195,7 +256,7 @@ async function afterChambu() {
     text: 'You win two prizes.',
     choices: [
       { id: 'a', label: `${BOSS_NAME}'s gun`, text: 'Press GUN to shoot robots from far away.', icon: ICON.gun },
-      { id: 'b', label: 'Metal Cutter', text: 'Your lightsaber now cuts through metal and walls.', icon: ICON.hit },
+      { id: 'b', label: 'Metal Cutter', text: 'Your lightsaber now cuts through the thickest metal and walls.', icon: ICON.hit },
     ],
   });
   const how = await ui.ask({
@@ -223,6 +284,7 @@ async function afterPlanet(i: number) {
     return void next();
   }
   s.planets = i + 1;
+  if (s.planets === 10) s.color = 'rainbow';
   store(s);
   sfx.fanfare();
   gameFinished('win', s.planets);
@@ -260,6 +322,8 @@ async function afterFinale() {
 // ---------- menus ----------
 
 async function title() {
+  party?.leave();
+  party = undefined;
   replay = false;
   freeze();
   ui.hud(false);
@@ -273,8 +337,8 @@ async function title() {
     cls: 'title',
     keys: true,
     choices: started
-      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), ...(s.chapter === 'valley' ? [] : [{ id: 'arena', label: 'Arena', cls: 'alt' }]), { id: 'new', label: 'New game', cls: 'alt' }]
-      : [{ id: 'go', label: 'Play' }],
+      ? [{ id: 'go', label: 'Keep playing' }, ...(beaten() ? [{ id: 'raid', label: 'Raid a ship', cls: 'alt' }] : []), ...(s.chapter === 'valley' ? [] : [{ id: 'arena', label: 'Arena', cls: 'alt' }]), ...(beaten() ? [{ id: 'chase', label: 'Speeder chase', cls: 'alt' }] : []), { id: 'battle', label: 'Battle', cls: 'alt' }, { id: 'blade', label: 'Lightsaber', cls: 'alt' }, { id: 'new', label: 'New game', cls: 'alt' }]
+      : [{ id: 'go', label: 'Play' }, { id: 'battle', label: 'Battle', cls: 'alt' }],
   });
   if (pick === 'new') {
     const sure = await ui.ask({ title: 'Start over?', text: 'Your lightsaber and prizes will be gone.', choices: [{ id: 'no', label: 'No, keep them' }, { id: 'yes', label: 'Yes, start over', cls: 'red' }] });
@@ -282,11 +346,119 @@ async function title() {
     ctx.save = fresh();
     store(ctx.save);
   }
+  if (pick === 'blade') return void bladeMenu();
+  if (pick === 'battle') return void battleMenu();
   gameStarted();
+  if (pick === 'chase') {
+    replay = true;
+    return void chase(rides++, async () => {
+      freeze();
+      await ui.ask({ title: 'You caught them all!', choices: [{ id: 'go', label: 'Back to the menu' }] });
+      void title();
+    });
+  }
   if (pick === 'arena') return void playArena();
   if (pick === 'raid') return void raidMenu();
   if (ctx.save.chapter === 'train') await ui.crawl(CRAWL);
   void next();
+}
+
+// ---------- battles, with friends or bots ----------
+
+let party: Match | undefined;
+
+async function battleMenu() {
+  const pick = await ui.ask({
+    title: 'Battle',
+    text: 'Jedi against bad guys. Bots fill the empty places.',
+    choices: [
+      { id: 'bots', label: 'With bots', text: 'Start right away.', icon: ICON.hit },
+      { id: 'make', label: 'Make a room', text: 'Your friends join with a room number.', icon: ICON.force },
+      { id: 'join', label: 'Join a room', text: 'Type the number your friend sees.', icon: ICON.ship },
+      { id: 'back', label: 'Back', cls: 'alt' },
+    ],
+  });
+  if (pick === 'back') return void title();
+  if (pick === 'bots') return enter(new Match(ctx));
+  let code = '';
+  if (pick === 'join') {
+    const typed = await ui.askCode(4);
+    if (!typed) return void battleMenu();
+    code = typed;
+  }
+  ui.wait(pick === 'join' ? 'Joining...' : 'Making a room...');
+  try {
+    const net = await import('./net');
+    enter(new Match(ctx, await (code ? net.join(code) : net.host())));
+  } catch (err) {
+    console.warn(err);
+    const gone = (err as Error).name === 'NoRoom';
+    await ui.ask({
+      title: gone ? `There is no room ${code}` : 'That did not work',
+      text: gone ? 'Check the number with your friend and try again.' : code ? 'The two devices could not find each other. Try with both on the same Wi-Fi.' : 'Check your internet and try again.',
+      choices: [{ id: 'ok', label: 'Back' }],
+    });
+    void battleMenu();
+  }
+}
+
+function enter(m: Match) {
+  party = m;
+  let head = 'Who do you want to be?';
+  const icons: Partial<Record<Role, string>> = { jedi: ICON.hit, golden: ICON.gun, shield: ICON.block };
+  m.onLobby = () => {
+    if (m.busy || party !== m) return;
+    ui.lobby({
+      title: head,
+      code: m.net?.code,
+      note: m.host ? '' : m.going ? 'Your friends are in a battle.' : 'Waiting for your friend to press Start.',
+      players: m.players.map((p) => ({ name: p.name, what: ROLES[p.role].name, you: p.uid === m.uid, bad: teamOf(p.role) === 'bad' })),
+      roles: (['jedi', 'golden', 'shield'] as const).map((id) => ({ id, name: ROLES[id].name, text: ROLES[id].text, icon: icons[id]!, on: m.me?.role === id })),
+      start: m.host || m.going ? { label: m.host ? 'Start' : 'Jump in', act: () => m.start() } : undefined,
+      pick: (id) => m.pick(id as Role),
+      leave: () => void title(),
+    });
+  };
+  m.onStart = () => {
+    ui.closePanel();
+    gameStarted();
+    void change(() => {
+      const b = m.create();
+      b.onOver = (won, winner, score) => {
+        if (party !== m) return;
+        freeze();
+        ui.hud(false);
+        gameFinished(won ? 'win' : 'loss', score[winner]);
+        head = `${winner === 'jedi' ? 'The Jedi won' : 'The bad guys won'} ${score[winner]} to ${score[winner === 'jedi' ? 'bad' : 'jedi']}!`;
+        m.finish();
+      };
+      return b;
+    }, () => m.battle?.start());
+  };
+  m.onLost = () => {
+    freeze();
+    party = undefined;
+    void ui.ask({ title: 'The room is gone', text: 'Your friend left, or the connection stopped.', choices: [{ id: 'ok', label: 'Back to the menu' }] }).then(() => title());
+  };
+  m.onLobby();
+}
+
+/** Which chase the menu plays next. */
+let rides = 0;
+
+/** Every color found so far, and where the others are hidden. */
+async function bladeMenu() {
+  const s = ctx.save;
+  const has = (c: (typeof COLORS)[number]) => !c.found || s.crystals.includes(c.id) || (c.id === 'rainbow' && s.planets > 9);
+  const missing = COLORS.find((c) => !has(c));
+  s.color = await ui.ask({
+    title: 'Your lightsaber',
+    text: missing ? `You have ${COLORS.filter(has).length} of ${COLORS.length} colors. There is a crystal ${missing.found}.` : 'You found every color!',
+    choices: COLORS.map((c) => ({ id: c.id, label: c.label, color: c.id, off: !has(c), cls: c.id === s.color ? 'on' : '' })),
+  });
+  sfx.ignite();
+  store(s);
+  void title();
 }
 
 /** How many captains can be fought again. */
@@ -344,9 +516,13 @@ async function raidMenu() {
 const pauseBtn = document.querySelector<HTMLButtonElement>('#pause')!;
 async function pause() {
   if (paused || !input.enabled) return;
-  freeze();
+  // friends keep playing while this menu is open
+  if (party?.net) {
+    input.enabled = false;
+    input.reset();
+  } else freeze();
   pauseBtn.blur();
-  const pick = await ui.ask({ title: 'Paused', keys: true, choices: [{ id: 'go', label: 'Keep playing' }, { id: 'menu', label: 'Menu', cls: 'alt' }] });
+  const pick = await ui.ask({ title: party?.net ? 'Menu' : 'Paused', keys: true, choices: [{ id: 'go', label: 'Keep playing' }, { id: 'menu', label: party ? 'Leave' : 'Menu', cls: 'alt' }] });
   if (pick === 'menu') void title();
   else {
     input.enabled = true;
@@ -387,10 +563,11 @@ function frame(now: number) {
   const dt = Math.min(0.05, raw);
   step(dt);
   post.render(mode.scene, mode.camera);
-  // on a slow phone, draw fewer pixels, then skip the glow
+  // on a slow machine, skip the corner shadows, then draw fewer pixels, then skip the glow
   slow = raw > 0.028 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 2);
-  if (slow > 70 && (ratio > 1 || post.on)) {
-    if (ratio > 1) ratio = Math.max(1, ratio - 0.35);
+  if (slow > (post.deep ? 35 : 70) && (ratio > 1 || post.on)) {
+    if (post.deep) post.deep = false;
+    else if (ratio > 1) ratio = Math.max(1, ratio - 0.35);
     else post.on = false;
     slow = 0;
     size();
@@ -401,5 +578,5 @@ size();
 void title();
 if (import.meta.env.DEV && location.search.includes('step')) {
   // play-testing: the test script moves time itself
-  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get paused() { return paused; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
+  Object.assign(window, { game: { ctx, step, input, store, next, get mode() { return mode; }, get party() { return party; }, get paused() { return paused; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
 } else requestAnimationFrame(frame);

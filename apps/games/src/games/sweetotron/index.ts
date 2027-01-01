@@ -4,8 +4,9 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import {
-  CANDY_MOON, LINES, MAX_BUY, UPGRADES, WORKERS, affordable, crankValue, fmt, fresh, lineIncome, machinePrice, money, priceMany,
+  CANDY_MOON, LINES, MAX_BUY, UPGRADES, WORKERS, affordable, crankValue, fmt, fresh, lineIncome, machineIncome, machinePrice, money, priceMany,
   totalIncome, upgradeVisible, workerPrice, type State, type Upgrade, type WorkerId,
 } from './data';
 import { drawBot, drawCandy, drawGnome, drawMachine, drawTester } from './render';
@@ -109,7 +110,7 @@ const game: GameModule = {
           <button data-tab="workers">Workers</button>
           <button data-tab="ups">Upgrades <i class="sw-badge" hidden></i></button>
         </div>
-        <div class="sw-amt">Buy <button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button><small>Shift-click = Max</small></div>
+        <div class="sw-amt">Buy <button data-n="1" class="on">×1</button><button data-n="10">×10</button><button data-n="max">Max</button><small class="for-keys">Shift-click = Max</small></div>
         <div class="sw-list" data-list="machines"></div>
         <div class="sw-list" data-list="workers" hidden></div>
         <div class="sw-list" data-list="ups" hidden></div>
@@ -135,6 +136,12 @@ const game: GameModule = {
 
     let S: State = readSave() ?? fresh();
     const hadSave = S.made > 0;
+    const boost = clicker({
+      stage, thing: 'dollars', raider: { name: 'Candy thief', skin: '#ffd0b0', shirt: '#ff7ab8', legs: '#5a2f8a' },
+      have: () => S.money, made: () => S.made, perSec: () => perSec * mult(), perTap: () => crankValue(S, perSec) * mult() * boost.tapPower(),
+      earn: (n) => earn(n), lose: (n) => { S.money = Math.max(0, S.money - n); },
+      tap: () => crank(0), fmt: (n) => money(n).replace('$', ''),
+    });
     let perLine = lineIncome(S);
     let perSec = totalIncome(S);
     let buyN: number | 'max' = 1;
@@ -156,7 +163,7 @@ const game: GameModule = {
       perLine = lineIncome(S);
       perSec = totalIncome(S);
     };
-    const mult = () => (rushT > 0 ? RUSH_MULT : 1);
+    const mult = () => (rushT > 0 ? RUSH_MULT : 1) * boost.income();
     const earn = (n: number) => {
       S.money += n;
       S.made += n;
@@ -196,7 +203,7 @@ const game: GameModule = {
       canvas.height = Math.round(H * dpr);
       L.top = 62;
       L.floor = Math.max(44, Math.min(70, H * 0.11));
-      L.lh = Math.max(30, (H - L.top - L.floor) / N);
+      L.lh = Math.max(30, (H - L.top - L.floor) / Math.max(6, shownLanes()));
       L.mw = Math.max(60, Math.min(140, L.lh * 1.5));
       L.cw = Math.max(36, Math.min(90, L.lh * 1.05));
       L.beltX0 = 8 + L.mw;
@@ -228,7 +235,8 @@ const game: GameModule = {
     // ---------- the crank ----------
     const crank = (lane: number, x?: number, y?: number) => {
       if (!playing) return;
-      const v = crankValue(S, perSec) * mult();
+      const v = crankValue(S, perSec) * mult() * boost.tapPower();
+      boost.tapped();
       earn(v);
       S.cranks++;
       crankA[lane] += Math.PI * 0.7;
@@ -254,6 +262,7 @@ const game: GameModule = {
       sfx.buy();
       bounce[li] = 1;
       recompute();
+      if (S.machines[li] === n) layout();
       if (S.machines[li] === n) toast(`<b>${LINES[li].machine}!</b> It makes ${LINES[li].candy}s on its own.`);
       render(true);
     };
@@ -410,7 +419,7 @@ const game: GameModule = {
         <p>The candy factory that never stops. Click a machine to crank out candy, buy more machines, hire workers and launch the Candy Moon!</p>
         <button class="sw-big" data-o="play">${hadSave ? '▶ Continue' : '▶ Start the factory'}</button>
         <button class="sw-small" data-o="exit">Back to games</button>
-        <div class="sw-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–6</b> buy a machine · <b>Shift-click</b> buy as many as you can</div></div>`;
+        <div class="sw-keys"><span class="for-keys"><b>Click a machine</b> or <b>Space</b>: crank · <b>1–9</b> buy a machine · <b>Shift-click</b> buy as many as you can</span><span class="for-touch"><b>Tap a machine</b>: crank · <b>Max</b> buys as many as you can</span></div></div>`;
     };
     const showMenu = () => {
       over.hidden = false;
@@ -464,7 +473,7 @@ const game: GameModule = {
     });
     const giveAwayMoney = () => {
       const away = Math.min(AWAY_MAX, (Date.now() - S.savedAt) / 1000);
-      const v = (perSec + S.workers.gnome * crankValue(S, perSec, false)) * AWAY_RATE * away;
+      const v = (machineIncome(S) + S.workers.gnome * crankValue(S, perSec, false)) * AWAY_RATE * away;
       if (hadSave && away > 30 && v >= 1) {
         earn(v);
         toast(`While you were away your factory made <b>${money(v)}</b>!`, 5);
@@ -539,7 +548,7 @@ const game: GameModule = {
         e.preventDefault();
         const owned = S.machines.map((m, i) => (m || i === 0 ? i : -1)).filter((i) => i >= 0);
         crank(owned[(Math.random() * owned.length) | 0]);
-      } else if (!e.repeat && e.key >= '1' && e.key <= '6') buyMachine(Number(e.key) - 1, e.shiftKey);
+      } else if (!e.repeat && e.key >= '1' && e.key <= '9') buyMachine(Number(e.key) - 1, e.shiftKey);
     };
     addEventListener('keydown', onKey);
     const onHide = () => {
@@ -558,7 +567,7 @@ const game: GameModule = {
       c.fillStyle = '#ffeaf3';
       c.fillRect(0, 0, W, H);
       const shown = shownLanes();
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < Math.max(6, shown); i++) {
         const y = laneY(i);
         const l = LINES[i];
         const owned = S.machines[i];
@@ -716,6 +725,7 @@ const game: GameModule = {
       if (playing) {
         S.time += dt;
         earn(perSec * mult() * dt);
+        if (over.hidden) boost.step(dt);
         // gnomes pull the crank once a second each
         gnomeT += dt;
         if (gnomeT >= 1) {
@@ -812,6 +822,7 @@ const game: GameModule = {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      boost.stop();
       if (playing) {
         save();
         recordBest(GAME_ID, 'Most $ made', Math.floor(S.made));

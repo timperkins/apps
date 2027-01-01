@@ -78,7 +78,7 @@ export function drawTower(R: ModeHost, ctx: C, view: View, m: TowerMap, me: numb
   const tv = view.tower!;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const mine = view.players.find((p) => p.id === me);
-  const z = Math.min(W / (m.w * TILE), H / (11 * TILE));
+  const z = H > W ? W / (17 * TILE) : Math.min(W / (m.w * TILE), H / (11 * TILE));
   const vw = W / z, vh = H / z;
   let tx = mine?.x ?? R.cam.x, ty = (mine?.y ?? R.cam.y) - 60;
   const mw = m.w * TILE, mh = m.h * TILE;
@@ -187,10 +187,25 @@ export function drawTower(R: ModeHost, ctx: C, view: View, m: TowerMap, me: numb
   for (const r of arr(tv.tk)) { const q = arr(r); drawPickup(ctx, 'ticket', num(q[1]), num(q[2]) + 10, t); }
   for (const r of arr(tv.foes)) {
     const q = arr(r);
-    if (num(q[1])) drawEnemy(ctx, 'bat', num(q[2]), num(q[3]) + 14, t + num(q[0]), num(q[4]) > 0 ? 0 : Math.PI, false);
+    if (num(q[1]) === 2) drawEnemy(ctx, 'crawler', num(q[2]), num(q[3]), t + num(q[0]), num(q[4]) > 0 ? 0 : Math.PI, false);
+    else if (num(q[1])) drawEnemy(ctx, 'bat', num(q[2]), num(q[3]) + 14, t + num(q[0]), num(q[4]) > 0 ? 0 : Math.PI, false);
     else drawEnemy(ctx, 'glitchling', num(q[2]), num(q[3]), t + num(q[0]), num(q[4]) > 0 ? 0 : Math.PI, false);
   }
   for (const r of arr(tv.sh)) { const q = arr(r); drawShot(ctx, 'arrow', num(q[1]), num(q[2]) + 14, num(q[3]) > 0 ? 0 : Math.PI, t); }
+  for (const r of arr(tv.sp)) { const q = arr(r), x = num(q[1]), y = num(q[2]); ctx.fillStyle = 'rgba(255,63,180,.35)'; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ff7ac8'; ctx.beginPath(); ctx.arc(x, y, 7 + Math.sin(t * 12) * 1.5, 0, Math.PI * 2); ctx.fill(); }
+  // the twist: frosty ledges, or streaks of wind
+  if (m.twist === 1) {
+    ctx.fillStyle = 'rgba(190,240,255,.75)';
+    const y0 = Math.max(0, Math.floor((R.cam.y - vh / 2) / TILE)), y1 = Math.min(m.h - 1, Math.ceil((R.cam.y + vh / 2) / TILE));
+    for (let y = y0; y <= y1; y++) for (let x = 0; x < m.w; x++) if (m.t[y * m.w + x] === TT.plat) { ctx.fillRect(x * TILE, y * TILE, TILE, 5); if (hash2(x, y) < 0.4) ctx.fillRect(x * TILE + 8, y * TILE + 5, 4, 6 + hash2(y, x) * 8); }
+  } else if (m.twist === 3) {
+    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 26; i++) {
+      const y = R.cam.y - vh / 2 + hash2(i, 3) * vh, w = Math.sin(y / 420);
+      const x = (((hash2(i, 9) * mw + t * 420 * w) % mw) + mw) % mw;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - w * 60, y); ctx.stroke();
+    }
+  }
   // climbers
   const air = new Map(arr(tv.pl).map((r) => [num(arr(r)[0]), arr(r)]));
   for (const p of view.players) {
@@ -221,7 +236,7 @@ export function drawSnake(R: ModeHost, ctx: C, view: View, me: number, t: number
   const sv = view.snake!;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const mine = view.players.find((p) => p.id === me);
-  const z = Math.min(W / 1150, H / 680);
+  const z = H > W ? W / 620 : Math.min(W / 1150, H / 680);
   const k = 1 - Math.exp(-dt * 7);
   const tx = mine?.x ?? AW / 2, ty = mine?.y ?? AH / 2;
   if (Math.hypot(tx - R.cam.x, ty - R.cam.y) > 900) { R.cam.x = tx; R.cam.y = ty; }
@@ -250,6 +265,11 @@ export function drawSnake(R: ModeHost, ctx: C, view: View, me: number, t: number
   // pixels to eat
   for (const r of arr(sv.fd)) {
     const q = arr(r), c = num(q[3]), x = num(q[1]), y = num(q[2]);
+    if (c > 9) {
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.arc(x, y, 20 + Math.sin(t * 5) * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(['⭐', '❄️', '🎀'][c - 10] ?? '⭐', x, y + 1);
+      continue;
+    }
     if (c === 9) { star(ctx, x, y, 9 + Math.sin(t * 5 + x) * 1.5, '#ffe26a'); continue; }
     ctx.fillStyle = FOOD[c % 6];
     ctx.globalAlpha = 0.35; ctx.fillRect(x - 7, y - 7, 14, 14); ctx.globalAlpha = 1;
@@ -257,18 +277,18 @@ export function drawSnake(R: ModeHost, ctx: C, view: View, me: number, t: number
   }
   // glitch worms
   for (const r of arr(sv.wm)) {
-    const q = arr(r), boss = num(q[1]), hit = num(q[2]), g = arr(q[4]).map(num);
+    const q = arr(r), boss = num(q[1]) === 1, hunter = num(q[1]) === 2, hit = num(q[2]), g = arr(q[4]).map(num);
     const rad = boss ? 17 : 10;
     for (let i = g.length - 2; i >= 0; i -= 2) {
       const f = i / 2;
-      ctx.fillStyle = hit && Math.floor(t * 16) % 2 ? '#fff' : f % 2 ? '#1a0a24' : '#ff3fb4';
+      ctx.fillStyle = hit && Math.floor(t * 16) % 2 ? '#fff' : f % 2 ? '#1a0a24' : num(sv.fz) ? '#9ae4ff' : hunter ? '#ff8a2a' : '#ff3fb4';
       const jit = hash2(f, Math.floor(t * 10)) * 3;
       ctx.fillRect(g[i] - rad + jit, g[i + 1] - rad, rad * 2, rad * 2);
     }
     if (g.length >= 4) {
       const a = Math.atan2(g[1] - g[3], g[0] - g[2]);
       ctx.save(); ctx.translate(g[0], g[1]); ctx.rotate(a);
-      ctx.fillStyle = '#ff3fb4'; ctx.fillRect(-rad - 2, -rad - 2, rad * 2 + 4, rad * 2 + 4);
+      ctx.fillStyle = num(sv.fz) ? '#9ae4ff' : hunter ? '#ff8a2a' : '#ff3fb4'; ctx.fillRect(-rad - 2, -rad - 2, rad * 2 + 4, rad * 2 + 4);
       ctx.fillStyle = '#fff'; ctx.fillRect(rad * 0.1, -rad * 0.7, rad * 0.6, rad * 0.5); ctx.fillRect(rad * 0.1, rad * 0.2, rad * 0.6, rad * 0.5);
       ctx.fillStyle = '#1a0a24'; ctx.fillRect(rad * 0.4, -rad * 0.6, rad * 0.3, rad * 0.3); ctx.fillRect(rad * 0.4, rad * 0.3, rad * 0.3, rad * 0.3);
       ctx.restore();
@@ -287,7 +307,7 @@ export function drawSnake(R: ModeHost, ctx: C, view: View, me: number, t: number
     for (let i = g.length - 2; i >= 2; i -= 2) {
       const f = i / 2;
       const rad = 11 - Math.max(0, f - g.length / 2 + 6) * 0.6;
-      ctx.fillStyle = f % 2 ? h.c1 : h.c2;
+      ctx.fillStyle = boost === 2 ? `hsl(${(f * 30 + t * 400) % 360} 95% 65%)` : f % 2 ? h.c1 : h.c2;
       ctx.beginPath(); ctx.arc(g[i], g[i + 1], Math.max(5, rad), 0, Math.PI * 2); ctx.fill();
     }
     // the head: a little round hero face
@@ -312,7 +332,7 @@ export function drawSnake(R: ModeHost, ctx: C, view: View, me: number, t: number
   const ox = W - mw - 16, oy = H - mh - 16;
   ctx.fillStyle = 'rgba(6,4,20,.7)'; rr(ctx, ox - 6, oy - 6, mw + 12, mh + 12, 8); ctx.fill();
   ctx.strokeStyle = '#ff3fb4'; ctx.lineWidth = 1.5; ctx.strokeRect(ox, oy, mw, mh);
-  for (const r of arr(sv.wm)) { const g = arr(arr(r)[4]); ctx.fillStyle = '#ff3fb4'; ctx.fillRect(ox + num(g[0]) * s - 2.5, oy + num(g[1]) * s - 2.5, num(arr(r)[1]) ? 8 : 5, num(arr(r)[1]) ? 8 : 5); }
+  for (const r of arr(sv.wm)) { const g = arr(arr(r)[4]); ctx.fillStyle = '#ff3fb4'; ctx.fillRect(ox + num(g[0]) * s - 2.5, oy + num(g[1]) * s - 2.5, num(arr(r)[1]) === 1 ? 8 : 5, num(arr(r)[1]) === 1 ? 8 : 5); }
   for (const p of view.players) { ctx.fillStyle = p.id === me ? '#ffe26a' : HEROES[p.hero].c2; ctx.beginPath(); ctx.arc(ox + p.x * s, oy + p.y * s, p.id === me ? 4 : 3, 0, Math.PI * 2); ctx.fill(); }
 }
 
@@ -344,18 +364,20 @@ export function drawBreaker(R: ModeHost, ctx: C, view: View, me: number, t: numb
   ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('MY OWN GAME. DON\'T TOUCH! - Milo', FW - 30, FH - 22);
   ctx.textAlign = 'left';
-  ctx.fillText('level 1 (not done)', 90, 34);
+  ctx.fillText(`level ${num(bv.lv) || 1} ${num(bv.lv) > 1 ? '' : '(not done)'}`, 90, 34);
+  if (num(bv.net)) { ctx.strokeStyle = '#3ac46a'; ctx.lineWidth = 5; ctx.setLineDash([16, 8]); ctx.beginPath(); ctx.moveTo(0, FH - 6); ctx.lineTo(FW, FH - 6); ctx.stroke(); ctx.setLineDash([]); }
   // bricks, scribbled in crayon
   const bk = String(bv.bk ?? '');
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const v = Number(bk[r * COLS + c]) || 0;
     if (!v) continue;
     const x = BX0 + c * BRW, y = BY0 + r * BRH;
-    ctx.fillStyle = v >= 2 ? '#5a4a6a' : CRAYON[(r + c) % CRAYON.length];
+    ctx.fillStyle = v === 3 ? '#2a1a2e' : v === 4 ? '#ffe08a' : v === 2 ? '#5a4a6a' : CRAYON[(r + c) % CRAYON.length];
     ctx.fillRect(x + 3, y + 3, BRW - 6, BRH - 6);
     ctx.strokeStyle = 'rgba(40,30,40,.75)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x + 2, y + 3 + hash2(c, r) * 2); ctx.lineTo(x + BRW - 3, y + 2); ctx.lineTo(x + BRW - 2, y + BRH - 3); ctx.lineTo(x + 3, y + BRH - 2); ctx.closePath(); ctx.stroke();
-    if (v >= 2) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; for (let i = 8; i < BRW - 6; i += 10) { ctx.beginPath(); ctx.moveTo(x + i, y + 5); ctx.lineTo(x + i - 6, y + BRH - 5); ctx.stroke(); } }
+    if (v > 2) { ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v === 3 ? '💣' : '🎁', x + BRW / 2, y + BRH / 2 + 1); }
+    if (v === 2) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; for (let i = 8; i < BRW - 6; i += 10) { ctx.beginPath(); ctx.moveTo(x + i, y + 5); ctx.lineTo(x + i - 6, y + BRH - 5); ctx.stroke(); } }
   }
   // the Glitch Heart
   const hz = arr(bv.hz), hx = num(hz[0]), hp = num(hz[1]), hmax = num(hz[2]) || 1, hit = num(hz[3]);
@@ -386,6 +408,14 @@ export function drawBreaker(R: ModeHost, ctx: C, view: View, me: number, t: numb
     ctx.fillText('MILO\'S GAME v0.1', 0, 10);
     ctx.restore();
   }
+  for (const r of arr(bv.gd)) {
+    const q = arr(r), hp = num(q[2]);
+    ctx.save(); ctx.translate(num(q[0]), num(q[1])); ctx.rotate(t * 2);
+    ctx.fillStyle = ['#ffb0e0', '#ff7ac8', '#c8207e'][Math.max(0, Math.min(2, hp - 1))]; ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(16, 0); ctx.lineTo(0, 20); ctx.lineTo(-16, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  ctx.fillStyle = '#ff4a4a';
+  for (const r of arr(bv.ls)) ctx.fillRect(num(arr(r)[1]) - 2, num(arr(r)[2]) - 12, 4, 24);
   // sparks
   for (const r of arr(bv.spk)) {
     const q = arr(r), x = num(q[1]), y = num(q[2]);
@@ -397,10 +427,10 @@ export function drawBreaker(R: ModeHost, ctx: C, view: View, me: number, t: numb
   for (const r of arr(bv.dr)) {
     const q = arr(r), x = num(q[1]), y = num(q[2]), kind = num(q[3]);
     rr(ctx, x - 22, y - 11, 44, 22, 11);
-    ctx.fillStyle = kind === 0 ? '#ffd23f' : kind === 1 ? '#7affb0' : '#5ae8ff'; ctx.fill();
+    ctx.fillStyle = ['#ffd23f', '#7affb0', '#5ae8ff', '#ff8a8a', '#b8f0a0'][kind] ?? '#fff'; ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = INK; ctx.font = '900 14px Nunito, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(kind === 0 ? '🎟' : kind === 1 ? 'WIDE' : '×3', x, y + 1);
+    ctx.fillText(['🎟', 'WIDE', '×3', 'ZAP', 'NET'][kind] ?? '?', x, y + 1);
   }
   // paddles, with each hero standing behind theirs
   const pads = new Map(arr(bv.pd).map((r) => [num(arr(r)[0]), arr(r)]));

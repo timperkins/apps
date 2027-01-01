@@ -3,16 +3,18 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordResult } from '../../stats';
+import { nameTag, together } from '../../net/together';
+import { visits } from '../../net/visit';
 import {
-  N, TOOLS, WISHES, apply, count, idx, isGround, startIsland, surpriseIsland, walkable,
-  type Island, type ToolId,
+  N, TOOLS, WISHES, apply, count, idx, isGround, startIsland, surpriseIsland, walkable, moreWish, type MoreWish,
+  type Island, type ToolId, type Tile,
 } from './world';
 import { drawBlock, drawFoam, drawIslander, drawObj, drawToolIcon, drawWater, groundHeight, inDiamond, tileCenter, type Glow, type View } from './render';
 import { chime, isMuted, plop, setMuted, swish } from './audio';
 
 const SAVE = 'breezy-isle-v1';
 
-interface Save { isle: Island; night: boolean; wishes: string[]; tool: ToolId; won?: boolean }
+interface Save { isle: Island; night: boolean; wishes: string[]; tool: ToolId; won?: boolean; more?: MoreWish; extra?: number }
 
 interface Islander {
   fx: number; fy: number; tx: number; ty: number; p: number; wait: number;
@@ -42,9 +44,13 @@ const game: GameModule = {
     let isle: Island = saved?.isle ?? startIsland();
     let night = saved?.night ?? false;
     let wishes = new Set<string>(saved?.wishes ?? []);
+    /** The islanders' next wish once the first ones are done, and how many of those came true. */
+    let more: MoreWish | undefined = saved?.more;
+    let extra = saved?.extra ?? 0;
     let tool: ToolId = saved?.tool ?? 'house';
     let won = saved?.won ?? false;
     const undo: string[] = [];
+    let kept: Island | null = null; // your own island while you build on a friend's
 
     root.innerHTML = `
       <div class="bi">
@@ -105,7 +111,7 @@ const game: GameModule = {
     const stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.6, p: Math.random() * 6 }));
 
     function save() {
-      try { localStorage.setItem(SAVE, JSON.stringify({ isle, night, wishes: [...wishes], tool, won } satisfies Save)); } catch { /* ignore */ }
+      try { localStorage.setItem(SAVE, JSON.stringify({ isle: kept ?? isle, night, wishes: [...wishes], tool, won, more, extra } satisfies Save)); } catch { /* ignore */ }
     }
 
     function selectTool(t: ToolId) {
@@ -117,7 +123,7 @@ const game: GameModule = {
     function refreshButtons() {
       nightBtn.textContent = night ? '☀️' : '🌙';
       muteBtn.textContent = isMuted() ? '🔇' : '🔊';
-      wishCount.textContent = `${wishes.size}/${WISHES.length}`;
+      wishCount.textContent = more ? String(WISHES.length + extra) : `${wishes.size}/${WISHES.length}`;
     }
 
     let toastTimer = 0;
@@ -137,6 +143,7 @@ const game: GameModule = {
     }
 
     function checkWishes() {
+      if (kept) return; // wishes are for your own island
       const n = count(isle);
       let fresh = '';
       for (const w of WISHES) if (!wishes.has(w.id) && w.done(n, night)) { wishes.add(w.id); fresh = w.text; }
@@ -150,11 +157,23 @@ const game: GameModule = {
           confetti(W * 0.25, H * 0.4, 60); confetti(W * 0.75, H * 0.4, 60);
         } else toast(`⭐ Wish granted: ${fresh}!`);
       }
+      if (wishes.size === WISHES.length) {
+        if (more && n(more.k) >= more.need) {
+          extra++;
+          chime();
+          confetti(W / 2, H * 0.4, 50);
+          const was = more;
+          more = moreWish(n, was.k);
+          toast(`⭐ ${was.text}: done! Next wish: ${more.text}`, 4000);
+        }
+        more ??= moreWish(n);
+      }
       refreshButtons();
     }
 
     function renderWishes() {
-      panel.querySelector('ul')!.innerHTML = WISHES.map((w) => `<li class="${wishes.has(w.id) ? 'done' : ''}">${wishes.has(w.id) ? '⭐' : '☆'} ${w.text}</li>`).join('');
+      panel.querySelector('ul')!.innerHTML = WISHES.map((w) => `<li class="${wishes.has(w.id) ? 'done' : ''}">${wishes.has(w.id) ? '⭐' : '☆'} ${w.text}</li>`).join('')
+        + (more ? `<li>☆ <b>New wish:</b> ${more.text}</li>` : '');
     }
 
     // ---- islanders: one per house ----
@@ -247,8 +266,9 @@ const game: GameModule = {
       lastTile = i;
       const x = i % N, y = Math.floor(i / N);
       if (!apply(isle, x, y, tool)) return;
-      if (strokeSnap) { undo.push(strokeSnap); strokeSnap = null; }
+      if (strokeSnap && !kept) { undo.push(strokeSnap); strokeSnap = null; }
       const t = isle[i];
+      isles.edit([i, { g: t.g, o: t.o }]);
       if (tool !== 'erase' && !isGround(tool)) born[i] = time;
       if (tool === 'erase') swish();
       else plop(TOOLS.findIndex((d) => d.id === tool) + (noteN++ % 3) * 2);
@@ -275,6 +295,7 @@ const game: GameModule = {
     cv.addEventListener('pointermove', (e) => {
       const i = tileAt(e.offsetX, e.offsetY);
       hover = e.pointerType === 'mouse' ? i : -1;
+      spot = i;
       if (!painting) return;
       paintAt(i);
     });
@@ -288,6 +309,7 @@ const game: GameModule = {
     cv.addEventListener('pointerleave', () => { hover = -1; });
 
     function replaceIsland(next: Island, msg: string) {
+      if (notMine()) return;
       undo.push(JSON.stringify(isle));
       isle = next;
       born.fill(-10);
@@ -300,9 +322,11 @@ const game: GameModule = {
       toast(msg);
       checkWishes();
       save();
+      isles.push();
     }
 
     function doUndo() {
+      if (notMine()) return;
       const s = undo.pop();
       if (!s) { toast('Nothing to undo'); return; }
       isle = JSON.parse(s) as Island;
@@ -311,6 +335,7 @@ const game: GameModule = {
       swish();
       refreshButtons();
       save();
+      isles.push();
     }
 
     el.addEventListener('click', (e) => {
@@ -342,6 +367,69 @@ const game: GameModule = {
     window.addEventListener('keydown', onKey);
     const onResize = () => resize();
     window.addEventListener('resize', onResize);
+
+    // ---- friends: everyone has their own island, and can build on each other's ----
+    let spot = -1; // the last tile you pointed at
+    const GROUND = ['water', 'sand', 'grass', 'path'];
+    const cleanTile = (t: Tile): Tile => ({
+      g: GROUND.includes(t?.g) ? t.g : 'water',
+      o: t?.o && !GROUND.includes(t.o.k) && TOOLS.some((d) => d.id === t.o!.k && d.group !== 'erase') ? { k: t.o.k, v: Number(t.o.v) || 0 } : null,
+    });
+    const friends = together<{ b: number; i: number }>(root, {
+      game: 'breezy-isle', unit: ' 🏠', mix: (_a, b) => b,
+      onChange: () => { friends.playing(true); isles.check(); },
+    });
+    friends.playing(true);
+    const isles = visits<{ b: number; i: number }, Island, [number, Tile]>(friends, {
+      icon: '🏝️', what: 'island',
+      pack: () => kept ?? isle,
+      show: (b) => {
+        if (!Array.isArray(b) || b.length !== N * N) return false;
+        kept ??= isle;
+        swap(b.map(cleanTile));
+        return true;
+      },
+      home: () => { if (kept) swap(kept); kept = null; },
+      edit: (e, own) => {
+        const i = Number(e?.[0]);
+        if (!Array.isArray(e) || !Number.isInteger(i) || i < 0 || i >= N * N) return;
+        const on = own && kept ? kept : isle, had = on[i].o?.k;
+        on[i] = cleanTile(e[1]);
+        if (on === isle) {
+          if (on[i].o && on[i].o!.k !== had) { born[i] = time; plop(4); }
+          syncIslanders();
+          if (!painting) fitGoal();
+        }
+        if (own) { checkWishes(); save(); }
+      },
+    });
+    function swap(next: Island) {
+      isle = next;
+      born.fill(-10);
+      for (let i = 0; i < N * N; i++) if (isle[i].o) born[i] = time + ((i % N) + Math.floor(i / N)) * 0.02;
+      islanders = []; painting = false; strokeSnap = null; spot = -1; hover = -1;
+      syncIslanders(); fitGoal(); swish();
+      hintEl.classList.add('gone');
+    }
+    function notMine() {
+      if (!kept) return false;
+      toast(`This is ${isles.owner}’s island. Tap 🏠 to go back to yours first.`);
+      return true;
+    }
+    function drawFriends() {
+      let houses = 0;
+      for (const t of kept ?? isle) if (t.o?.k === 'house') houses++;
+      friends.score(houses);
+      friends.share({ b: isles.board, i: spot });
+      for (const f of friends.others()) {
+        const v = f.view;
+        if (!v || v.b !== isles.board || !isle[v.i]) continue;
+        const { cx, cy } = tileCenter(view, v.i % N, Math.floor(v.i / N), groundHeight(isle[v.i].g)), u = view.u;
+        ctx.beginPath(); ctx.moveTo(cx, cy - u / 4); ctx.lineTo(cx + u / 2, cy); ctx.lineTo(cx, cy + u / 4); ctx.lineTo(cx - u / 2, cy); ctx.closePath();
+        ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.stroke();
+        nameTag(ctx, f, cx, cy - u * 0.3);
+      }
+    }
 
     // ---- drawing ----
     function draw() {
@@ -474,6 +562,7 @@ const game: GameModule = {
         ctx.fillRect(g.x - g.r, g.y - g.r, g.r * 2, g.r * 2);
       }
       ctx.globalCompositeOperation = 'source-over';
+      drawFriends();
     }
 
     function backOut(k: number) {
@@ -515,6 +604,8 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      save();
+      friends.close();
       clearTimeout(toastTimer);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);

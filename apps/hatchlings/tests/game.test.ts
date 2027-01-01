@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aiMove, canUse, fighterFromCard, playTurn, winner, type Fighter, type Side } from '../src/battle';
+import { isBoss, landOf, QUESTS, questMonster } from '../src/quest';
 import { BATTLE_LEVEL, cantBattle, cleanCard, elementMult, gainXp, mulberry, newMonster, randomLook, tickCare, toCard, wildMonster, xpToNext } from '../src/monster';
 
 const mon = (level = 3, element: 'ember' | 'leaf' | 'zap' | 'splash' = 'ember') => {
@@ -115,5 +116,26 @@ describe('cards from other devices', () => {
     expect(c!.stats.atk).toBe(1);
     expect(c!.look.hue).toBe(359);
     expect(cleanCard({ element: 'lava' })).toBeNull();
+  });
+});
+
+describe('the adventure', () => {
+  it('has the same monster every time, getting stronger, with a boss at the end of each land', () => {
+    for (let n = 0; n < QUESTS; n++) {
+      const m = questMonster(n);
+      expect(questMonster(n)).toMatchObject({ name: m.name, level: m.level, look: m.look });
+      if (n) expect(m.level).toBeGreaterThanOrEqual(questMonster(n - 1).level);
+      if (isBoss(n)) expect(m.name).toBe(landOf(n).boss);
+    }
+  });
+
+  it('new moves need their level, and a slurp heals', () => {
+    const fs: Record<Side, Fighter> = { a: fighterFromCard(toCard(mon(15))), b: fighterFromCard(toCard(mon(9))) };
+    expect(canUse(fs.b, 'double')).toBe(false);
+    fs.a.hp = 20;
+    fs.b.atk = 1;
+    const ev = playTurn(fs, { a: 'slurp', b: 'guard' }, mulberry(3));
+    expect(ev.find((e) => e.move === 'slurp')!.heal).toBeGreaterThan(0);
+    expect(canUse(fs.a, 'slurp')).toBe(false);
   });
 });

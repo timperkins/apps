@@ -1,12 +1,13 @@
-// The three kitchen tracks. Each one is a closed loop through waypoints, smoothed into evenly spaced
+import type { Stage } from '../../../shared/levels';
+
+// The toy car tracks, all round the house. Each one is a closed loop through waypoints, smoothed into evenly spaced
 // points, plus the puddles, zoom pads and kitchen things on it. Everything comes from fixed seeds,
 // so every device in a race builds the same track.
 
 export const ROAD = 180; // road width, in world units
-export const LAPS = 3;
 const SPACING = 8;
 
-export type Theme = 'floor' | 'table' | 'counter';
+export type Theme = 'floor' | 'table' | 'counter' | 'bath' | 'rug' | 'grass' | 'ice';
 export type HazardKind = 'slip' | 'slow' | 'boost';
 export type PropKind =
   | 'block'
@@ -42,18 +43,37 @@ export interface Prop {
   spin: number;
 }
 
-export interface TrackInfo {
+export interface TrackInfo extends Stage {
   id: number;
-  name: string;
   emoji: string;
   theme: Theme;
+  laps: number;
+  /** How fast the slowest and the fastest computer car can be (1 is as fast as you). */
+  bots: [number, number];
+  /** What lies on the road, picked at random from this list. */
+  road: (HazardKind | 'prop')[];
+  /** Big things that roll back and forth across the road. */
+  rollers: number;
+  /** How well tires hold (1 is normal). */
+  grip: number;
 }
 
+const PLAIN: TrackInfo['road'] = ['slip', 'slow', 'boost', 'boost', 'prop'];
 export const TRACKS: TrackInfo[] = [
-  { id: 0, name: 'Kitchen Floor', emoji: '🏠', theme: 'floor' },
-  { id: 1, name: 'Breakfast Table', emoji: '🥞', theme: 'table' },
-  { id: 2, name: 'Countertop Dash', emoji: '🧂', theme: 'counter' },
+  { id: 0, name: 'Kitchen Floor', note: 'Come 1st or 2nd to open the next race.', emoji: '🏠', theme: 'floor', laps: 3, bots: [0.8, 0.9], road: PLAIN, rollers: 0, grip: 1 },
+  { id: 1, name: 'Breakfast Table', note: 'Tight bends between the plates.', emoji: '🥞', theme: 'table', laps: 3, bots: [0.82, 0.92], road: PLAIN, rollers: 0, grip: 1 },
+  { id: 2, name: 'Countertop Dash', note: 'Long straights. Full speed!', emoji: '🧂', theme: 'counter', laps: 3, bots: [0.82, 0.94], road: PLAIN, rollers: 0, grip: 1 },
+  { id: 3, name: 'Bathroom Splash', note: 'Soapy water everywhere.', emoji: '🛁', theme: 'bath', laps: 3, bots: [0.82, 0.93], road: ['slip', 'slip', 'slip', 'boost', 'prop'], rollers: 0, grip: 0.8 },
+  { id: 4, name: 'Bedroom Rug', note: 'Balls roll across the road!', emoji: '🧸', theme: 'rug', laps: 3, bots: [0.83, 0.94], road: ['boost', 'boost', 'prop', 'slow'], rollers: 4, grip: 1 },
+  { id: 5, name: 'Midnight Snack', note: 'Lights off. Follow your headlights.', mood: 'night', emoji: '🌙', theme: 'floor', laps: 4, bots: [0.82, 0.93], road: PLAIN, rollers: 0, grip: 1 },
+  { id: 6, name: 'Rainy Picnic', note: 'Out in the wet grass.', mood: 'rain', emoji: '🧺', theme: 'grass', laps: 4, bots: [0.84, 0.95], road: ['slip', 'slow', 'boost', 'prop'], rollers: 3, grip: 0.75 },
+  { id: 7, name: 'Syrup Swamp', note: 'Sticky puddles. Take the long way round them.', emoji: '🍯', theme: 'table', laps: 4, bots: [0.84, 0.95], road: ['slow', 'slow', 'slow', 'boost', 'boost'], rollers: 2, grip: 1 },
+  { id: 8, name: 'Freezer Run', note: 'Ice. Turn early and slide.', mood: 'snow', emoji: '🧊', theme: 'ice', laps: 4, bots: [0.84, 0.95], road: ['slip', 'boost', 'prop'], rollers: 2, grip: 0.42 },
+  { id: 9, name: 'Grand House Prix', note: 'Five laps against the fastest cars.', mood: 'dusk', emoji: '🏆', theme: 'counter', laps: 5, bots: [0.85, 0.96], road: ['slip', 'slow', 'boost', 'boost', 'prop'], rollers: 5, grip: 0.95 },
 ];
+
+/** Laps in the race being driven. */
+export let LAPS = TRACKS[0].laps;
 
 const POINTS: [number, number][][] = [
   [
@@ -98,12 +118,30 @@ const POINTS: [number, number][][] = [
     [400, 1800],
     [150, 1050],
   ],
+  // bathroom: round the tub and back past the sink
+  [[400, 500], [1000, 300], [1700, 450], [2100, 300], [2600, 600], [2450, 1100], [1900, 1000], [1500, 1350], [2000, 1750], [1400, 2050], [800, 1800], [900, 1250], [350, 1050]],
+  // bedroom: a big figure without a crossing
+  [[350, 350], [1100, 450], [1800, 280], [2600, 400], [2750, 1000], [2300, 1350], [2650, 1800], [2100, 2100], [1500, 1750], [1650, 1150], [1050, 1000], [900, 1650], [400, 1850], [200, 1100]],
+  // midnight: quick zigzags
+  [[300, 350], [900, 500], [1400, 250], [1900, 520], [2450, 300], [2700, 900], [2250, 1200], [2650, 1650], [2000, 1850], [1550, 1450], [1050, 1800], [450, 1650], [650, 1100], [230, 850]],
+  // picnic: wide sweeping bends
+  [[500, 300], [1500, 250], [2300, 550], [2900, 350], [3200, 1000], [2700, 1500], [2000, 1250], [1500, 1700], [2100, 2150], [1300, 2400], [500, 2100], [750, 1450], [250, 900]],
+  // syrup: long lanes side by side
+  [[350, 300], [1500, 330], [2600, 300], [2850, 700], [2500, 1000], [1500, 900], [1150, 1250], [1500, 1550], [2500, 1500], [2850, 1850], [2500, 2150], [900, 2100], [400, 1700], [700, 1150], [250, 750]],
+  // freezer: gentle, so you can hold the slide
+  [[500, 400], [1500, 250], [2500, 450], [2900, 1100], [2400, 1750], [1700, 1500], [1100, 1900], [400, 1650], [200, 1000]],
+  // the grand prix: everything
+  [[400, 350], [1300, 250], [1700, 650], [2300, 300], [3200, 350], [3450, 950], [2900, 1200], [3300, 1700], [2800, 2250], [2200, 1900], [2350, 1350], [1700, 1200], [1450, 1750], [1700, 2300], [900, 2400], [300, 2050], [700, 1500], [250, 1000]],
 ];
 
 const PROPS: Record<Theme, PropKind[]> = {
   floor: ['block', 'block', 'ball', 'bowl', 'apple', 'orange'],
   table: ['plate', 'mug', 'apple', 'donut', 'cookie', 'salt', 'orange'],
   counter: ['egg', 'lemon', 'tomato', 'can', 'mug', 'salt'],
+  bath: ['ball', 'mug', 'can', 'ball', 'bowl'],
+  rug: ['block', 'block', 'ball', 'block', 'cookie'],
+  grass: ['apple', 'orange', 'plate', 'lemon', 'tomato', 'cookie'],
+  ice: ['can', 'egg', 'lemon', 'orange', 'bowl'],
 };
 const PROP_R: Record<PropKind, [number, number]> = {
   block: [28, 36],
@@ -145,13 +183,17 @@ export class Track {
   readonly length: number;
   readonly hazards: Hazard[] = [];
   readonly props: Prop[] = [];
+  /** Things rolling across the road: the prop that moves, where it crosses, and its beat. */
+  readonly rollers: { p: Prop; i: number; beat: number }[] = [];
   readonly minX: number;
   readonly minY: number;
   readonly maxX: number;
   readonly maxY: number;
 
   constructor(id: number) {
+    id = Math.floor(Number(id) || 0);
     this.info = TRACKS[((id % TRACKS.length) + TRACKS.length) % TRACKS.length];
+    LAPS = this.info.laps;
     const pts = POINTS[this.info.id];
     // a fine Catmull-Rom curve through the waypoints...
     const fine: [number, number][] = [];
@@ -221,7 +263,7 @@ export class Track {
 
     const r = rng(1000 + this.info.id * 7919);
     // puddles, zoom pads and a few things on the road, never right after the start line
-    const kinds: (HazardKind | 'prop')[] = ['slip', 'slow', 'boost', 'boost', 'prop'];
+    const kinds = this.info.road;
     let s = 520;
     while (s < total - 360) {
       const i = Math.floor(s / step);
@@ -251,6 +293,23 @@ export class Track {
       if (this.distToRoad(x, y) > ROAD / 2 + pr + 20)
         this.props.push({ x, y, r: pr, kind, color: TOY_COLORS[Math.floor(r() * TOY_COLORS.length)], spin: r() * 6.28 });
       s += 160 + r() * 200;
+    }
+    // big things that roll across, spread round the lap
+    for (let k = 0; k < this.info.rollers; k++) {
+      const list = PROPS[this.info.theme].filter(p => ['ball', 'orange', 'lemon', 'tomato', 'apple', 'can'].includes(p));
+      const p: Prop = { x: 0, y: 0, r: 36, kind: list[k % list.length], color: TOY_COLORS[k % TOY_COLORS.length], spin: 0 };
+      this.props.push(p);
+      this.rollers.push({ p, i: Math.floor((this.n * (k + 0.7)) / (this.info.rollers + 0.4)), beat: r() * 6.28 });
+    }
+    this.roll(0);
+  }
+
+  /** Moves the rolling things to where they are at race time t. The same on every device. */
+  roll(t: number) {
+    for (const o of this.rollers) {
+      const off = Math.sin(t * 0.8 + o.beat) * ROAD * 0.85;
+      [o.p.x, o.p.y] = this.at(o.i, off);
+      o.p.spin = off / o.p.r;
     }
   }
 

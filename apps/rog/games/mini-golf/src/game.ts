@@ -1,7 +1,11 @@
+import { write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
+import { bevel, fillOf, finish, glow, puff, shadow, sphere } from '../../../shared/real';
 import {
   BALL_R,
   BLADE_W,
   Ball,
+  COURSE,
   CUP_R,
   H,
   HOLES,
@@ -391,18 +395,12 @@ export class Round {
     this.oy = top + (ch - top - PAD - H * this.scale) / 2;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // backdrop
-    const g = ctx.createLinearGradient(0, 0, 0, ch);
-    g.addColorStop(0, '#16243b');
-    g.addColorStop(1, '#2b1640');
-    ctx.fillStyle = g;
+    // rough grass around the course, with the shade of trees swaying over it
+    ctx.fillStyle = COURSE.turf === 'grass' ? fillOf(ctx, 'leaves', 0, 0, 170) : COURSE.turf === 'snow' ? fillOf(ctx, 'snow', 0, 0, 170, '#b9c6d6') : fillOf(ctx, 'sand', 0, 0, 170, '#b98f5a');
     ctx.fillRect(0, 0, cw, ch);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let i = 0; i < 40; i++) {
-      const x = (i * 97.3) % cw,
-        y = (i * 211.7) % ch;
-      ctx.beginPath();
-      ctx.arc(x, y, (i % 3) + 1, 0, Math.PI * 2);
-      ctx.fill();
+    for (let i = 0; i < 26; i++) {
+      const side = i % 2 ? cw - ((i * 31) % 70) : (i * 43) % 70;
+      puff(ctx, side + Math.sin(this.holeT * 0.6 + i) * 6, (i * 97) % ch, 60 + ((i * 29) % 60), '#060a04', 0.4);
     }
     ctx.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, dpr * this.ox, dpr * this.oy);
     this.drawHole();
@@ -417,6 +415,8 @@ export class Round {
     }
     ctx.globalAlpha = 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(ctx, cw, ch);
+    weather(ctx, cw, ch, this.holeT, COURSE.mood, 0, 0.6);
     this.drawBanner(cw, ch);
   }
 
@@ -427,19 +427,39 @@ export class Round {
     else ctx.roundRect(s.x, s.y, s.w, s.h, 6);
   }
 
+  /** The shadow a lip of turf throws into a pit. */
+  private sunk(s: Rect | Circle) {
+    const ctx = this.ctx;
+    ctx.save();
+    this.shape(s);
+    ctx.clip();
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetX = 5;
+    ctx.shadowOffsetY = 7;
+    ctx.strokeStyle = '#2b3a1a';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawHole() {
     const ctx = this.ctx,
       h = this.hole,
       t = this.holeT;
-    // fairway
+    // fairway: short mown turf, sunk a little so its walls throw a shadow on it
     ctx.save();
     ctx.beginPath();
     h.outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.closePath();
-    ctx.fillStyle = '#3aa64a';
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = COURSE.turf === 'grass' ? fillOf(ctx, 'grass', 0, 0, 70) : COURSE.turf === 'snow' ? fillOf(ctx, 'grass', 0, 0, 70, '#9fb8b0') : fillOf(ctx, 'grass', 0, 0, 70, '#a59a4e');
     ctx.fill();
+    ctx.shadowColor = 'transparent';
     ctx.clip();
-    ctx.fillStyle = '#44b554';
+    ctx.fillStyle = 'rgba(190,220,120,0.13)';
     for (let y = -W; y < H + W; y += 40) {
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -451,8 +471,9 @@ export class Round {
     // ground types
     for (const s of h.sand ?? []) {
       this.shape(s);
-      ctx.fillStyle = '#ecd28c';
+      ctx.fillStyle = fillOf(ctx, 'sand', 0, 0, 90);
       ctx.fill();
+      this.sunk(s);
       ctx.fillStyle = 'rgba(160,120,50,0.25)';
       for (let i = 0; i < 14; i++) {
         const [px, py] = 'r' in s ? [s.x + Math.cos(i * 2.4) * s.r * 0.6, s.y + Math.sin(i * 2.4) * s.r * 0.6] : [s.x + ((i * 37) % s.w), s.y + ((i * 23) % s.h)];
@@ -461,7 +482,7 @@ export class Round {
     }
     for (const s of h.ice ?? []) {
       this.shape(s);
-      ctx.fillStyle = '#c4ecff';
+      ctx.fillStyle = fillOf(ctx, 'ice', 0, 0, 140);
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 2;
@@ -476,10 +497,16 @@ export class Round {
     }
     for (const s of h.water ?? []) {
       this.shape(s);
-      ctx.fillStyle = '#2f86dc';
+      const [wt, wb] = 'r' in s ? [s.y - s.r, s.y + s.r] : [s.y, s.y + s.h];
+      const wg = ctx.createLinearGradient(0, wt, 0, wb);
+      wg.addColorStop(0, '#7fa7ab');
+      wg.addColorStop(0.35, '#2f6470');
+      wg.addColorStop(1, '#12323c');
+      ctx.fillStyle = wg;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 2;
+      this.sunk(s);
+      ctx.strokeStyle = 'rgba(235,245,240,0.22)';
+      ctx.lineWidth = 1.2;
       const cx = 'r' in s ? s.x : s.x + s.w / 2,
         cy = 'r' in s ? s.y : s.y + s.h / 2;
       for (let i = 0; i < 3; i++) {
@@ -577,28 +604,34 @@ export class Round {
 
     // walls and blocks
     for (const b of h.blocks ?? []) {
-      ctx.fillStyle = '#8b5a2b';
+      shadow(ctx, b.x + b.w / 2 + 6, b.y + b.h / 2 + 9, b.w * 0.62, b.h * 0.62 + 6, 0.8);
+      ctx.fillStyle = fillOf(ctx, 'wood', b.x, b.y, 60);
       ctx.beginPath();
       ctx.roundRect(b.x, b.y, b.w, b.h, 3);
       ctx.fill();
-      ctx.strokeStyle = '#5a3818';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      bevel(ctx, b.x, b.y, b.w, b.h);
     }
     ctx.lineJoin = 'round';
     ctx.beginPath();
     h.outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.closePath();
-    ctx.strokeStyle = '#6b3f1a';
+    // timber edging: shadow side, grain, and a sunlit rim
+    ctx.strokeStyle = '#1d120a';
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    ctx.strokeStyle = fillOf(ctx, 'wood', 0, 0, 80);
     ctx.lineWidth = 10;
     ctx.stroke();
-    ctx.strokeStyle = '#b77a3f';
-    ctx.lineWidth = 4;
+    ctx.save();
+    ctx.translate(-1.5, -2);
+    ctx.strokeStyle = 'rgba(255,226,176,0.4)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.restore();
 
     for (const lp of h.loops ?? []) {
       const rg = ctx.createConicGradient(t * 2, lp.x, lp.y);
-      ['#ff5a5f', '#ffd23f', '#7ae15a', '#3ec1ff', '#c77dff', '#ff5a5f'].forEach((col, i) => rg.addColorStop(i / 5, col));
+      ['#6d7379', '#d9dde0', '#8a9096', '#f2f4f5', '#7a8086', '#6d7379'].forEach((col, i) => rg.addColorStop(i / 5, col));
       ctx.strokeStyle = 'rgba(0,0,0,0.35)';
       ctx.lineWidth = 22;
       ctx.beginPath();
@@ -627,17 +660,16 @@ export class Round {
     for (const b of h.bumpers ?? []) {
       const hit = this.bumpT.get(b) ?? 0;
       const r = b.r * (1 + hit * 0.8);
-      ctx.fillStyle = '#ff4fb0';
+      shadow(ctx, b.x + 5, b.y + 8, r * 1.15, r * 1.1, 0.8);
+      if (hit) glow(ctx, b.x, b.y, r * 2.4, '#ff6a50', 0.9);
+      ctx.fillStyle = '#a8231c';
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff';
+      sphere(ctx, b.x, b.y, r);
+      ctx.strokeStyle = '#c9cdd0';
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.fillStyle = '#ffd1ee';
-      ctx.beginPath();
-      ctx.arc(b.x - r * 0.3, b.y - r * 0.3, r * 0.3, 0, Math.PI * 2);
-      ctx.fill();
     }
     // moving walls
     for (const m of h.movers ?? []) {
@@ -645,10 +677,10 @@ export class Round {
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(r.x, r.y, r.w, r.h, 4);
-      ctx.fillStyle = '#e8463a';
+      ctx.fillStyle = '#a5281f';
       ctx.fill();
       ctx.clip();
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#d8d4cb';
       for (let x = r.x - 20; x < r.x + r.w + 20; x += 20) {
         ctx.beginPath();
         ctx.moveTo(x, r.y + r.h);
@@ -657,8 +689,9 @@ export class Round {
         ctx.lineTo(x + 8, r.y + r.h);
         ctx.fill();
       }
+      bevel(ctx, r.x, r.y, r.w, r.h, 0.35, 0.55);
       ctx.restore();
-      ctx.strokeStyle = '#7a1a12';
+      ctx.strokeStyle = '#3d0f0a';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(r.x, r.y, r.w, r.h, 4);
@@ -671,20 +704,27 @@ export class Round {
         const a = bladeAngle(w, i, t);
         const ex = w.x + Math.cos(a) * w.arm,
           ey = w.y + Math.sin(a) * w.arm;
-        ctx.strokeStyle = '#5a2a12';
-        ctx.lineWidth = BLADE_W + 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.lineWidth = BLADE_W + 6;
+        ctx.beginPath();
+        ctx.moveTo(w.x + 8, w.y + 12);
+        ctx.lineTo(ex + 8, ey + 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#2e1a0e';
+        ctx.lineWidth = BLADE_W + 2;
         ctx.beginPath();
         ctx.moveTo(w.x, w.y);
         ctx.lineTo(ex, ey);
         ctx.stroke();
-        ctx.strokeStyle = i % 2 ? '#fff4d6' : '#e8463a';
+        ctx.strokeStyle = fillOf(ctx, 'wood', ex, ey, 50, i % 2 ? '#fff4e0' : '#c86a58');
         ctx.lineWidth = BLADE_W;
         ctx.stroke();
       }
-      ctx.fillStyle = '#ffd23f';
+      ctx.fillStyle = '#b08a3a';
       ctx.beginPath();
       ctx.arc(w.x, w.y, 10, 0, Math.PI * 2);
       ctx.fill();
+      sphere(ctx, w.x, w.y, 10);
       ctx.strokeStyle = '#5a2a12';
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -734,12 +774,10 @@ export class Round {
       ctx.beginPath();
       ctx.arc(o.x, o.y, BALL_R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      sphere(ctx, o.x, o.y, BALL_R);
       ctx.globalAlpha = 0.9;
       ctx.fillStyle = '#fff';
-      ctx.fillText(o.name, o.x, o.y - BALL_R - 3);
+      write(ctx, o.name, o.x, o.y - BALL_R - 3);
     }
     ctx.globalAlpha = 1;
     const b = this.ball;
@@ -747,17 +785,26 @@ export class Round {
     // up in a loop the ball rides high: bigger, with its shadow below
     let lift = 0;
     if (b.loopT >= 0) lift = Math.sin(b.loopT * Math.PI) * 10;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(b.x + 2 + lift * 0.4, b.y + 3 + lift, BALL_R, BALL_R * 0.7, 0, 0, Math.PI * 2);
-    ctx.fill();
+    shadow(ctx, b.x + 4 + lift * 0.4, b.y + 5 + lift, BALL_R * 1.25, BALL_R, 0.85);
     const r = BALL_R * (1 + lift / 25);
     ctx.fillStyle = '#fff';
     ctx.beginPath();
     ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
     ctx.fill();
+    // dimples, then the light
+    ctx.fillStyle = 'rgba(70,80,90,0.28)';
+    for (let i = 0; i < 19; i++) {
+      const a = i * 2.4 + b.x * 0.05,
+        d = Math.sqrt(i / 19) * r * 0.86;
+      ctx.beginPath();
+      ctx.arc(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    sphere(ctx, b.x, b.y, r, 0.8);
     ctx.strokeStyle = this.me.color;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r + 1.4, 0, Math.PI * 2);
     ctx.stroke();
     if (this.canAim() && !this.aim) {
       // a gentle pulse says "your turn"
@@ -813,15 +860,15 @@ export class Round {
     ctx.lineWidth = 7;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const y = ch * 0.42;
-    ctx.strokeText(bn.text, cw / 2, y);
+    write(ctx, bn.text, cw / 2, y, undefined, 'stroke');
     ctx.fillStyle = bn.color;
-    ctx.fillText(bn.text, cw / 2, y);
+    write(ctx, bn.text, cw / 2, y);
     if (bn.sub) {
       ctx.font = `700 ${size * 0.5}px system-ui, sans-serif`;
       ctx.lineWidth = 5;
-      ctx.strokeText(bn.sub, cw / 2, y + size * 0.85);
+      write(ctx, bn.sub, cw / 2, y + size * 0.85, undefined, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(bn.sub, cw / 2, y + size * 0.85);
+      write(ctx, bn.sub, cw / 2, y + size * 0.85);
     }
     ctx.globalAlpha = 1;
   }

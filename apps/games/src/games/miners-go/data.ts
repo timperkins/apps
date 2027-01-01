@@ -81,12 +81,19 @@ export const STATUE_SAME = 10;
 /** A visitor comes every 2 seconds and pays $10 for every statue (statues from deeper mines are worth more). */
 export const VISITOR_EVERY = 2;
 export const VISITOR_PAY = 10;
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Each visitor's ticket, on top of the statues (times the mine's multiplier). */
+export const TICKET = 1;
 /** Tim's page: better ores make better museum statues. A statue pays $10 times its ore's raw price (stone ×1 ... uranium ×3,000),
  *  and a rainbow statue pays for all 8 ores at once. */
 export const statuePay = (ore: number) => VISITOR_PAY * (ore < 0 ? ORES.reduce((a, o) => a + o.raw, 0) : ORES[ore].raw);
 
 /** Tim's goal: a 1 with a LOT of zeros. A googol is a 1 with 100 zeros. */
 export const GOAL = 1e100;
+/** Small goals on the way there: a prize every 3 zeros, worth this share of the money you just reached. */
+export const STEP_ZEROS = 3;
+export const STEP_PRIZE = 0.5;
+/** Small goal number n (from 1): 1,000, then a million, a billion… */
+export const stepAt = (n: number) => Math.pow(10, STEP_ZEROS * n);
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc', 'OcDc', 'NoDc',
   'Vg', 'UVg', 'DVg', 'TVg', 'QaVg', 'QiVg', 'SxVg', 'SpVg', 'OcVg', 'NoVg', 'Tg', 'UTg', 'DTg'];

@@ -1,6 +1,9 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { Round, ROUND, bindTouch, testInput, type Outcome, type Racer, type Snap, type Upgrades } from './game';
+import { ARENA, ARENAS, ROUND, setArena } from './track';
+import { Round, bindTouch, testInput, type Outcome, type Racer, type Snap, type Upgrades } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 
@@ -50,8 +53,8 @@ function save() {
 }
 save();
 
-const MAX_LEVEL = 5;
-const PRICES = [400, 900, 1600, 2600, 4000];
+const MAX_LEVEL = 8;
+const PRICES = [400, 900, 1600, 2600, 4000, 6000, 8500, 12000];
 const UPGRADES: { key: keyof Upgrades; icon: string; name: string; what: string }[] = [
   { key: 'engine', icon: '⚙️', name: 'Engine', what: 'Faster and more push' },
   { key: 'tires', icon: '🛞', name: 'Monster tires', what: 'Bigger wheels roll over anything' },
@@ -158,11 +161,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Racer[]; playing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; racers: number[]; level: number }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'done'; o: Outcome }
   | { t: 'over'; res: [number, Outcome][] };
+
+const campaign = new Campaign('monster-truck-smash', ARENAS, $('solo'));
+/** The level being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -176,7 +183,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRound(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRound(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -293,8 +300,8 @@ function startHostRound() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRound(seed, ids);
+  sendAll({ t: 'start', seed, racers: ids, level: campaign.pick });
+  beginRound(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -328,7 +335,7 @@ function fromHost(m: Msg) {
       if (!screens.lobby.hidden || (!playing && screens.results.hidden && screens.shop.hidden)) showLobby(m.playing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRound(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRound(m.seed, m.racers, m.level);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) round?.setOther(id, ...s);
@@ -341,7 +348,8 @@ function fromHost(m: Msg) {
 
 // ---- the round ----
 
-function beginRound(seed: number, ids: number[]) {
+function beginRound(seed: number, ids: number[], lv: number) {
+  level = setArena(lv);
   round?.stop();
   playing = true;
   racers = ids.slice();
@@ -367,7 +375,8 @@ function beginRound(seed: number, ids: number[]) {
 function onMyOutcome(o: Outcome) {
   coins += o.score;
   save();
-  if (o.score > Number(localStorage.getItem('monster-truck-smash-best') || 0)) localStorage.setItem('monster-truck-smash-best', String(o.score));
+  const best = campaign.key('monster-truck-smash-best', level);
+  if (o.score > Number(localStorage.getItem(best) || 0)) localStorage.setItem(best, String(o.score));
   if (mode === 'solo') setTimeout(() => finish([[0, o]]), 1600);
   else if (mode === 'host') {
     outcomes.set(0, o);
@@ -387,7 +396,7 @@ function tick() {
     for (const [id, v] of latest) if (racers.includes(id)) p.push([id, ...v]);
     sendAll({ t: 'snap', p });
   }
-  $('score').textContent = String(round.score);
+  $('score').textContent = `${round.score}/${ARENA.goal}`;
   $('cars').textContent = String(round.cars);
   const left = Math.max(0, Math.ceil(ROUND - Math.max(0, round.t)));
   $('clock').textContent = String(left);
@@ -437,10 +446,14 @@ function finish(res: [number, Outcome][]) {
     }
   });
   const mine = res.find(([id]) => id === myId)?.[1];
-  const won = sorted[0]?.[0] === myId;
-  $('res-title').textContent = mode === 'solo' ? 'Time’s up! 🏁' : won ? 'You won! 🏆' : 'Round over 🏁';
+  const first = sorted[0]?.[0] === myId;
+  // friends work together: all their coins count
+  const won = res.reduce((n, [, o]) => n + o.score, 0) >= ARENA.goal * (1 + (res.length - 1) * 0.7);
+  $('res-title').textContent = mode === 'solo' ? (won ? 'What a show! 🏆' : `So close! You need ${ARENA.goal} 🏁`) : first ? 'You won! 🏆' : 'Round over 🏁';
   $('res-earned').textContent = mine ? `+${mine.score} coins for the garage (you have ${coins})` : '';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : '', 'res-msg');
+  const more = won && campaign.win(level);
+  $('again').textContent = more ? '🛻 Next show' : won ? '🛻 Play again' : '🛻 Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next round…' : more ? `Next: ${ARENAS[level + 1].name}. ${ARENAS[level + 1].note}` : '', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -591,3 +604,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

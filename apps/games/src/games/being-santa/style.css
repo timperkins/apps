@@ -122,3 +122,11 @@
 .bs-up > span:nth-child(2) { flex: 1; min-width: 0; }
 .bs-hud .bs-chip { border: 0; border-radius: 999px; padding: 5px 11px; font: inherit; font-weight: 800; color: #fff; background: rgba(10,14,30,.7); cursor: pointer; }
 .bs-hud .bs-chip.on { background: #e0a020; color: #1b2333; box-shadow: 0 0 0 2px #fff6a0; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.bs-screen { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.bs-up { width: 100%; }
+@media (max-width: 640px) {
+  .bs-back { position: static; padding: 0 0 6px; }
+  .bs-row, .bs-join { flex-wrap: wrap; }
+}

@@ -1,4 +1,6 @@
 // What every mini game in 2p Games gets when a match starts: who's playing, and a way to talk.
+import type { Character } from '../../hub/character';
+
 export type Mode = 'factory' | 'knights' | 'bedwars' | 'steal' | 'blocks';
 
 /** 0 Really easy, 1 Easy, 2 Mid, 3 Hard. */
@@ -10,6 +12,8 @@ export interface Player {
   name: string;
   team: number; // knights: 0 blue, 1 red (Bed Wars picks teams inside the game)
   bot: boolean;
+  /** Their My Character (bots have none, and the game makes one up). */
+  look?: Character;
 }
 
 export interface Match {

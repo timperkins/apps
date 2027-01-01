@@ -1,5 +1,6 @@
 // Haunted House drawing: the night, the house (it grows with each upgrade), the spooky items you bought,
 // the ticket booth, people walking in and running out screaming, and the Ghost Tour Bus.
+import { drawBlocky, folk, seedOf, gait } from '../../hub/blocky';
 import { HOUSES, type State } from './data';
 
 /** The scene is laid out in a 800 × 500 world, scaled to fit the screen. */
@@ -511,70 +512,10 @@ export interface Walker {
 
 export function drawWalker(c: CanvasRenderingContext2D, p: Walker, t: number) {
   if (p.phase === 'inside') return;
-  const s = p.kid ? 0.8 : 1;
-  const run = p.phase === 'out';
-  const step = Math.sin(t * (run ? 22 : 10) + p.x * 0.1);
-  const y = p.y - Math.max(0, p.jump) * 30;
-  c.save();
-  c.translate(p.x, y);
-  c.scale(s, s);
-  c.fillStyle = 'rgba(0,0,0,.25)';
-  c.beginPath();
-  c.ellipse(0, 2, 8, 3, 0, 0, Math.PI * 2);
-  c.fill();
-  // legs
-  c.strokeStyle = '#2a2a3a';
-  c.lineWidth = 3;
-  c.lineCap = 'round';
-  c.beginPath();
-  c.moveTo(-2, -10);
-  c.lineTo(-2 + step * 4, 0);
-  c.moveTo(2, -10);
-  c.lineTo(2 - step * 4, 0);
-  c.stroke();
-  // body
-  c.fillStyle = p.shirt;
-  c.beginPath();
-  c.roundRect(-6, -24, 12, 15, 4);
-  c.fill();
-  // arms (up when running away screaming)
-  c.strokeStyle = p.skin;
-  c.beginPath();
-  if (run) {
-    c.moveTo(-5, -21);
-    c.lineTo(-10, -32 + step * 2);
-    c.moveTo(5, -21);
-    c.lineTo(10, -32 - step * 2);
-  } else {
-    c.moveTo(-5, -21);
-    c.lineTo(-7, -12 - step * 2);
-    c.moveTo(5, -21);
-    c.lineTo(7, -12 + step * 2);
-  }
-  c.stroke();
-  // head
-  c.fillStyle = p.skin;
-  c.beginPath();
-  c.arc(0, -30, 7, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = p.hair;
-  c.beginPath();
-  c.arc(0, -31, 7.2, Math.PI * 1.05, Math.PI * 1.95);
-  c.fill();
-  c.fillStyle = '#111';
-  if (run) {
-    c.beginPath();
-    c.arc(-2.5, -31, 1.6, 0, Math.PI * 2);
-    c.arc(2.5, -31, 1.6, 0, Math.PI * 2);
-    c.fill();
-    c.beginPath();
-    c.ellipse(0, -26, 2, 2.6, 0, 0, Math.PI * 2);
-    c.fill();
-  } else {
-    c.fillRect(-3, -31, 1.6, 1.6);
-    c.fillRect(1.6, -31, 1.6, 1.6);
-  }
-  c.restore();
+  const run = p.phase === 'out', y = p.y - Math.max(0, p.jump) * 30;
+  const h = p.kid ? 30 : 38, g = gait(p, p.x, p.y, t, h);
+  // arms up when they run away screaming
+  drawBlocky(c, p.x, y, h, { ...folk(seedOf(p.skin + p.shirt + p.hair)), skin: p.skin, shirt: p.shirt, hair: p.hair }, { walk: g, arms: run ? 1 : 0, look: g.amount > 0.3 ? g.side * 0.7 : run ? 0.3 : -0.3 });
   if (p.n > 1) {
     c.fillStyle = 'rgba(0,0,0,.55)';
     c.beginPath();

@@ -26,6 +26,8 @@ export function myDevice(): string {
 
 let loggedIn = false;
 let game = '';
+/** The Party this device is in ('' when none), so Join on the 32123 list can go straight into it. */
+let party = '';
 let lastBeat = 0;
 
 async function beat() {
@@ -38,6 +40,7 @@ async function beat() {
       game,
       // the 32123 list shows who's who, so a message can go to the right person
       name: (playerName() ?? '').slice(0, 16),
+      party,
       expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600_000),
     });
   } catch (err) {
@@ -55,8 +58,10 @@ export function startPresence() {
 }
 
 /** Keeps what the check-ins say up to date: whether a profile is logged in and which game is open. */
-export function setPresence(next: { loggedIn?: boolean; game?: string }) {
-  const changed = (next.loggedIn !== undefined && next.loggedIn !== loggedIn) || (next.game !== undefined && next.game !== game);
+export function setPresence(next: { loggedIn?: boolean; game?: string; party?: string }) {
+  const changed = (next.loggedIn !== undefined && next.loggedIn !== loggedIn) || (next.game !== undefined && next.game !== game)
+    || (next.party !== undefined && next.party !== party);
+  if (next.party !== undefined) party = next.party.slice(0, 40);
   if (next.loggedIn !== undefined) loggedIn = next.loggedIn;
   if (next.game !== undefined) game = next.game.slice(0, 40);
   if (changed && lastBeat) void beat();
@@ -79,6 +84,8 @@ export interface Device {
   game: string;
   loggedIn: boolean;
   me: boolean;
+  /** Their Party code, '' when they aren't in one. */
+  party: string;
 }
 
 /** Counts the devices that checked in within the last 2 minutes. */
@@ -95,7 +102,7 @@ export async function countOnline(): Promise<Online> {
     const g = typeof v.game === 'string' ? v.game : '';
     if (g && g !== 'me') out.games.set(g, (out.games.get(g) ?? 0) + 1);
     else out.picking++;
-    out.devices.push({ id: d.id, name: typeof v.name === 'string' ? v.name : '', game: g === 'me' ? '' : g, loggedIn: v.loggedIn === true, me: d.id === myDevice() });
+    out.devices.push({ id: d.id, name: typeof v.name === 'string' ? v.name : '', game: g === 'me' ? '' : g, loggedIn: v.loggedIn === true, me: d.id === myDevice(), party: typeof v.party === 'string' ? v.party : '' });
     at.set(d.id, (v.at as Timestamp | null)?.toMillis?.() ?? 0);
   });
   out.devices.sort((a, b) => Number(b.me) - Number(a.me) || (at.get(b.id) ?? 0) - (at.get(a.id) ?? 0));

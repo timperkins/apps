@@ -22,7 +22,7 @@
   border-radius: 12px; padding: 4px 14px; animation: lv-pulse .5s infinite alternate; }
 @keyframes lv-pulse { to { transform: scale(1.06); } }
 .lv-tip { position: absolute; left: 50%; bottom: 28%; transform: translateX(-50%); pointer-events: none; font-weight: 900; font-size: 18px;
-  background: #fff4e0; color: #5a1e04; border: 3px solid #ff8a2a; border-radius: 14px; padding: 6px 14px; white-space: nowrap;
+  background: #fff4e0; color: #5a1e04; border: 3px solid #ff8a2a; border-radius: 14px; padding: 6px 14px; width: max-content; max-width: 88%; box-sizing: border-box; text-align: center;
   animation: lv-bob 1s ease-in-out infinite alternate; }
 @keyframes lv-bob { to { transform: translate(-50%, -8px); } }
 

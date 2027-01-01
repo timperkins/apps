@@ -38,6 +38,24 @@ export const DASH_CD = 4;
 /** Pixels of brushing it takes to shield a spot. */
 export const SCRUB_NEED = 650;
 
+/** Mods and cards for the player on their own (index.ts fills these in; the balance check leaves them alone). */
+export interface Boost {
+  side: '' | Side;
+  /** You can't lose: spots never go under 5 (toothbrush), or nobody can hit you (plaque). */
+  god: boolean;
+  speed: number; bite: number; respawn: number; dash: number;
+  /** Chance that a hit on you does nothing. */
+  tough: number;
+  /** Extra pixels around a weak spot. */
+  wide: number;
+  /** Extra weak spots each hit takes. */
+  strong: number;
+  scrub: number; shield: number;
+  /** How fast the bots go. */
+  foes: number;
+}
+export const noBoost = (): Boost => ({ side: '', god: false, speed: 1, bite: 1, respawn: 1, dash: 1, tough: 0, wide: 0, strong: 0, scrub: 1, shield: 1, foes: 1 });
+
 export type Side = 'brush' | 'plaque';
 export interface Member { id: number; name: string; bot: boolean }
 export interface Spot { k: number; a: number; d: number }
@@ -102,6 +120,10 @@ export class Game {
   shields = 0;
   /** Bot toothbrush skill, 0 (slow) to 1 (sharp). */
   botSkill = 0.5;
+  boost = noBoost();
+  /** Seconds of sugar rush left (Advanced mode): the plaque bots go faster. */
+  rush = 0;
+  private isMe = (p: Plaque) => this.boost.side === 'plaque' && !p.bot;
 
   constructor(brush: Member, plaques: Member[]) {
     this.brush = {
@@ -160,11 +182,12 @@ export class Game {
     if (gen !== p.gen && !(gen === p.gen - 1 && ROUND - this.time - p.shuffledAt < 0.4)) return false;
     const i = p.spots.findIndex((s) => s.k === k);
     if (i < 0) return false;
+    if (this.isMe(p) && (this.boost.god || Math.random() < this.boost.tough)) { this.miss(p.x, p.y); return false; }
     const at = spotPos(p, p.spots[i]);
-    p.spots.splice(i, 1);
-    p.hp--;
+    const took = p.spots.splice(i, 1).length + (this.boost.side === 'brush' ? p.spots.splice(0, this.boost.strong).length : 0);
+    p.hp -= took;
     if (p.hp <= 0) {
-      p.dead = true; p.respawn = RESPAWN; p.bite = -1; this.kills++;
+      p.dead = true; p.respawn = RESPAWN * (this.isMe(p) ? this.boost.respawn : 1); p.bite = -1; this.kills++;
       this.fx.push({ k: 'kill', x: p.x, y: p.y });
     } else this.fx.push({ k: 'hit', x: at.x, y: at.y });
     return true;
@@ -178,19 +201,23 @@ export class Game {
       if (p.dead) continue;
       for (const s of p.spots) {
         const q = spotPos(p, s);
-        if (Math.hypot(q.x - x, q.y - y) < SPOT_HIT) return this.hit(p.id, s.k, p.gen);
+        if (Math.hypot(q.x - x, q.y - y) < SPOT_HIT + (this.boost.side === 'brush' ? this.boost.wide : 0)) return this.hit(p.id, s.k, p.gen);
       }
     }
     if (this.plaques.some((p) => !p.dead && Math.hypot(p.x - x, p.y - y) < PLAQUE_R + 6)) this.miss(x, y);
     return false;
   }
 
+  /** The more people on the plaque team, the stronger the toothbrush: shields last longer and build up faster. Bots don't count. */
+  private crowd() { return 1 + 0.12 * Math.max(0, this.plaques.filter((p) => !p.bot).length - 1); }
+
   step(dt: number) {
     if (this.over) return;
     this.time -= dt;
+    this.rush = Math.max(0, this.rush - dt);
     const now = ROUND - this.time;
     if (this.brush.bot) this.brushBot(dt);
-    // brushing builds up a shield on the spot under the brush
+    // brushing builds up a shield on the spot under the brush (it's one against everybody: see crowd())
     const b = this.brush;
     const moved = Math.hypot(b.x - b.lx, b.y - b.ly);
     b.lx = b.x; b.ly = b.y;
@@ -198,8 +225,9 @@ export class Game {
       if (z.shield > 0) z.shield = Math.max(0, z.shield - dt);
       const under = b.down && Math.hypot(b.x - z.x, b.y - z.y) < ZONE_R + 8;
       if (under && z.hp > 0 && z.shield <= 0) {
-        z.scrub += Math.min(moved, 60) / SCRUB_NEED;
-        if (z.scrub >= 1) { z.scrub = 0; z.shield = SHIELD_TIME; this.shields++; this.fx.push({ k: 'shield', x: z.x, y: z.y }); }
+        const mine = this.boost.side === 'brush';
+        z.scrub += (Math.min(moved, 60) / SCRUB_NEED) * this.crowd() * (mine ? this.boost.scrub : 1);
+        if (z.scrub >= 1) { z.scrub = 0; z.shield = SHIELD_TIME * this.crowd() * (mine ? this.boost.shield : 1); this.shields++; this.fx.push({ k: 'shield', x: z.x, y: z.y }); }
       } else if (!under) z.scrub = Math.max(0, z.scrub - dt * 0.08);
     }
     for (const p of this.plaques) {
@@ -213,10 +241,11 @@ export class Game {
       const l = Math.hypot(p.mx, p.my);
       if (l > 0.1) { p.fx = p.mx / l; p.fy = p.my / l; }
       // standing still dashes the way it last moved
-      if (p.wantDash && p.dashCd <= 0) { p.dashT = DASH_TIME; p.dashCd = DASH_CD; p.dx = p.fx; p.dy = p.fy; }
+      const sp = SPEED * (this.isMe(p) ? this.boost.speed : p.bot ? this.boost.foes * (this.rush > 0 ? 1.6 : 1) : 1);
+      if (p.wantDash && p.dashCd <= 0) { p.dashT = DASH_TIME; p.dashCd = DASH_CD * (this.isMe(p) ? this.boost.dash : 1); p.dx = p.fx; p.dy = p.fy; }
       p.wantDash = false;
       if (p.dashT > 0) { p.dashT -= dt; p.x += p.dx * DASH_SPEED * dt; p.y += p.dy * DASH_SPEED * dt; }
-      else { p.x += p.mx * SPEED * dt; p.y += p.my * SPEED * dt; }
+      else { p.x += p.mx * sp * dt; p.y += p.my * sp * dt; }
       p.x = Math.max(PLAQUE_R, Math.min(W - PLAQUE_R, p.x));
       p.y = Math.max(PLAQUE_R, Math.min(H - PLAQUE_R, p.y));
       p.spotT -= dt;
@@ -230,7 +259,8 @@ export class Game {
       });
       if (p.bite >= 0) {
         const z = this.zones[p.bite];
-        z.hp -= this.biteDps * dt * (z.shield > 0 ? 1 - SHIELD_CUT : 1);
+        z.hp -= this.biteDps * dt * (z.shield > 0 ? 1 - SHIELD_CUT : 1) * (this.isMe(p) ? this.boost.bite : 1);
+        if (this.boost.side === 'brush' && this.boost.god) z.hp = Math.max(5, z.hp);
         if (z.hp <= 0) { z.hp = 0; z.shield = 0; z.scrub = 0; this.fx.push({ k: 'cavity', x: z.x, y: z.y }); }
       }
     }

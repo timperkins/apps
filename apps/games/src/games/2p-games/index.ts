@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { MAX_PLAYERS, findByCode, hostWorld, joinCode, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { BOT_LEVELS, esc, type BotLevel, type Match, type Mode, type Player } from './match';
 import { gameStarted } from '../../lab';
+import { cleanCharacter, getCharacter, type Character } from '../../hub/character';
 
 const MODES: Record<Mode, { title: string; icon: string; blurb: string; bots: boolean; max?: number }> = {
   factory: {
@@ -54,11 +55,11 @@ const LOADERS: Record<Mode, () => Promise<{ startGame(root: HTMLElement, match: 
 };
 const maxFor = (m: Mode) => MODES[m].max ?? MAX_PLAYERS;
 
-type Lobby = { slot: number; name: string; team: number; bot: boolean }[];
+type Lobby = { slot: number; name: string; team: number; bot: boolean; look?: Character }[];
 type LobbyMsg =
   | { t: '_lob'; mode: Mode; players: Lobby }
   | { t: '_go'; mode: Mode; players: Player[]; seed: number }
-  | { t: '_hi'; name: string }
+  | { t: '_hi'; name: string; look?: Character }
   | { t: '_bye' };
 
 const BOT_NAMES = ['Sir Bolt', 'Lady Pip', 'Sir Crumb', 'Dame Rook', 'Sir Wobble', 'Lady Fern', 'Sir Tumble', 'Dame Moss'];
@@ -146,7 +147,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       codeForm.onsubmit = (e) => { e.preventDefault(); unlockAudio(); void joinByCode(codeForm.querySelector('input')!.value); };
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { unlockAudio(); play('click'); f(); }; };
       on('home', () => { if (direct) { leaveNet(); onExit(); } else home(); });
-      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
+      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false, look: getCharacter() }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
       on('host', () => void host());
       on('refresh', () => void refresh());
       screen.querySelectorAll<HTMLElement>('[data-join]').forEach((b) => b.onclick = () => void join(joinList!.find((h) => h.id === b.dataset.join)!));
@@ -193,7 +194,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       try {
         const s = await hostWorld(name, `${MODES[mode].title} · Lobby`);
         net = s;
-        lobby = [{ slot: 0, name, team: 0, bot: false }];
+        lobby = [{ slot: 0, name, team: 0, bot: false, look: getCharacter() }];
         s.onJoin((slot) => {
           if (!started) {
             lobby.push({ slot, name: 'Joining…', team: teamFor(), bot: false });
@@ -212,9 +213,9 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
           if (m?.t === '_hi') {
             const nm = String(m.name || 'Player').slice(0, 16);
             const p = lobby.find((q) => q.slot === slot);
-            if (!started) { if (p) p.name = nm; sendLobby(); lobbyScreen(false); }
+            if (!started) { if (p) { p.name = nm; p.look = cleanCharacter(m.look); } sendLobby(); lobbyScreen(false); }
             else {
-              const np: Player = { slot, name: nm, team: teamFor(), bot: false };
+              const np: Player = { slot, name: nm, team: teamFor(), bot: false, look: cleanCharacter(m.look) };
               s.send(slot, { t: '_go', mode, players: [...currentPlayers, np], seed: currentSeed, late: true });
               currentPlayers.push(np);
               for (const cb of gJoin) cb(np);
@@ -265,7 +266,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
           if (started) for (const cb of gLeave) cb(0);
           else { net = null; error = 'The host closed the game.'; joinList = null; modeScreen(); }
         });
-        s.send({ t: '_hi', name } satisfies LobbyMsg);
+        s.send({ t: '_hi', name, look: getCharacter() } satisfies LobbyMsg);
         busy = false;
         screen.innerHTML = '<div class="pg-home"><p>Joining…</p></div>';
       } catch (err) {

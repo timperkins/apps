@@ -5,6 +5,9 @@
 // (escmenu.ts) instead of going to the game; its "Game's own menu" button passes the Esc on to the game.
 import { RULES } from '../games/rules';
 import type { GameEntry } from '../games/types';
+import { closeModsPanel, modsPanelOpen } from './mods/panel';
+import { closeShop, shopOpen } from './shop';
+import { closeComments, commentsOpen } from './comments';
 import { closeEscMenu, escMenuOpen, heldBy, isForwarding, openEscMenu, setRulesOpener } from './escmenu';
 
 let current: GameEntry | null = null;
@@ -18,7 +21,7 @@ const fmt = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 /** Tells the rules which game is open (null on the hub's own pages). */
 export function setRulesGame(entry: GameEntry | null) {
   current = entry;
-  if (!entry) { closeRules(); closeEscMenu(); }
+  if (!entry) { closeRules(); closeEscMenu(); closeComments(); closeShop(); }
 }
 
 export function closeRules() {
@@ -61,11 +64,29 @@ function onKeyDown(e: KeyboardEvent) {
     if (!typing(e.target)) e.stopImmediatePropagation();
     return;
   }
+  if (commentsOpen()) {
+    // A game's comments are up (also on the picker): typing goes to the comment box, Esc closes them.
+    if (e.code === 'Escape' || e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) closeComments(); }
+    else if (!typing(e.target)) e.stopImmediatePropagation();
+    return;
+  }
+  if (shopOpen()) {
+    // The O-coin shop, also on the picker.
+    if (e.code === 'Escape' || e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); if (!e.repeat) closeShop(); }
+    else if (current) e.stopImmediatePropagation();
+    return;
+  }
   if (!current || isForwarding()) return;
   if (escMenuOpen()) {
     // While the menu is up, keys don't reach the game. Esc closes it.
     e.stopImmediatePropagation();
     if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) closeEscMenu(); }
+    return;
+  }
+  if (modsPanelOpen()) {
+    // Same for the mods and settings page.
+    e.stopImmediatePropagation();
+    if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) closeModsPanel(); }
     return;
   }
   if (typing(e.target)) return;

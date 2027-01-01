@@ -126,6 +126,8 @@ export interface Person {
   mult: number;
   burn: number;
   vz: number;
+  air: number; // seconds since your feet left the ground (0 = standing)
+  land: number; // landing animation timer
   stolen: number; // money a bully grabbed from you
   townLoot: number; // money a bully grabbed from a towns person
   mark: Person | null; // the towns person a stealer is sneaking up on
@@ -340,6 +342,8 @@ export function makePerson(kind: PersonKind, x: number, y: number, mult = 1): Pe
     mult,
     burn: 0,
     vz: 0,
+    air: 0,
+    land: 0,
     stolen: 0,
     townLoot: 0,
     mark: null,
@@ -508,9 +512,19 @@ function corners(v: Vehicle, x = v.x, y = v.y, angle = v.angle) {
   return out;
 }
 
-/** One robber. In 2 player mode there are two; the Game's player/vehicle/... fields point at the selected one. */
+/** How many can play together: the host's phone and three friends. */
+export const MAX_HEROES = 4;
+/** What each player wears. */
+export const HERO_LOOKS = [
+  { shirt: '#222', pants: '#30343c', skin: '#f2c9a0' },
+  { shirt: '#c62828', pants: '#1a237e', skin: '#c98d5f' },
+  { shirt: '#2e7d32', pants: '#4e342e', skin: '#f2c9a0' },
+  { shirt: '#f9a825', pants: '#37474f', skin: '#8d5a3c' },
+];
+
+/** One robber. When friends play along there are up to four; the Game's player/vehicle/... fields point at the selected one. */
 export interface Hero {
-  id: number; // 0 = this phone (or the host), 1 = the friend
+  id: number; // 0 = this phone (or the host), 1 to 3 = friends
   player: Person;
   vehicle: Vehicle | null;
   inVent: boolean;
@@ -530,13 +544,17 @@ export interface Hero {
   callCd: number; // seconds until S can call cops or troops again
 }
 
+/** How long you stay bent down after a landing (only for show, you can move and jump right away). */
+export const LAND_TIME = 0.2;
+
 export const IDLE: Input = { mx: 0, my: 0, mag: 0, punch: false, fire: false, jump: false, use: false };
 
 function makeHero(id: number, x: number, y: number): Hero {
   const p = makePerson('player', x, y);
-  p.shirt = id === 0 ? '#222' : '#c62828';
-  p.pants = id === 0 ? '#30343c' : '#1a237e';
-  p.skin = id === 0 ? '#f2c9a0' : '#c98d5f';
+  const look = HERO_LOOKS[id] ?? HERO_LOOKS[1];
+  p.shirt = look.shirt;
+  p.pants = look.pants;
+  p.skin = look.skin;
   return { id, player: p, vehicle: null, inVent: false, lift: null, invuln: 0, flameT: 0, ground: 0, regen: 0, hint: null, wearing: null, overlay: null, menuReq: null, course: 0, duty: false, bad: false, weapon: 'net', callCd: 0 };
 }
 
@@ -737,7 +755,7 @@ export class Game {
     }
   }
 
-  // ---------- heroes (2 player) ----------
+  // ---------- heroes (up to 4 players) ----------
 
   get multi() {
     return this.heroes.length > 1;
@@ -793,10 +811,10 @@ export class Game {
     return this.heroes.some((h) => h.lift?.driver === p);
   }
 
-  /** The friend joins next to player 1. */
-  addHero(): Hero {
+  /** A friend joins next to player 1, as the first number that's free. */
+  addHero(id = [1, 2, 3].find((n) => !this.heroes.some((q) => q.id === n)) ?? 1): Hero {
     const p0 = this.heroes[0].player;
-    const h = makeHero(1, p0.x, p0.y);
+    const h = makeHero(id, p0.x, p0.y);
     for (const [dx, dy] of [
       [1, 0],
       [-1, 0],
@@ -804,7 +822,7 @@ export class Game {
       [0, -1],
       [0, 0],
     ]) {
-      if (this.canWalk(h.player, p0.x + dx, p0.y + dy)) {
+      if (this.canWalk(h.player, p0.x + dx, p0.y + dy) && !this.heroes.some((q) => dist(q.player, { x: p0.x + dx, y: p0.y + dy }) < 0.6)) {
         h.player.x = p0.x + dx;
         h.player.y = p0.y + dy;
         break;
@@ -813,7 +831,7 @@ export class Game {
     this.heroes.push(h);
     this.applyUpgrades();
     h.player.hp = h.player.maxHp;
-    this.banner('Player 2 joined!', '#80deea');
+    this.banner(`Player ${id + 1} joined!`, '#80deea');
     return h;
   }
 
@@ -828,7 +846,7 @@ export class Game {
     });
     this.heroes = this.heroes.filter((x) => x !== h);
     this.cur = this.heroes[0];
-    this.banner('Player 2 left.', '#ffcc80');
+    this.banner(`Player ${h.id + 1} left.`, '#ffcc80');
   }
 
   openMenu(m: 'shop' | 'lot') {
@@ -1260,8 +1278,10 @@ export class Game {
         bestD = d;
       }
     }
-    // Tim's page: you can hurt Player 2 (and they can hurt you)
-    const other = this.heroes.find((h) => h !== this.cur && !h.vehicle && !h.overlay && !h.inVent && dist(h.player, pl) < Math.min(bestD, 1.1));
+    // Tim's page: you can hurt the other players (and they can hurt you)
+    const other = this.heroes
+      .filter((h) => h !== this.cur && !h.vehicle && !h.overlay && !h.inVent && dist(h.player, pl) < Math.min(bestD, 1.1))
+      .sort((a, b) => dist(a.player, pl) - dist(b.player, pl))[0];
     if (other) {
       this.hurtHero(other, dmg * 0.6, pl.x, pl.y);
       return;
@@ -1501,7 +1521,7 @@ export class Game {
         }
     }
     const s = this.city.map.spawns.player[0];
-    this.player.x = s.x + (this.cur.id ? 1 : 0);
+    this.player.x = s.x + this.cur.id;
     this.player.y = s.y;
     this.player.hp = this.player.maxHp;
     this.player.ko = 0;
@@ -1529,6 +1549,7 @@ export class Game {
     h.inVent = false;
     h.player.z = 0;
     h.player.vz = 0;
+    h.player.air = h.player.land = 0;
     h.player.kx = h.player.ky = 0;
     h.ground = 0;
   }
@@ -1537,7 +1558,7 @@ export class Game {
   placeHeroes(x: number, y: number) {
     this.heroes.forEach((h, i) => {
       this.dropHero(h);
-      h.player.x = x + (i ? 0.8 : 0);
+      h.player.x = x + [0, 0.8, -0.8, 1.6][i];
       h.player.y = y;
       if (i && !this.canWalk(h.player, h.player.x, y)) h.player.x = x;
     });
@@ -1612,7 +1633,7 @@ export class Game {
       const s = m.spawns.start[0];
       this.fx('text', pl.x, pl.y, 0.8, 'WHOOPS!', '#ffab91', 1.1, 1.2);
       sfx('splash');
-      pl.x = s.x + (h.id ? 0.8 : 0);
+      pl.x = s.x + [0, 0.8, -0.8, 0.4][h.id];
       pl.y = s.y;
       pl.z = 0;
       pl.vz = 0;
@@ -1624,7 +1645,7 @@ export class Game {
     // springy pads throw you up high
     if (t === T.Bounce) {
       pl.vz = 9;
-      sfx('jump');
+      sfx('boing');
       this.fx('text', pl.x, pl.y, pl.z + 1.4, 'BOING!', '#ff8a80', 0.6);
     }
     const n = m.course?.[idx(m, Math.floor(pl.x), Math.floor(pl.y))] ?? 0;
@@ -3044,6 +3065,8 @@ export class Game {
     pl.attackCd = Math.max(0, pl.attackCd - dt);
     pl.punch = Math.max(0, pl.punch - dt);
     pl.hit = Math.max(0, pl.hit - dt);
+    pl.land = Math.max(0, pl.land - dt);
+    if (this.lift || this.vehicle || this.inVent) pl.air = pl.land = 0;
     if (this.lift) {
       const L = this.lift;
       L.t -= dt;
@@ -3131,7 +3154,11 @@ export class Game {
     const onGround = pl.z <= ground + 0.01;
     if (input.jump && onGround) {
       pl.vz = 5.4;
+      pl.land = 0;
       sfx('jump');
+      this.fx('text', pl.x, pl.y, pl.z + 1.9, 'HUP!', '#fff', 0.45, 0.7);
+      // dust where you pushed off
+      for (const side of [-0.18, 0.18]) this.fx('smoke', pl.x + side, pl.y - side, pl.z, '', '#d7ccc8', 0.3);
     }
     pl.vz -= 15 * dt;
     pl.z += pl.vz * dt;
@@ -3139,8 +3166,15 @@ export class Game {
       const landed = pl.vz < -1;
       pl.z = ground;
       pl.vz = 0;
+      if (pl.air > 0.2 && t !== T.Pit && t !== T.Bounce) {
+        // feet hit the ground: bend your knees, kick up some dust
+        pl.land = LAND_TIME;
+        sfx('land');
+        for (const side of [-0.3, 0.3]) this.fx('smoke', pl.x + side, pl.y - side, pl.z, '', '#d7ccc8', 0.35);
+      }
+      pl.air = 0;
       if (this.scene === this.jail) this.jailLand(t, landed);
-    }
+    } else pl.air += dt;
     // the laser floor in the vault room
     if (t === T.Laser && pl.z < 0.15 && this.invuln <= 0) {
       this.fx('text', pl.x, pl.y, 1.8, 'ZAP!', '#ff5252');

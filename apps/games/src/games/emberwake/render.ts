@@ -7,12 +7,12 @@ import type { Character } from '../../hub/character';
 import { addToTorso, animate, bakeRig, buildPerson, chibify, healthBar, nameTag, type Rig } from '../zombie-invasion/models';
 import {
   animateEnemy, buildChain, buildChainStone, buildDragon, buildEnemy, buildGlider, buildHouse, buildKing, buildLantern,
-  buildHeart, buildNpc, buildRuinTower, buildShield, buildShrine, buildStoneBox, buildWeapon, toon, type ERig,
+  buildHeart, buildNpc, buildRuinTower, buildShield, buildShrine, buildLostLight, buildRing, buildStar, buildStoneBox, buildWeapon, toon, type ERig,
 } from './models';
-import { EK, ENEMIES, ROLES } from './data';
+import { EK, ELITES, ENEMIES, ROLES, isBeast } from './data';
 import {
   CHAIN_SPOTS, CRATER, HEARTH, HOUSES, LAKE, LAMPS, NPCS, SHRINES, SIZE, SMOTHER_R, SOLIDS, SPIRE,
-  UPDRAFTS, VILLAGE, WALL, WATER, groundAt, terrain,
+  RING_R, UPDRAFTS, VILLAGE, WALL, WATER, groundAt, terrain,
 } from './world';
 import { ES, PK, PRS, TS, type WorldState } from './sim';
 import { LN, type LightMap } from './light';
@@ -23,12 +23,12 @@ export interface ShownP {
 }
 
 interface PersonV { rig: Rig; key: string; tag: THREE.Sprite | null; weapon: THREE.Group; shield: THREE.Group | null; glider: THREE.Group; lantern: THREE.Group; lanternLight: THREE.PointLight | null; aura: THREE.Mesh; role: number; lastSwing: number; swingT: number; px: number; pz: number; speed: number; pos: THREE.Vector3 }
-interface EnemyV { rig: ERig | null; king?: ReturnType<typeof buildKing>; stone?: ReturnType<typeof buildChainStone>; heart?: ReturnType<typeof buildHeart>; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; bar: THREE.Sprite | null; barV: number; atk: number; atkT: number; seen: boolean }
+interface EnemyV { rig: ERig | null; king?: ReturnType<typeof buildKing>; stone?: ReturnType<typeof buildChainStone>; heart?: ReturnType<typeof buildHeart>; k: number; x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number; tyaw: number; speed: number; bar: THREE.Sprite | null; barV: number; flags: number; aura?: THREE.Mesh; stars?: THREE.Group; atk: number; atkT: number; seen: boolean }
 interface Fx { o: THREE.Object3D; life: number; max: number; kind: string; vx?: number; vy?: number; vz?: number; r?: number }
 
 export interface Light { day: number; sun: number; sunset: number; done: boolean }
 
-const PROJ_COLORS: Record<number, number> = { [PK.arrow]: 0xe8d8a8, [PK.orb]: 0xfff2a0, [PK.note]: 0xffe066, [PK.bolt]: 0xd8d8e8, [PK.thorn]: 0x5ad86a, [PK.dark]: 0xb070ff, [PK.ballista]: 0xffc070, [PK.shard]: 0xd0e0ff, [PK.spark]: 0x8ae0ff };
+const PROJ_COLORS: Record<number, number> = { [PK.arrow]: 0xe8d8a8, [PK.orb]: 0xfff2a0, [PK.note]: 0xffe066, [PK.bolt]: 0xd8d8e8, [PK.thorn]: 0x5ad86a, [PK.dark]: 0xb070ff, [PK.ballista]: 0xffc070, [PK.shard]: 0xd0e0ff, [PK.spark]: 0x8ae0ff, [PK.feather]: 0xffc070, [PK.frost]: 0xb0f0ff };
 
 /** Glowing and see-through things get no dark cartoon outline. */
 function noOutline(root: THREE.Object3D) {
@@ -73,6 +73,12 @@ export class View {
   private mist: THREE.Mesh;
   private updrafts: THREE.Points[] = [];
   private npcs: THREE.Group[] = [];
+  private evStar = buildStar();
+  private evLight = buildLostLight();
+  private evBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 90, 12, 1, true).translate(0, 45, 0), new THREE.MeshBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  private evRings: THREE.Mesh[] = [];
+  private evKey = '';
+  private flames: { d: ReturnType<typeof buildDragon>; x: number; z: number; dx: number; dz: number; t: number }[] = [];
   private phone: boolean;
 
   constructor(private canvas: HTMLCanvasElement, phone: boolean) {
@@ -599,6 +605,52 @@ export class View {
     });
   }
 
+  /** The extra thing to find: a star, a lost light (at whoever carries it) or the wind rings. */
+  setEvent(ev: WorldState['ev'], carrier: { x: number; y: number; z: number } | null) {
+    if (!this.evStar.parent) { for (const o of [this.evStar, this.evLight, this.evBeam]) { noOutline(o); this.scene.add(o); } }
+    this.evStar.visible = ev?.kind === 'star';
+    this.evLight.visible = ev?.kind === 'light';
+    this.evBeam.visible = !!ev && !(ev.kind === 'light' && ev.by >= 0);
+    const key = ev?.kind === 'rings' ? ev.path.join() : '';
+    if (key !== this.evKey) {
+      this.evKey = key;
+      for (const m of this.evRings) { this.scene.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      this.evRings = [];
+      if (ev?.kind === 'rings') for (let i = 0; i + 2 < ev.path.length; i += 3) {
+        const m = buildRing(RING_R), p = ev.path;
+        m.position.set(p[i], p[i + 1], p[i + 2]);
+        const j = i ? i - 3 : i, n = i ? i : i + 3;
+        m.rotation.y = Math.atan2(p[n] - p[j], p[n + 2] - p[j + 2]);
+        noOutline(m); this.scene.add(m); this.evRings.push(m);
+      }
+    }
+    if (!ev) return;
+    if (ev.kind === 'star') { this.evStar.position.set(ev.x, ev.y + 2.2 + Math.sin(this.time * 2) * 0.25, ev.z); this.evStar.rotation.y = this.time; }
+    if (ev.kind === 'light') {
+      const c = carrier ?? ev;
+      this.evLight.position.set(c.x + Math.sin(this.time * 2) * 0.9, c.y + (carrier ? 2.1 : 1.1) + Math.sin(this.time * 3) * 0.2, c.z + Math.cos(this.time * 2) * 0.9);
+    }
+    this.evRings.forEach((m, i) => {
+      m.visible = i >= ev.n;
+      const next = i === ev.n, mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.set(next ? '#ffe066' : '#8ae8ff'); mat.opacity = next ? 0.95 : 0.5;
+      m.scale.setScalar(next ? 1 + Math.sin(this.time * 6) * 0.05 : 1);
+    });
+    const o = ev.kind === 'rings' ? Math.min(ev.n * 3, ev.path.length - 3) : -1;
+    this.evBeam.position.set(o >= 0 ? ev.path[o] : ev.x, o >= 0 ? ev.path[o + 1] - 90 : ev.y, o >= 0 ? ev.path[o + 2] : ev.z);
+  }
+
+  /** Dragonfire: a dragon of flame rushes along the ground. */
+  dragon(x: number, z: number, dx: number, dz: number) {
+    const d = buildDragon(true, 0.75);
+    noOutline(d.g);
+    d.g.rotation.y = Math.atan2(dx, dz);
+    d.g.position.set(x + dx * 9, groundAt(x, z) + 3, z + dz * 9);
+    d.g.scale.setScalar(0.01);
+    this.scene.add(d.g);
+    this.flames.push({ d, x, z, dx, dz, t: 0 });
+  }
+
   // ---------- light ----------
   setLight(l: Light, focus: THREE.Vector3) {
     const day = l.day;
@@ -748,18 +800,29 @@ export class View {
       const x = es[i + 2] / 100, y = es[i + 3] / 100, z = es[i + 4] / 100, yaw = es[i + 5] / 100, hp = es[i + 6], max = es[i + 7], atk = es[i + 8];
       let v = this.enemies.get(id);
       if (!v) {
-        v = { rig: null, k, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, bar: null, barV: -1, atk, atkT: 1, seen: true };
+        v = { rig: null, k, x, y, z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, bar: null, barV: -1, flags: 0, atk, atkT: 1, seen: true };
         if (k === EK.king) { v.king = buildKing(); noOutline(v.king.g); this.add(v.king.g, x, y, z, 0, true); }
         else if (k === EK.chain) { v.stone = buildChainStone(); noOutline(v.stone.g); this.add(v.stone.g, x, CRATER.floor, z, 0, true); }
         else if (k === EK.heart) { v.heart = buildHeart(SMOTHER_R); noOutline(v.heart.g); this.add(v.heart.g, x, y, z, 0, true); }
         else {
           v.rig = buildEnemy(k);
           noOutline(v.rig.root);
+          const elite = ELITES[(es[i + 9] >> 3) & 7];
+          if (elite?.name) {
+            // a special shadow glows in its own color
+            v.aura = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: elite.color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+            v.aura.position.y = 0.12;
+            const tag = nameTag(elite.name, elite.color);
+            tag.scale.multiplyScalar(0.55); tag.position.y = ENEMIES[k].size * 2.1 + 0.6;
+            v.rig.root.add(v.aura, tag);
+            noOutline(v.aura);
+          }
           this.add(v.rig.root, x, y, z, 0, true);
         }
         this.enemies.set(id, v);
       }
       v.seen = true;
+      v.flags = es[i + 9];
       v.tx = x; v.ty = y; v.tz = z; v.tyaw = yaw;
       if (atk !== v.atk) { v.atk = atk; v.atkT = 0; }
       const frac = Math.max(0, hp / max);
@@ -771,14 +834,12 @@ export class View {
         v.bar = healthBar(frac, k === EK.chain ? '#8ab8ff' : '#c070ff');
         v.bar.position.y = k === EK.chain ? 4.2 : k === EK.heart ? 3.4 : ENEMIES[k].size * 2.1 + 0.2;
         if (k === EK.brute || k === EK.chain || k === EK.heart) v.bar.scale.set(1.6, 0.16, 1);
+        if (isBeast(k)) v.bar.scale.set(3.2, 0.3, 1);
         holder?.add(v.bar);
       }
       if (v.bar) v.bar.visible = frac < 1 || k === EK.chain || k === EK.heart;
       if (v.rig) {
-        const slowed = es[i + 9] & 3;
-        v.rig.body.scale.setScalar(1);
-        v.rig.root.scale.setScalar(1);
-        if (slowed && v.rig.root.userData.slow !== slowed) v.rig.root.userData.slow = slowed;
+        v.rig.root.scale.setScalar(((v.flags >> 3) & 7) === 2 ? 1.5 : 1);
       }
     }
     for (const [id, v] of this.enemies) {
@@ -802,7 +863,12 @@ export class View {
       if (v.rig) {
         v.rig.root.position.set(v.x, v.y, v.z);
         v.rig.root.rotation.y = v.yaw;
-        animateEnemy(v.rig, this.time, v.speed, atkPose);
+        const asleep = !!(v.flags & 64), dizzy = !!(v.flags & 128);
+        animateEnemy(v.rig, this.time, v.speed, atkPose, asleep, dizzy);
+        if (v.aura) (v.aura.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.time * 5) * 0.25;
+        if (v.flags & 4 && Math.random() < dt * 12) this.puff(v.x, v.y + ENEMIES[v.k].size, v.z, '#ff9a3a', 1.4);
+        if (asleep && Math.random() < dt * 1.5) this.puff(v.x, v.y + 4, v.z, '#c8b0ff', 0.6, 2.5);
+        if (dizzy && Math.random() < dt * 14) this.puff(v.x + Math.sin(this.time * 6) * 1.6, v.y + 4.6, v.z + Math.cos(this.time * 6) * 1.6, '#ffe066', 0.6, 1.8);
       } else if (v.king) {
         const g = v.king.g;
         g.position.set(v.x, v.y + Math.sin(this.time * 0.8) * 0.6, v.z);
@@ -923,6 +989,17 @@ export class View {
     }
     this.water.position.y = WATER + Math.sin(this.time * 0.8) * 0.05;
     this.sleeping.g.position.y = CRATER.floor + 2.2 + Math.sin(this.time * 0.4) * 0.15; // she's breathing
+    this.flames = this.flames.filter((f) => {
+      f.t += dt;
+      const go = 9 + Math.max(0, f.t - 0.4) * 45, x = f.x + f.dx * go, z = f.z + f.dz * go;
+      f.d.g.position.set(x, groundAt(Math.max(-SIZE, Math.min(SIZE, x)), Math.max(-SIZE, Math.min(SIZE, z))) + 3.2, z);
+      f.d.g.scale.setScalar(0.75 * Math.min(1, f.t * 3));
+      f.d.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(f.t * 14) * 0.5; });
+      for (let i = 0; i < 4; i++) this.puff(x + (Math.random() - 0.5) * 7, f.d.g.position.y - 1.5, z + (Math.random() - 0.5) * 7, i % 2 ? '#ff8a2a' : '#ffe066', 3, 3);
+      if (f.t < 1.75) return true;
+      this.scene.remove(f.d.g);
+      return false;
+    });
     for (const f of this.fx) {
       f.life -= dt;
       const k = Math.max(0, f.life / f.max);

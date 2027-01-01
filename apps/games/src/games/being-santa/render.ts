@@ -1,5 +1,6 @@
 // Being Santa drawing: the house from above (lit for Santa, pitch black but for flashlights for kids),
 // the North Pole and the sleigh ride. All drawn in code.
+import { drawBlocky, gait, type Walk } from '../../hub/blocky';
 import { KID_COLORS } from './data';
 import { rayLen, type House } from './house';
 import type { Gift, KidState } from './sim';
@@ -174,11 +175,11 @@ export function drawHouse(ctx: CanvasRenderingContext2D, cam: Cam, d: DrawState)
 
   // people
   const order: { y: number; f: () => void }[] = [];
-  for (const k of d.kids) if (isUp(k.st)) order.push({ y: k.y, f: () => drawKid(ctx, X(k.x), Y(k.y), S, k.a, KID_COLORS[k.color], k.st === 'stun') });
-  for (const dc of d.decoys) order.push({ y: dc.y, f: () => drawSanta(ctx, X(dc.x), Y(dc.y), S, dc.a, d.time, d.role === 'santa') });
+  for (const k of d.kids) if (isUp(k.st)) order.push({ y: k.y, f: () => drawKid(ctx, X(k.x), Y(k.y), S, k.a, KID_COLORS[k.color], k.st === 'stun', gait('kid' + k.id, k.x, k.y, d.time, 0.74)) });
+  for (const [i, dc] of d.decoys.entries()) order.push({ y: dc.y, f: () => drawSanta(ctx, X(dc.x), Y(dc.y), S, dc.a, d.time, d.role === 'santa', gait('decoy' + i, dc.x, dc.y, d.time, 0.95)) });
   if (d.santa && !(d.role === 'kid' && d.santa.hid >= 0 && d.santa.lit <= 0)) {
     const s = d.santa;
-    order.push({ y: s.y, f: () => { ctx.globalAlpha = s.hid >= 0 ? 0.45 : 1; drawSanta(ctx, X(s.x), Y(s.y), S, s.a, d.time, false); ctx.globalAlpha = 1; } });
+    order.push({ y: s.y, f: () => { ctx.globalAlpha = s.hid >= 0 ? 0.45 : 1; drawSanta(ctx, X(s.x), Y(s.y), S, s.a, d.time, false, gait('santa', s.x, s.y, d.time, 0.95)); ctx.globalAlpha = 1; } });
   }
   order.sort((a, b) => a.y - b.y);
   for (const o of order) o.f();
@@ -312,37 +313,41 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, c:
 }
 
 /** Santa from above. A wind-up Santa looks exactly the same, except Santa himself sees its key. */
-export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, time: number, key: boolean) {
-  ctx.save();
-  ctx.translate(x, y); ctx.rotate(a);
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(S * 0.04, S * 0.06, S * 0.4, S * 0.36, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#7a5230'; ctx.beginPath(); ctx.arc(-S * 0.3, 0, S * 0.24, 0, 7); ctx.fill(); // sack
-  ctx.fillStyle = '#d42a2a'; ctx.beginPath(); ctx.arc(0, 0, S * 0.34, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = S * 0.07; ctx.stroke();
-  ctx.fillStyle = '#f5c9a2'; ctx.beginPath(); ctx.arc(S * 0.08, 0, S * 0.16, 0, 7); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(S * 0.14, 0, S * 0.16, -Math.PI / 2, Math.PI / 2); ctx.fill(); // beard
-  ctx.fillStyle = '#d42a2a'; ctx.beginPath(); ctx.moveTo(S * 0.02, -S * 0.15); ctx.lineTo(-S * 0.32, S * 0.06); ctx.lineTo(S * 0.02, S * 0.15); ctx.fill(); // hat
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-S * 0.32, S * 0.06, S * 0.07, 0, 7); ctx.fill();
+export function drawSanta(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, time: number, key: boolean, walk: Walk) {
+  const fx = Math.cos(a), back = Math.sin(a) < -0.6;
+  const feet = y + S * 0.34, h = S * 0.95;
+  const sack = () => {
+    ctx.fillStyle = '#7a5230';
+    ctx.beginPath(); ctx.roundRect(x - fx * S * 0.26 - S * 0.2, feet - h * 0.62, S * 0.4, S * 0.42, S * 0.1); ctx.fill();
+    ctx.fillStyle = '#e8c66a'; ctx.fillRect(x - fx * S * 0.26 - S * 0.1, feet - h * 0.62, S * 0.2, S * 0.05);
+  };
+  if (!back) sack();
+  drawBlocky(ctx, x, feet, h, { skin: '#f5c9a2', hair: '#ffffff', shirt: '#d42a2a', trim: '#1a1a1a', pants: '#b52222', shoes: '#1a1a1a' }, { look: fx, back, walk });
+  if (back) sack();
+  else { // the beard
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x - h * 0.16 + fx * h * 0.03, feet - h * 0.72, h * 0.32, h * 0.18);
+  }
+  // the hat
+  ctx.fillStyle = '#d42a2a'; ctx.fillRect(x - h * 0.17, feet - h * 1.13, h * 0.34, h * 0.13); ctx.fillRect(x - (fx < 0 ? 0 : h * 0.15), feet - h * 1.24, h * 0.15, h * 0.12);
+  ctx.fillStyle = '#fff'; ctx.fillRect(x - h * 0.21, feet - h * 1.03, h * 0.42, h * 0.07); ctx.fillRect(x - (fx < 0 ? -h * 0.13 : h * 0.22), feet - h * 1.26, h * 0.09, h * 0.09);
   if (key) {
-    ctx.rotate(time * 6);
+    ctx.save(); ctx.translate(x, feet - h * 0.45); ctx.rotate(time * 6);
     ctx.strokeStyle = '#e0c060'; ctx.lineWidth = S * 0.06;
     ctx.beginPath(); ctx.moveTo(-S * 0.18, 0); ctx.lineTo(S * 0.18, 0); ctx.stroke();
+    ctx.restore();
   }
-  ctx.restore();
 }
 
-function drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, color: string, dizzy: boolean) {
+function drawKid(ctx: CanvasRenderingContext2D, x: number, y: number, S: number, a: number, color: string, dizzy: boolean, walk: Walk) {
+  const fx = Math.cos(a), feet = y + S * 0.3;
+  drawBlocky(ctx, x, feet, S * 0.74, { skin: '#f2c9a0', hair: '#4a2e1a', shirt: color, pants: color, shoes: '#ffffff' }, { look: fx, back: Math.sin(a) < -0.6, walk });
   ctx.save();
   ctx.translate(x, y); ctx.rotate(a);
-  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(S * 0.03, S * 0.05, S * 0.3, S * 0.28, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, S * 0.27, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.5)'; for (const [p, q] of [[-0.1, -0.12], [0.05, 0.14], [-0.14, 0.1]]) { ctx.beginPath(); ctx.arc(p * S, q * S, S * 0.04, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#444'; ctx.fillRect(S * 0.18, S * 0.1, S * 0.2, S * 0.08); // flashlight
-  ctx.fillStyle = '#ffe680'; ctx.fillRect(S * 0.36, S * 0.09, S * 0.05, S * 0.1);
-  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(S * 0.02, 0, S * 0.15, 0, 7); ctx.fill();
-  ctx.fillStyle = '#4a2e1a'; ctx.beginPath(); ctx.arc(-S * 0.03, 0, S * 0.15, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+  ctx.fillStyle = '#444'; ctx.fillRect(S * 0.18, S * 0.02, S * 0.2, S * 0.08); // flashlight
+  ctx.fillStyle = '#ffe680'; ctx.fillRect(S * 0.36, S * 0.01, S * 0.05, S * 0.1);
   ctx.restore();
-  if (dizzy) { ctx.fillStyle = '#ffd23f'; ctx.font = `${Math.round(S * 0.35)}px sans-serif`; ctx.fillText('💫', x - S * 0.2, y - S * 0.35); }
+  if (dizzy) { ctx.fillStyle = '#ffd23f'; ctx.font = `${Math.round(S * 0.35)}px sans-serif`; ctx.fillText('💫', x - S * 0.2, y - S * 0.5); }
 }
 
 // ---------- the North Pole ----------

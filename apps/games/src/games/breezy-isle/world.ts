@@ -162,3 +162,28 @@ export const WISHES: Wish[] = [
   { id: 'town', text: 'Have 6 islanders (6 houses)', done: (n) => n('house') >= 6 },
   { id: 'big', text: 'Grow the island to 100 land tiles', done: (n) => n('grass') + n('sand') + n('path') >= 100 },
 ];
+
+/** After the first wishes, islanders keep coming up with new ones: a few more of something than you have now. */
+export interface MoreWish { k: string; need: number; text: string }
+const MORE: [k: string, add: number, text: (n: number) => string][] = [
+  ['tree', 3, (n) => `Have ${n} round trees`],
+  ['pine', 3, (n) => `Have ${n} pine trees`],
+  ['palm', 2, (n) => `Have ${n} palm trees`],
+  ['flowers', 4, (n) => `Have ${n} flower patches`],
+  ['bush', 3, (n) => `Have ${n} bushes`],
+  ['rock', 3, (n) => `Have ${n} rocks`],
+  ['house', 2, (n) => `Have ${n} houses`],
+  ['windmill', 1, (n) => `Have ${n} windmill${n === 1 ? '' : 's'}`],
+  ['campfire', 1, (n) => `Have ${n} campfire${n === 1 ? '' : 's'}`],
+  ['boat', 1, (n) => `Have ${n} boat${n === 1 ? '' : 's'} on the sea`],
+  ['path', 5, (n) => `Have ${n} path tiles`],
+  ['sand', 6, (n) => `Have ${n} beach tiles`],
+];
+export function moreWish(n: (k: string) => number, last = ''): MoreWish {
+  // nothing you already have a lot of, so the island never has to be full of one thing
+  const ok = MORE.filter(([k]) => k !== last && n(k) < 20);
+  const from = ok.length ? ok : MORE;
+  const [k, add, text] = from[Math.floor(Math.random() * from.length)];
+  const need = n(k) + add;
+  return { k, need, text: text(need) };
+}

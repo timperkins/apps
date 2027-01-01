@@ -237,6 +237,8 @@ export interface TankStats {
   edge: number;
   /** SHOTS index for how bullets look. */
   look: number;
+  /** Shot by a tower or a mini turret, so Thorns doesn't hurt the tank that owns it. */
+  auto?: boolean;
 }
 
 export const BASE = { hp: 100, speed: 170, reload: 0.5, bspeed: 430, bsize: 6, range: 520, dmg: 10 };
@@ -359,3 +361,23 @@ export const WRONG_NAME_SECS = 30;
 export const REMY_DPS = 1;
 
 export const BOT_NAMES = ['Rusty', 'Boomer', 'Clank', 'Tread', 'Sparky', 'Bolt', 'Dozer', 'Gizmo', 'Turbo', 'Chomp', 'Pickle', 'Biscuit', 'Nugget', 'Waffles', 'Blitz', 'Moose'];
+
+// ---------- power towers ----------
+/** Drive into a tower's circle and stay there to take it. It then shoots your enemies and gives you XP. */
+export const TOWER_CAP = 150, TOWER_R = 26, TOWER_RANGE = 400, TOWER_SECS = 5;
+/** Every few seconds a tower pays its owner some XP. Taking one gives a person this many diamonds. */
+export const TOWER_PAY = 5, TOWER_DIA = 25;
+/** Whose a tower is: 0 nobody, -1 Blue, -2 Red, or a tank's id in 1 Player. */
+export const sideKey = (team: number, id: number) => (team >= 0 ? -1 - team : id);
+
+// ---------- gadgets ----------
+export type GadgetKey = 'repair' | 'bubble' | 'wave' | 'turret';
+export interface GadgetDef { k: GadgetKey; name: string; icon: string; secs: number; text: string }
+export const GADGETS: GadgetDef[] = [
+  { k: 'repair', name: 'Repair Kit', icon: '🔧', secs: 25, text: 'Fix half your health and put out fires.' },
+  { k: 'bubble', name: 'Bubble', icon: '🫧', secs: 25, text: 'Nothing can hurt you for 3 seconds.' },
+  { k: 'wave', name: 'Blast Wave', icon: '💥', secs: 18, text: 'Shove enemies back and wipe out their bullets.' },
+  { k: 'turret', name: 'Mini Turret', icon: '🗼', secs: 30, text: 'Drop a little gun that fights for 15 seconds.' },
+];
+export const gadgetOf = (k: unknown) => GADGETS.find((g) => g.k === k) ?? GADGETS[0];
+export const BUBBLE_SECS = 3, WAVE_R = 260, TURRET_SECS = 15, TURRET_RANGE = 360;

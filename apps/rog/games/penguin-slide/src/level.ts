@@ -1,8 +1,45 @@
 // The hill: the same seed builds the same hill on every device, so everyone races the same slide.
 // x goes right (down the course), y goes up. 10 world units = 1 metre.
 
-/** Where the igloo is: the finish line. */
-export const FINISH = 20000;
+import type { Stage } from '../../../shared/levels';
+
+export interface HillLevel extends Stage {
+  /** Where the igloo is: the finish line. */
+  finish: number;
+  /** How hard it is at the start, 0 to 1: wider water and more things to bump into. */
+  hard: number;
+  /** An avalanche rolls down behind you: its speed, in world units a second. */
+  avalanche?: number;
+  /** How often a sleeping seal or a rolling snowball is in the way (0 to 1). */
+  seals?: number;
+  balls?: number;
+}
+
+export const LEVELS: HillLevel[] = [
+  { name: 'Snowy hill', note: 'Slide to the igloo and grab fish.', finish: 20000, hard: 0 },
+  { name: 'Seal beach', note: 'Seals nap on the slope. Hop over them.', mood: 'dawn', finish: 22000, hard: 0.15, seals: 0.5 },
+  { name: 'Snowball alley', note: 'Giant snowballs roll at you. Jump!', mood: 'snow', finish: 24000, hard: 0.2, balls: 0.5 },
+  { name: 'Avalanche!', note: 'The mountain is falling. Stay ahead of the snow!', mood: 'snow', finish: 24000, hard: 0.2, avalanche: 330 },
+  { name: 'Cracked ice', note: 'Wider holes full of freezing water.', mood: 'dusk', finish: 26000, hard: 0.6, seals: 0.2 },
+  { name: 'Under the stars', note: 'A long slide in the moonlight.', mood: 'night', finish: 28000, hard: 0.45, seals: 0.3, balls: 0.25 },
+  { name: 'Blizzard', note: 'You can hardly see. Watch out for everything.', mood: 'blizzard', finish: 29000, hard: 0.6, balls: 0.4, seals: 0.25 },
+  { name: 'Night avalanche', note: 'It is faster this time.', mood: 'night', finish: 30000, hard: 0.5, avalanche: 360, seals: 0.15 },
+  { name: 'Foggy glacier', note: 'Holes, seals and snowballs in thick fog.', mood: 'fog', finish: 32000, hard: 0.8, seals: 0.35, balls: 0.35 },
+  { name: 'The big one', note: 'The longest hill and the biggest avalanche.', mood: 'storm', finish: 36000, hard: 0.7, avalanche: 385, seals: 0.2, balls: 0.2 },
+];
+
+/** The level being played. */
+export let LEVEL = LEVELS[0];
+export let FINISH = LEVEL.finish;
+
+/** Switches to a level (a number from another device is made safe first) and says which one it is. */
+export function setLevel(i: number): number {
+  const n = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(Number(i) || 0)));
+  LEVEL = LEVELS[n];
+  FINISH = LEVEL.finish;
+  return n;
+}
+
 /** Spacing of the hill's height samples. */
 export const SEG = 16;
 
@@ -14,7 +51,7 @@ export interface Hole {
 
 export interface Rock {
   x: number;
-  /** 0 rock, 1 snowman. */
+  /** 0 rock, 1 snowman, 2 sleeping seal, 3 snowball rolling up the hill at you. */
   kind: number;
 }
 
@@ -33,6 +70,14 @@ export interface Level {
   fish: Fish[];
   trees: { x: number; s: number }[];
 }
+
+/** How tall each kind of rock is (jump at least this high). */
+export const TALL = [22, 34, 20, 40];
+/** How fast a snowball rolls, and how close you are when it starts. */
+const ROLL = 0.35;
+const ROLL_FROM = 700;
+/** Where a rock is when your penguin is at px. Snowballs roll to meet you. */
+export const rockX = (o: Rock, px: number) => (o.kind === 3 ? o.x + Math.max(0, Math.min(ROLL_FROM, o.x - px)) * ROLL : o.x);
 
 export function rng(seed: number) {
   let s = seed >>> 0 || 1;
@@ -90,7 +135,8 @@ export function buildLevel(seed: number): Level {
   const finishI = Math.floor(FINISH / SEG);
   let last = '';
   while (i < finishI - 40) {
-    const kinds = ['steep', 'bumps', 'ramp', 'hole', 'rocks', 'bumps'].filter(k => k !== last);
+    const d = LEVEL.hard + (i / finishI) * (1 - LEVEL.hard);
+    const kinds = ['steep', 'bumps', 'ramp', 'hole', 'rocks', LEVEL.seals || LEVEL.balls ? 'rocks' : 'bumps'].filter(k => k !== last);
     const kind = kinds[Math.floor(r() * kinds.length)];
     last = kind;
     if (kind === 'steep') {
@@ -120,7 +166,7 @@ export function buildLevel(seed: number): Level {
       i += 26;
       fill(i, i + 22, () => -0.03);
       const a = (i + 6) * SEG,
-        w = 70 + r() * 50;
+        w = 70 + r() * 50 + d * 16;
       holes.push({ a, b: a + w });
       // a fish over the hole for a brave jump
       fish.push({ x: a + w / 2, y: 0, gold: r() < 0.25, taken: false });
@@ -128,8 +174,8 @@ export function buildLevel(seed: number): Level {
     } else {
       const len = 40 + Math.floor(r() * 20);
       fill(i, i + len, k => -0.2 - 0.12 * Math.sin(k * Math.PI));
-      const count = 1 + Math.floor(r() * 2);
-      for (let c = 0; c < count; c++) rocks.push({ x: (i + 10 + ((len - 20) * (c + 0.5)) / count) * SEG, kind: r() < 0.4 ? 1 : 0 });
+      const count = 1 + Math.floor(r() * (1.6 + d));
+      for (let c = 0; c < count; c++) rocks.push({ x: (i + 10 + ((len - 20) * (c + 0.5)) / count) * SEG, kind: r() < (LEVEL.seals ?? 0) ? 2 : r() < (LEVEL.balls ?? 0) ? 3 : r() < 0.4 ? 1 : 0 });
       i += len;
     }
   }

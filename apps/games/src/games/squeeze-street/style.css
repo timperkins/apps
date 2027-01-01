@@ -1,0 +1,48 @@
+.sq { position: absolute; inset: 0; overflow: hidden; background: #a8e2ff; color: #4a3210; font-family: ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+.sq [hidden] { display: none !important; }
+.sq canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+:where(.sq) button { font: inherit; cursor: pointer; }
+.sq-floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sq-floats span { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 20px; color: #fff; -webkit-text-stroke: 4px #1f7a3a; paint-order: stroke fill; animation: sq-up .9s ease-out forwards; white-space: nowrap; }
+.sq-floats span.big { font-size: 34px; }
+@keyframes sq-up { from { translate: -50% 0; opacity: 1; } 70% { opacity: 1; } to { translate: -50% -64px; opacity: 0; } }
+.sq-tag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 99px; background: #fffdf2; border: 2px solid #ffd23f; font-weight: 900; font-size: 14px; white-space: nowrap; pointer-events: none; }
+.sq-tag.low { background: #ff5a5a; border-color: #fff; color: #fff; animation: sq-wob .5s infinite alternate; }
+@keyframes sq-wob { from { scale: 1; } to { scale: 1.12; } }
+.sq-top { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.sq-money { background: #2f9e4f; color: #fff; border: 3px solid #fff; border-radius: 16px; padding: 4px 14px; font-weight: 900; font-size: 26px; font-variant-numeric: tabular-nums; box-shadow: 0 3px 0 rgba(0, 0, 0, .2); }
+.sq-money small { display: block; font-size: 12px; font-weight: 700; margin-top: -3px; }
+.sq-btns { display: flex; gap: 8px; pointer-events: auto; }
+.sq-btns button { min-width: 44px; height: 44px; border: 3px solid #fff; border-radius: 14px; background: #ffb21e; color: #4a3210; font-size: 19px; font-weight: 900; box-shadow: 0 3px 0 rgba(0, 0, 0, .2); padding: 0 8px; white-space: nowrap; }
+.sq-btns .can { background: #ffe14a; animation: sq-wob .6s infinite alternate; }
+.sq-goal { position: absolute; left: 16px; right: 16px; top: calc(76px + env(safe-area-inset-top, 0px)); width: fit-content; margin: 0 auto; box-sizing: border-box; background: rgba(255, 253, 242, .95); border: 3px solid #ffd23f; border-radius: 99px; padding: 6px 18px; font-weight: 900; font-size: 17px; text-align: center; pointer-events: none; }
+.sq-say { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); width: max-content; max-width: 86%; text-align: center; font-weight: 900; font-size: 28px; color: #fff; -webkit-text-stroke: 6px #b0601a; paint-order: stroke fill; pointer-events: none; animation: sq-pop .4s; }
+.sq-say small { display: block; font-size: 17px; -webkit-text-stroke-width: 5px; margin-top: 4px; }
+.sq-count { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-weight: 900; font-size: 130px; color: #ffe14a; -webkit-text-stroke: 14px #c0392b; paint-order: stroke fill; pointer-events: none; }
+@keyframes sq-pop { from { scale: .4; } 70% { scale: 1.12; } to { scale: 1; } }
+.sq-stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; background: rgba(255, 255, 255, .28); border: 3px solid rgba(255, 255, 255, .7); pointer-events: none; }
+.sq-stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: #ffe14a; border: 3px solid #fff; box-sizing: border-box; }
+.sq-title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: max(48px, 7vh) 16px max(26px, 5vh); box-sizing: border-box; text-align: center; background: linear-gradient(rgba(90, 190, 240, .5), transparent 42%, transparent 58%, rgba(60, 110, 40, .55)); }
+.sq-title h1 { margin: 0; font-size: clamp(42px, 11vw, 88px); line-height: .95; font-weight: 900; color: #ffe14a; -webkit-text-stroke: clamp(9px, 2vw, 15px) #b0601a; paint-order: stroke fill; }
+.sq-title p { margin: 10px 0 0; font-size: 18px; font-weight: 800; color: #fff; -webkit-text-stroke: 5px #7a4312; paint-order: stroke fill; }
+.sq-big { border: 4px solid #fff; border-radius: 99px; background: #3cb85a; color: #fff; font-weight: 900; font-size: 28px; padding: 12px 46px; box-shadow: 0 6px 0 #23803a; }
+.sq-big.alt { background: #fffdf2; color: #7a4312; font-size: 17px; padding: 9px 22px; box-shadow: 0 4px 0 #c9a45a; }
+.sq-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+.sq-dim { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; padding: 12px; background: rgba(40, 60, 90, .45); }
+.sq-card { position: relative; box-sizing: border-box; width: min(100%, 520px); max-height: 100%; overflow: auto; touch-action: pan-y; background: #fffdf2; border: 5px solid #ffd23f; border-radius: 26px; padding: 16px; text-align: center; }
+.sq-card h2 { margin: 2px 44px 10px; font-size: 25px; }
+.sq-card p { margin: 6px 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.sq-x { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; border: 0; border-radius: 14px; background: #ffe9b0; font-size: 18px; font-weight: 900; color: #4a3210; }
+.sq-up { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 3px solid #f0dcae; border-radius: 16px; background: #fff; padding: 8px 10px; margin-top: 8px; color: #4a3210; }
+.sq-up > i { font-style: normal; font-size: 30px; }
+.sq-up div { flex: 1; min-width: 0; }
+.sq-up b { display: block; font-size: 17px; }
+.sq-up small { font-size: 14px; font-weight: 600; color: #7a5a30; }
+.sq-up em { font-style: normal; font-weight: 900; font-size: 17px; padding: 8px 12px; border-radius: 12px; background: #e4ddcc; color: #6e6350; white-space: nowrap; }
+.sq-up.can { border-color: #3cb85a; } .sq-up.can em { background: #2f9e4f; color: #fff; }
+@media (max-width: 480px) { .sq-btns:has([data-a=win]) span { display: none; } .sq-money { white-space: nowrap; } }
+@media (max-height: 480px) {
+  .sq-title { padding: 14px 16px 12px; } .sq-title h1 { font-size: 46px; } .sq-title h1 br { display: none; } .sq-title p { margin-top: 4px; font-size: 15px; } .sq-big { font-size: 22px; padding: 8px 36px; }
+  .sq-say { top: 22%; font-size: 23px; }
+}
+@media (max-height: 480px) and (min-width: 700px) { .sq-goal { top: 12px; max-width: 46%; font-size: 15px; } }

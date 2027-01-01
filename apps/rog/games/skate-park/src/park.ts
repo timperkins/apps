@@ -1,6 +1,48 @@
 // The skate park: the same seed builds the same park on every device, so everyone skates the same run.
 // World units: x to the right, y up, the flat ground at y = 0.
 
+import type { Stage } from '../../../shared/levels';
+
+export type PieceKind = 'kicker' | 'gap' | 'rail' | 'box' | 'ledge' | 'mega' | 'crates';
+
+/** One session to skate. */
+export interface Session extends Stage {
+  secs: number;
+  /** Points that open the next session. */
+  goal: number;
+  /** Which pieces the park is made of, picked at random. */
+  mix: PieceKind[];
+  /** Pull of the ground, width of the pits (1 is normal), and room between pieces. */
+  gravity: number;
+  pit: number;
+  room: number;
+}
+
+const ALL: PieceKind[] = ['kicker', 'gap', 'rail', 'box', 'ledge', 'mega', 'kicker', 'rail', 'gap'];
+export const SESSIONS: Session[] = [
+  { name: 'Sunny park', note: 'Score 5,000 points in a minute.', secs: 60, goal: 5000, mix: ALL, gravity: 1, pit: 1, room: 1 },
+  { name: 'Rail yard', note: 'Rails everywhere. Grind them all.', mood: 'dawn', secs: 60, goal: 9000, mix: ['rail', 'rail', 'ledge', 'rail', 'kicker', 'box'], gravity: 1, pit: 1, room: 0.85 },
+  { name: 'Crate alley', note: 'Jump over the crates, or bail.', secs: 65, goal: 10000, mix: ['crates', 'kicker', 'crates', 'rail', 'box', 'gap'], gravity: 1, pit: 1, room: 1 },
+  { name: 'Big air', note: 'Mega ramps. Fit in lots of tricks.', mood: 'dusk', secs: 70, goal: 14000, mix: ['mega', 'kicker', 'mega', 'box'], gravity: 0.9, pit: 1, room: 1 },
+  { name: 'Rainy rooftops', note: 'Wide gaps. Do not fall in!', mood: 'rain', secs: 70, goal: 14000, mix: ['gap', 'gap', 'ledge', 'rail', 'gap', 'crates'], gravity: 1, pit: 1.2, room: 0.95 },
+  { name: 'Night lights', note: 'Skate in the dark.', mood: 'night', secs: 75, goal: 18000, mix: [...ALL, 'crates'], gravity: 1, pit: 1.05, room: 0.9 },
+  { name: 'Moon park', note: 'Hardly any weight. Huge jumps.', mood: 'night', secs: 80, goal: 35000, mix: ['mega', 'gap', 'kicker', 'box', 'rail'], gravity: 0.5, pit: 1.6, room: 1.35 },
+  { name: 'Snow day', note: 'Everything comes at you faster.', mood: 'snow', secs: 80, goal: 22000, mix: [...ALL, 'crates', 'crates'], gravity: 1, pit: 1.1, room: 0.75 },
+  { name: 'Lava park', note: 'Pits, crates and rails, all packed in.', mood: 'embers', secs: 90, goal: 26000, mix: ['gap', 'crates', 'rail', 'mega', 'gap', 'ledge'], gravity: 1, pit: 1.2, room: 0.75 },
+  { name: 'World champs', note: 'Two minutes for the gold cup.', mood: 'storm', secs: 120, goal: 40000, mix: [...ALL, 'crates', 'mega'], gravity: 0.95, pit: 1.15, room: 0.75 },
+];
+
+/** The session being skated, and how long it lasts. */
+export let SESSION = SESSIONS[0];
+export let DURATION = SESSION.secs;
+/** Switches to a session (a number from another device is made safe first) and says which one it is. */
+export function setSession(i: number): number {
+  const n = Math.max(0, Math.min(SESSIONS.length - 1, Math.floor(Number(i) || 0)));
+  SESSION = SESSIONS[n];
+  DURATION = SESSION.secs;
+  return n;
+}
+
 export type SegKind = 'flat' | 'kicker' | 'mega' | 'box' | 'bank' | 'ledge' | 'stairs';
 
 /** A straight piece of ground from (x1, y1) to (x2, y2). Gaps between pieces are pits. */
@@ -34,6 +76,8 @@ export interface Park {
   stars: Star[];
   /** Pits: the ground is missing from a to b. */
   pits: { a: number; b: number }[];
+  /** Stacks of crates on the ground: jump them. */
+  crates: { x: number; w: number; h: number }[];
   end: number;
 }
 
@@ -70,8 +114,10 @@ export function buildPark(seed: number, length: number): Park {
   const rails: Rail[] = [];
   const stars: Star[] = [];
   const pits: { a: number; b: number }[] = [];
+  const crates: Park['crates'] = [];
   let x = -600;
   const flat = (len: number, y = 0) => {
+    len *= segs.length ? SESSION.room : 1;
     segs.push({ kind: 'flat', x1: x, y1: y, x2: x + len, y2: y });
     x += len;
   };
@@ -88,12 +134,21 @@ export function buildPark(seed: number, length: number): Park {
   while (x < length) {
     let pick = r();
     // no two of the same in a row, so the run keeps changing
-    const kinds = ['kicker', 'gap', 'rail', 'box', 'ledge', 'mega', 'kicker', 'rail', 'gap'];
+    const kinds = SESSION.mix;
     let kind = kinds[Math.floor(pick * kinds.length)];
     if (kind === last) kind = kinds[(Math.floor(pick * kinds.length) + 3) % kinds.length];
     last = kind;
     pick = r();
     switch (kind) {
+      case 'crates': {
+        flat(240);
+        const n = pick < 0.5 ? 1 : 2;
+        const h = 34 + r() * 16;
+        crates.push({ x, w: n * h, h });
+        star(x + (n * h) / 2, h + 120);
+        flat((n * h + 330 + r() * 160) / SESSION.room);
+        break;
+      }
       case 'kicker': {
         curve('kicker', KICKER);
         star(x + 140, 64 + 150 + pick * 80);
@@ -109,7 +164,7 @@ export function buildPark(seed: number, length: number): Park {
       }
       case 'gap': {
         curve('kicker', KICKER);
-        const w = 130 + pick * 90;
+        const w = (130 + pick * 90) * SESSION.pit;
         pits.push({ a: x, b: x + 16 + w });
         x += 16 + w;
         star(x - w / 2, 64 + 130);
@@ -122,7 +177,7 @@ export function buildPark(seed: number, length: number): Park {
         const h = 46 + r() * 14;
         rails.push({ x1: x, y1: h, x2: x + len, y2: h, hand: false });
         if (r() < 0.6) star(x + len * 0.6, h + 110);
-        flat(len + 340 + r() * 120);
+        flat(len / SESSION.room + 340 + r() * 120);
         break;
       }
       case 'box': {
@@ -154,7 +209,7 @@ export function buildPark(seed: number, length: number): Park {
     }
   }
   flat(4000);
-  return { segs, rails, stars, pits, end: x };
+  return { segs, rails, stars, pits, crates, end: x };
 }
 
 /** The ground under x: its height and slope, or null over a pit. Searches from a hint to stay fast. */

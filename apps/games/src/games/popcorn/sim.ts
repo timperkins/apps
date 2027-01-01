@@ -3,6 +3,22 @@
 // with real people who join, with bots filling in. Everyone is a kernel on the same pan, against the pan: the round
 // is cleared if anyone is still unpopped when the meltdown ends, and starts over if everyone pops.
 
+import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
+
+/** Advanced mode's power cards. */
+export const CARDS: Card[] = [
+  { id: 'heart', icon: '❤️', name: 'Extra heart', note: 'One more heart every round.', max: 4 },
+  { id: 'fast', icon: '💨', name: 'Butter feet', note: 'Move 12% faster.' },
+  { id: 'cool', icon: '⏱️', name: 'Quick power', note: 'Your power comes back a fifth faster.' },
+  { id: 'small', icon: '🤏', name: 'Small kernel', note: 'You are 12% harder to hit.', max: 4 },
+  { id: 'bubble', icon: '🫧', name: 'Lucky bubble', note: 'After a hit, nothing can hurt you for one second longer.', max: 3 },
+  { id: 'gold', icon: '🌽', name: 'Golden luck', note: 'Golden corn shows up more often.', max: 3 },
+];
+/** Mods and cards are for the real person on this screen (they rest while friends are here). */
+const mod = (p: { bot: boolean }, id: string) => !p.bot && modOn(id);
+const card = (p: { bot: boolean }, id: string) => (p.bot ? 0 : perk(id));
+const slow = () => (modOn('sleepy') ? 0.5 : 1);
+
 export const W = 960;
 export const H = 640;
 export const CX = W / 2;
@@ -61,6 +77,10 @@ export interface Player {
   skill: number; think: number; wx: number; wy: number; holdT: number;
 }
 
+const maxHp = (p: Player) => MAX_HP + (mod(p, 'hearts') ? 6 : 0) + 2 * card(p, 'heart');
+const size = (p: Player) => PR * (mod(p, 'tiny') ? 0.5 : 1) * 0.88 ** card(p, 'small');
+const cooldown = (p: Player) => (mod(p, 'quick') ? 0.6 : COOLDOWN) * 0.8 ** card(p, 'cool');
+
 export type Phase = 'ready' | 'play' | 'melt' | 'clear' | 'fail';
 
 /** What every screen draws. The host makes it from the sim; friends get it over the link. */
@@ -75,6 +95,8 @@ export interface Snap {
   rg: number[];
   /** per warning: horiz, pos, t ×10, fromStart */
   wn: number[];
+  /** Advanced mode's golden corn: x, y (left out when there is none) */
+  gc?: [number, number];
 }
 export const PS = 9;
 export const SS = 8;
@@ -109,6 +131,9 @@ export class Host {
   shots: Shot[] = [];
   rings: Ring[] = [];
   warns: Warn[] = [];
+  /** Advanced mode: the golden corn on the pan. t is how long it stays. */
+  gold: { x: number; y: number; t: number } | null = null;
+  private goldT = 8;
   private waves: Wave[] = [];
   private waveGap = 0;
   stage = 0;
@@ -226,12 +251,13 @@ export class Host {
     this.round++;
     this.shots = []; this.rings = []; this.warns = []; this.waves = [];
     this.stun = 0; this.spiralT = 0; this.spawnT = 1.2; this.waveT = 0.6; this.waveN = 0;
+    this.gold = null; this.goldT = 8;
     const ps = [...this.players.values()];
     ps.forEach((p, i) => {
       const a = (i / Math.max(1, ps.length)) * Math.PI * 2 + Math.PI / 2;
       p.x = CX + Math.cos(a) * 210; p.y = CY + Math.sin(a) * 210;
       p.ax = -Math.cos(a); p.ay = -Math.sin(a);
-      p.hp = MAX_HP; p.inv = READY_TIME + 1; p.cd = 0; p.shieldT = 0; p.chompT = 0; p.held = null;
+      p.hp = maxHp(p); p.inv = READY_TIME + 1; p.cd = 0; p.shieldT = 0; p.chompT = 0; p.held = null;
       p.popped = false; p.watching = false; p.popT = 0;
     });
   }
@@ -245,14 +271,14 @@ export class Host {
     if (p.ability === 'shield') {
       if (p.cd > 0) return;
       p.shieldT = SHIELD_TIME;
-      p.cd = COOLDOWN;
+      p.cd = cooldown(p);
     } else if (p.ability === 'throw') {
       if (p.held) {
         const s = p.held;
         s.vx = p.ax * 560; s.vy = p.ay * 560;
         s.held = false; s.thrown = true; s.life = 3; s.home = 0; s.bounces = 0; s.inward = false;
         p.held = null;
-        p.cd = COOLDOWN;
+        p.cd = cooldown(p);
         return;
       }
       if (p.cd > 0) return;
@@ -274,22 +300,23 @@ export class Host {
         if (Math.hypot(s.x - p.x, s.y - p.y) < 90) { s.dead = true; n++; }
       }
       if (!n) return;
-      p.hp = Math.min(MAX_HP, p.hp + 1);
-      p.cd = COOLDOWN;
+      p.hp = Math.min(maxHp(p), p.hp + 1);
+      p.cd = cooldown(p);
       p.chompT = 0.35;
     }
   }
 
   private hurt(p: Player) {
-    if (p.inv > 0 || p.shieldT > 0 || p.popped) return;
+    if (p.inv > 0 || p.shieldT > 0 || p.popped || mod(p, 'god')) return;
     p.hp -= 2;
-    p.inv = 1.3;
+    p.inv = 1.3 + card(p, 'bubble');
     if (p.held) { p.held.dead = true; p.held = null; }
     if (p.hp <= 0) { p.hp = 0; p.popped = true; p.popT = 0; }
   }
 
   // ---------- spawning ----------
   private shot(x: number, y: number, ang: number, speed: number, r: number, shape: Shape, color: string, extra: Partial<Shot> = {}) {
+    speed *= slow();
     this.shots.push({
       x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r, shape: SHAPES.indexOf(shape), color: Math.max(0, COLORS.indexOf(color)),
       bounces: 0, home: 0, life: 12, inward: false, held: false, thrown: false, dead: false, target: -1, ...extra,
@@ -302,7 +329,8 @@ export class Host {
   }
 
   private spawnPattern(ramp: number) {
-    const s = STAGES[this.stage].id;
+    // Advanced mode: now and then the pan borrows a trick from the next stage
+    const s = STAGES[advanced() && ramp > 0.15 && Math.random() < 0.28 ? (this.stage + 1) % STAGES.length : this.stage].id;
     const tg = this.target();
     const tx = tg?.x ?? CX + 100, ty = tg?.y ?? CY;
     const toT = Math.atan2(ty - CY, tx - CX);
@@ -354,7 +382,7 @@ export class Host {
       const roll = Math.random();
       if (roll < 0.35) {
         // 3 gaps (2 later on), so there's always one you can get to
-        this.rings.push({ rad: EMR, speed: 110 + 35 * ramp, gap: toT + rnd(-0.5, 0.5), gapW: 0.8 - 0.15 * ramp, n: ramp > 0.6 ? 2 : 3 });
+        this.rings.push({ rad: EMR, speed: (110 + 35 * ramp) * slow(), gap: toT + rnd(-0.5, 0.5), gapW: 0.8 - 0.15 * ramp, n: ramp > 0.6 ? 2 : 3 });
       } else if (roll < 0.65) {
         this.spiralT = 2.2;
         this.spiralA = rnd(0, Math.PI * 2);
@@ -387,7 +415,7 @@ export class Host {
       if (inward) this.shot(CX + Math.cos(a) * (PAN + 10), CY + Math.sin(a) * (PAN + 10), a + Math.PI, speed, r, shape, col, { inward: true });
       else this.shot(CX + Math.cos(a) * (EMR + 6), CY + Math.sin(a) * (EMR + 6), a, speed, r, shape, col);
     }
-    this.waves.push({ rad: inward ? PAN + 10 : EMR + 6, speed: inward ? -speed : speed, gap, gapW: gapW + (inward ? 0 : 0.24), inward, n: 1 });
+    this.waves.push({ rad: inward ? PAN + 10 : EMR + 6, speed: (inward ? -speed : speed) * slow(), gap, gapW: gapW + (inward ? 0 : 0.24), inward, n: 1 });
   }
 
   // ---------- one tick ----------
@@ -480,15 +508,16 @@ export class Host {
 
     this.moveAll(dt);
     this.moveShots(dt);
+    this.stepGold(dt);
 
     // hits
     for (const s of this.shots) {
       if (s.dead || s.held || s.thrown) continue;
       for (const p of this.players.values()) {
         if (p.popped) continue;
-        if (Math.hypot(s.x - p.x, s.y - p.y) < s.r + PR - 2) {
+        if (Math.hypot(s.x - p.x, s.y - p.y) < s.r + size(p) - 2) {
           if (p.shieldT > 0) { s.dead = true; break; }
-          if (p.inv <= 0) { s.dead = true; this.hurt(p); break; }
+          if (p.inv <= 0 && !mod(p, 'god')) { s.dead = true; this.hurt(p); break; }
         }
       }
     }
@@ -497,7 +526,7 @@ export class Host {
       for (const p of this.players.values()) {
         if (p.popped) continue;
         const d = Math.hypot(p.x - CX, p.y - CY);
-        if (Math.abs(d - r.rad) < 7 + PR - 3) {
+        if (Math.abs(d - r.rad) < 7 + size(p) - 3) {
           const a = gapOff(Math.atan2(p.y - CY, p.x - CX), r.gap, r.n);
           if (!(Math.abs(a) + (PR * 0.6) / Math.max(d, 1) < r.gapW / 2)) this.hurt(p);
         }
@@ -516,6 +545,30 @@ export class Host {
     }
   }
 
+  /** Advanced mode: golden corn. Grab it to clear the pan around you, stun the middle and get half a heart back. */
+  private stepGold(dt: number) {
+    if (!advanced()) return;
+    this.goldT -= dt * (1 + 0.5 * perk('gold'));
+    if (!this.gold && this.goldT <= 0) {
+      const a = rnd(0, Math.PI * 2), r = rnd(110, PAN - 40);
+      this.gold = { x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, t: 9 };
+      this.goldT = 14;
+    }
+    const g = this.gold;
+    if (!g) return;
+    g.t -= dt;
+    if (g.t <= 0) { this.gold = null; return; }
+    for (const p of this.players.values()) {
+      if (p.popped || Math.hypot(p.x - g.x, p.y - g.y) > PR + 18) continue;
+      for (const s of this.shots) if (!s.held && Math.hypot(s.x - g.x, s.y - g.y) < 230) s.dead = true;
+      this.stun = 2.5;
+      p.hp = Math.min(maxHp(p), p.hp + 1);
+      this.gold = null;
+      if (!p.bot) gameEvent('coin');
+      return;
+    }
+  }
+
   private moveAll(dt: number) {
     for (const p of this.players.values()) {
       if (p.popped) continue;
@@ -523,7 +576,8 @@ export class Host {
       if (p.bot || p.mx || p.my) {
         const l = Math.hypot(p.mx, p.my);
         const k = l > 1 ? 1 / l : 1;
-        [p.x, p.y] = keepOnPan(p.x + p.mx * k * SPEED * dt, p.y + p.my * k * SPEED * dt);
+        const speed = SPEED * (mod(p, 'zoom') ? 1.5 : 1) * (1 + 0.12 * card(p, 'fast'));
+        [p.x, p.y] = keepOnPan(p.x + p.mx * k * speed * dt, p.y + p.my * k * speed * dt);
       }
     }
   }
@@ -671,6 +725,7 @@ export class Host {
     return {
       t: 's', ph: this.phase, st: this.stage, tl: Math.round(tl * 10) / 10, clock: Math.round(this.clock * 100) / 100,
       stun: Math.round(this.stun * 10) / 10, spiral: this.spiralT > 0 ? 1 : 0, round: this.round, won: this.won, ps, sh, rg, wn,
+      ...(this.gold ? { gc: [Math.round(this.gold.x), Math.round(this.gold.y)] as [number, number] } : {}),
     };
   }
 }

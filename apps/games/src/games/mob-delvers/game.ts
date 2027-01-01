@@ -342,6 +342,11 @@ export class Game {
   /** gear found this run, for the end screen */
   found: ItemKey[] = [];
   bossAwake = false;
+  /** How often this mission's boss beat you in a row. Each time, it comes back with 12% less health (3 times at most). */
+  bossFalls: Record<number, number> = {};
+  private bossWon() {
+    if (this.mode === 'dungeon' && this.bossAwake && this.guardian && !this.guardian.dead) this.bossFalls[this.levelIdx] = (this.bossFalls[this.levelIdx] ?? 0) + 1;
+  }
   guardian: Monster | null = null;
   // flow field toward the hero, rebuilt a few times a second
   flow: Int16Array = new Int16Array(0);
@@ -646,7 +651,7 @@ export class Game {
         const m = this.spawn(gd.kind, rm.cx + 0.5, rm.cy - 2.5, true);
         m.name = gd.name;
         m.scale = gd.scale;
-        m.hp = m.maxHp = Math.round(gd.hp * this.hpMul);
+        m.hp = m.maxHp = Math.round(gd.hp * this.hpMul * (1 - 0.12 * Math.min(3, this.bossFalls[this.levelIdx] ?? 0)));
         if (MONSTERS[gd.kind].style !== 'boss') m.dmg = Math.round(MONSTERS[gd.kind].dmg * (MONSTERS[gd.kind].mini ? 1.15 : 1.6) * this.dmgMul);
         m.ench = undefined;
         this.guardian = m;
@@ -921,7 +926,7 @@ export class Game {
     m.awake = true;
     if (m.guardian && !this.bossAwake) {
       this.bossAwake = true;
-      this.onBanner(m.name, m.def.style === 'boss' ? 'The final boss!' : 'The boss of this mission.');
+      this.onBanner(m.name, this.bossFalls[this.levelIdx] ? 'Still tired from last time!' : m.def.style === 'boss' ? 'The final boss!' : 'The boss of this mission.');
       this.sound('roar');
     } else if (m.def.mini && !m.guardian) {
       this.onBanner(m.name, 'A mini-boss!');
@@ -933,6 +938,7 @@ export class Game {
     m.dead = true;
     if (m.kind !== 'loot-hog') this.kills++;
     this.burst(m.x, m.y, 0.6 * m.scale, this.bloodColor(m.kind), 18 * m.scale, 4, 0.12);
+    if (m.guardian) delete this.bossFalls[this.levelIdx];
     this.sound(m.guardian || m.def.mini ? 'bossdie' : 'kill');
     // xp for everyone on the team
     const xp = Math.max(1, Math.round(m.def.xp * this.D.xp * (m.guardian ? 3 : 1) * (1 + this.threat / 40)));
@@ -1365,7 +1371,7 @@ export class Game {
       this.deadT += dt;
       if (!this.coop) {
         this.updateEffects(dt);
-        if (this.deadT > 1.8 && this.deadT - dt <= 1.8) this.onDeath();
+        if (this.deadT > 1.8 && this.deadT - dt <= 1.8) { this.bossWon(); this.onDeath(); }
         return;
       }
       const mate = this.mates.find((m) => !m.dead);
@@ -1375,6 +1381,7 @@ export class Game {
         this.revived('');
       } else if (!this.remote && !mate && this.deadT > 1.8 && !this.allDownSent) {
         this.allDownSent = true;
+        this.bossWon();
         this.onBothDown();
       }
     } else this.updateHero(dt, inp);

@@ -1,8 +1,11 @@
 // Sprout Hollow sounds: soft made-up music and little effects, all from Web Audio (no files).
+import { ownMusic } from '../../hub/ownmusic';
 export type Sound = 'plant' | 'water' | 'pick' | 'lucky' | 'unlock' | 'place' | 'dig' | 'chime' | 'tap' | 'grow';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** The notes are soft, so this turns them up enough to hear on a phone. */
+const MUSIC_VOL = 4;
 let musicBus: GainNode | null = null;
 let fxBus: GainNode | null = null;
 let echoIn: GainNode | null = null;
@@ -33,7 +36,7 @@ export const isSoundOff = () => soundOff;
 export function setMusicOff(v: boolean) {
   musicOff = v;
   save('sprout-hollow-music-off', v);
-  if (musicBus && ctx) musicBus.gain.setTargetAtTime(v ? 0 : 1, ctx.currentTime, 0.4);
+  if (musicBus && ctx) musicBus.gain.setTargetAtTime(v ? 0 : MUSIC_VOL, ctx.currentTime, 0.4);
 }
 export function setSoundOff(v: boolean) {
   soundOff = v;
@@ -56,7 +59,7 @@ export function unlockAudio() {
     master.gain.value = 0.9;
     master.connect(ctx.destination);
     musicBus = ctx.createGain();
-    musicBus.gain.value = musicOff ? 0 : 1;
+    musicBus.gain.value = musicOff ? 0 : MUSIC_VOL;
     musicBus.connect(master);
     fxBus = ctx.createGain();
     fxBus.gain.value = soundOff ? 0 : 1;
@@ -81,11 +84,13 @@ export function unlockAudio() {
   if (!musicTimer) {
     nextBeat = ctx.currentTime + 0.2;
     musicTimer = window.setInterval(scheduleMusic, 120);
+    ownMusic(true); // even with its music turned off: that means quiet
   }
 }
 
 export function stopAudio() {
   if (musicTimer) clearInterval(musicTimer);
+  ownMusic(false);
   musicTimer = 0;
   if (ctx) void ctx.close();
   ctx = master = musicBus = fxBus = echoIn = null;

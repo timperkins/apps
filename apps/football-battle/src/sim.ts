@@ -19,20 +19,23 @@ export interface Vec {
   y: number;
 }
 
-export type OffPlay = 'deep' | 'slants' | 'screen' | 'run';
-export type DefPlay = 'blitz' | 'man' | 'zone';
+export type OffPlay = 'deep' | 'slants' | 'screen' | 'run' | 'corner' | 'cross';
+export type DefPlay = 'blitz' | 'man' | 'zone' | 'net';
 
 export const OFF_PLAYS: { id: OffPlay; name: string; emoji: string; blurb: string }[] = [
   { id: 'deep', name: 'Bombs Away', emoji: '🚀', blurb: 'Everyone runs long. Big throw!' },
   { id: 'slants', name: 'Quick Slants', emoji: '⚡', blurb: 'Short zig-zag routes, fast catch.' },
   { id: 'screen', name: 'Sneaky Screen', emoji: '🕵️', blurb: 'Toss it short to the running back.' },
   { id: 'run', name: 'Power Run', emoji: '💪', blurb: 'Hand it off and smash ahead.' },
+  { id: 'corner', name: 'Corner Pockets', emoji: '📐', blurb: 'Two run for the corners, one stays short.' },
+  { id: 'cross', name: 'Crazy Cross', emoji: '🌀', blurb: 'Receivers cross so defenders get tangled.' },
 ];
 
 export const DEF_PLAYS: { id: DefPlay; name: string; emoji: string; blurb: string }[] = [
   { id: 'blitz', name: 'Blitz!', emoji: '🔥', blurb: 'Send almost everyone at the QB.' },
   { id: 'man', name: 'Stick Like Glue', emoji: '🧲', blurb: 'Each defender follows a receiver.' },
   { id: 'zone', name: 'Zone Wall', emoji: '🧱', blurb: 'Guard areas, stop long throws.' },
+  { id: 'net', name: 'Safety Net', emoji: '🥅', blurb: 'Follow the outside ones, two guard the middle.' },
 ];
 
 // Offense slots: 0 center, 1 QB, 2 RB, 3 left WR, 4 right WR, 5 slot WR.
@@ -511,6 +514,18 @@ export function callPlays(m: Match, off: OffPlay, def: DefPlay): void {
       [[0, 6], [-6, 12]],
     ],
     run: [[], [], [], []],
+    corner: [
+      [[5, 3], [8, 9]],
+      [[0, 13], [-7, 27]],
+      [[0, 13], [7, 27]],
+      [[0, 5], [-5, 7]],
+    ],
+    cross: [
+      [[-5, 2], [-9, 6]],
+      [[0, 6], [20, 11], [32, 14]],
+      [[0, 9], [-20, 15], [-32, 18]],
+      [[0, 15], [-2, 32]],
+    ],
   };
   const r = routes[off];
   for (let s = 2; s < 6; s++) {
@@ -550,6 +565,11 @@ export function callPlays(m: Match, off: OffPlay, def: DefPlay): void {
     assign(3, target(3));
     assign(4, target(4));
     assign(5, target(5));
+  } else if (def === 'net') {
+    assign(2, { x: CX, y: los + 8 * d });
+    assign(3, target(3));
+    assign(4, target(4));
+    assign(5, { x: CX, y: los + 20 * d });
   } else {
     assign(2, { x: CX, y: los + 8 * d });
     assign(3, { x: CX - 15 * d, y: los + 14 * d });
@@ -1378,6 +1398,7 @@ export function cpuCall(m: Match, rand = Math.random): 'kick' | 'punt' | OffPlay
   }
   if (ytg <= 2) return rand() < 0.65 ? 'run' : 'slants';
   const r = rand();
+  if (rand() < 0.28) return ytg >= 10 || rand() < 0.5 ? 'corner' : 'cross';
   if (ytg >= 10) return r < 0.4 ? 'deep' : r < 0.75 ? 'slants' : r < 0.9 ? 'screen' : 'run';
   return r < 0.25 ? 'deep' : r < 0.55 ? 'slants' : r < 0.75 ? 'screen' : 'run';
 }
@@ -1385,6 +1406,7 @@ export function cpuCall(m: Match, rand = Math.random): 'kick' | 'punt' | OffPlay
 export function cpuDefense(m: Match, rand = Math.random): DefPlay {
   const ytg = Math.abs(m.togo - m.los);
   const r = rand();
+  if (ytg > 3 && rand() < 0.2) return 'net';
   if (ytg >= 9) return r < 0.5 ? 'zone' : r < 0.8 ? 'man' : 'blitz';
   if (ytg <= 3) return r < 0.45 ? 'blitz' : 'man';
   return r < 0.35 ? 'blitz' : r < 0.7 ? 'man' : 'zone';

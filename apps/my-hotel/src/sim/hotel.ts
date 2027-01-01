@@ -24,7 +24,7 @@ import {
 import { findPath, type Point } from './path';
 import { nextRandom, pick } from './rng';
 
-export const MAP_IDS = ['seaside', 'city', 'lodge', 'garden'] as const;
+export const MAP_IDS = ['seaside', 'city', 'lodge', 'garden', 'desert', 'jungle'] as const;
 export type MapId = (typeof MAP_IDS)[number];
 
 export const PLAYER_SPEED = 6;
@@ -55,6 +55,14 @@ export const SODA_PRICE = 50;
 export const MACHINE_STOCK = 6;
 export const RESTOCK_TIME = 1.5; // seconds the restocker spends at a machine
 export const SODA_CHANCE = 0.7; // share of guests who grab a soda on the way out
+/** Once a room has its alarm clock, its pad makes the room nicer, up to this many times. Guests pay more each time. */
+export const MAX_NICE = 5;
+export const NICE_NAMES = ['PLANT', 'PICTURE', 'TV', 'GOLD BED', 'ROYAL SUITE'];
+export const NICE_PAY = 0.5;
+/** From hotel level BUS_LEVEL a tour bus stops by now and then and everyone on it wants a room at once. */
+export const BUS_EVERY = 150;
+export const BUS_LEVEL = 3;
+export const BUS_GUESTS = 5;
 export type StaffRole = 'receptionist' | 'housekeeper' | 'restocker';
 
 /** A vending machine fills one grid cell; guests and the player use it from the front. */
@@ -82,6 +90,7 @@ export interface Room {
   guestId: number | null;
   clean: number; // 0..1 cleaning progress
   paid?: number; // what the room cost to build (starting rooms were free)
+  nice?: number; // how many times it was made nicer, 0..MAX_NICE
   alarm?: boolean; // an alarm clock wakes guests after ALARM_SLEEP seconds
 }
 
@@ -102,6 +111,7 @@ export interface Guest {
   angry: boolean;
   vendId: number | null; // the machine a guest is heading to
   vip?: boolean;
+  bus?: boolean; // came with the tour bus and pays double
 }
 
 export interface Staff {
@@ -134,6 +144,9 @@ export interface Hotel {
   vending: Vending[];
   padPaid: Record<string, number>;
   nextVip?: number; // game time of the next VIP visit
+  nextBus?: number; // game time of the next tour bus
+  goal?: number; // the goal being worked on, counting from 0
+  tally?: Partial<Record<TallyKind, number>>; // what happened here so far, for the goals
   checkin: number; // 0..1 progress on the guest at the front
   player: Player;
   // Everyone else: 'local' is player 2 on the same keyboard, any other id is a friend on their own device.
@@ -201,11 +214,13 @@ export type HotelEvent =
   | { kind: 'vip'; name: string; amount: number }
   | { kind: 'restocked'; machineId: number; cash: number; byPlayer: boolean }
   | { kind: 'unlocked'; what: string }
+  | { kind: 'bus'; count: number }
+  | { kind: 'goal'; text: string; reward: number }
   | { kind: 'levelUp'; level: number };
 
 export interface Pad {
   id: string;
-  kind: 'room' | 'lot' | 'staff' | 'alarm';
+  kind: 'room' | 'lot' | 'staff' | 'alarm' | 'nice';
   x: number;
   z: number;
   size: number;
@@ -307,6 +322,9 @@ export function roomPrice(h: Hotel): number {
 /** An alarm clock costs half of what its room did. */
 export const alarmPrice = (r: Room) => Math.max(20, Math.round((r.paid ?? 40) / 2 / 10) * 10);
 
+/** Making a room nicer costs more each time, and more in rooms that cost more. */
+export const nicePrice = (r: Room) => Math.round((Math.max(100, (r.paid ?? 40) * 0.6) * 2.2 ** (r.nice ?? 0)) / 10) * 10;
+
 export function lotPrice(h: Hotel): number {
   return Math.round((300 * 1.6 ** h.lotsBought) / 50) * 50;
 }
@@ -331,6 +349,67 @@ export function levelInfo(xp: number) {
 
 export const roomRate = (h: Hotel) => 20 + 5 * (levelInfo(h.xp).level - 1);
 
+type TallyKind = 'cleaned' | 'soda' | 'vip' | 'bus';
+type GoalKind = TallyKind | 'served' | 'rooms' | 'lots' | 'staff' | 'nice' | 'level';
+interface Goal {
+  kind: GoalKind;
+  need: number;
+  text: string;
+  reward: number;
+}
+const goalText: Record<GoalKind, (n: number) => string> = {
+  served: (n) => `Check in ${n} guests`,
+  cleaned: (n) => `Clean ${n} rooms`,
+  rooms: (n) => `Have ${n} rooms`,
+  staff: (n) => (n === 1 ? 'Hire someone' : `Have ${n} helpers`),
+  soda: (n) => `Sell ${n} sodas`,
+  vip: (n) => (n === 1 ? 'Meet a VIP' : `Meet ${n} VIPs`),
+  bus: (n) => (n === 1 ? 'Meet the tour bus' : `Meet ${n} tour buses`),
+  nice: (n) => (n === 1 ? 'Make a room nicer' : `Make rooms nicer ${n} times`),
+  lots: (n) => (n === 1 ? 'Buy more land' : `Buy land ${n} times`),
+  level: (n) => `Reach hotel level ${n}`,
+};
+const GOAL_LIST: [GoalKind, number, number][] = [
+  ['served', 3, 60], ['cleaned', 2, 60], ['rooms', 3, 100], ['soda', 5, 150], ['staff', 1, 200],
+  ['level', 3, 250], ['rooms', 4, 300], ['bus', 1, 500], ['lots', 1, 500], ['nice', 1, 600],
+  ['served', 40, 800], ['rooms', 6, 1000], ['staff', 3, 1200], ['vip', 5, 2000], ['cleaned', 50, 1500],
+  ['nice', 5, 2500], ['level', 6, 3000], ['lots', 3, 4000], ['rooms', 9, 5000], ['soda', 80, 5000],
+  ['bus', 6, 6000], ['served', 200, 8000], ['staff', 6, 8000], ['nice', 12, 12_000], ['lots', 5, 15_000],
+  ['rooms', 13, 20_000], ['level', 9, 25_000], ['cleaned', 300, 25_000], ['vip', 30, 40_000], ['nice', 25, 50_000],
+  ['served', 700, 60_000], ['lots', 8, 80_000], ['bus', 25, 80_000], ['rooms', 18, 120_000], ['nice', 50, 200_000],
+];
+/** The goal being worked on. After the last one on the list there's always one more bunch of guests to look after. */
+export function goalOf(h: Hotel): Goal & { got: number } {
+  const n = h.goal ?? 0;
+  const list = NO_VIP_MAPS.includes(h.map) ? GOAL_LIST.filter(([k]) => k !== 'vip') : GOAL_LIST;
+  const more = n - list.length + 1;
+  const [kind, need, reward] = list[n] ?? ['served', 700 + 300 * more, 60_000 + 30_000 * more];
+  return { kind, need, reward, text: goalText[kind](need), got: Math.min(need, goalCount(h, kind)) };
+}
+function goalCount(h: Hotel, kind: GoalKind): number {
+  switch (kind) {
+    case 'served': return h.served;
+    case 'rooms': return builtRoomCount(h);
+    case 'lots': return h.lotsBought;
+    case 'staff': return h.staff.length;
+    case 'nice': return h.rooms.reduce((n, r) => n + (r.nice ?? 0), 0);
+    case 'level': return levelInfo(h.xp).level;
+    default: return h.tally?.[kind] ?? 0;
+  }
+}
+function checkGoal(h: Hotel, ev: HotelEvent[]) {
+  for (const e of ev) {
+    if (e.kind !== 'cleaned' && e.kind !== 'soda' && e.kind !== 'vip' && e.kind !== 'bus') continue;
+    h.tally ??= {};
+    h.tally[e.kind] = (h.tally[e.kind] ?? 0) + 1;
+  }
+  const g = goalOf(h);
+  if (g.got < g.need) return;
+  h.goal = (h.goal ?? 0) + 1;
+  h.pile += g.reward;
+  ev.push({ kind: 'goal', text: g.text, reward: g.reward });
+}
+
 export function rating(h: Hotel): number | null {
   if (!h.reviews.length) return null;
   return h.reviews.reduce((a, b) => a + b, 0) / h.reviews.length;
@@ -346,6 +425,11 @@ export function pads(h: Hotel): Pad[] {
       const g = roomGeom(r.i, r.j, r.side);
       const id = `alarm:${r.id}`;
       out.push({ id, kind: 'alarm', x: g.pad.x, z: g.pad.z, size: PAD_SIZE, price: alarmPrice(r), paid: paid(id), label: 'ALARM CLOCK' });
+    }
+    if (r.built && r.alarm && (r.nice ?? 0) < MAX_NICE) {
+      const g = roomGeom(r.i, r.j, r.side);
+      const id = `nice:${r.id}`;
+      out.push({ id, kind: 'nice', x: g.pad.x, z: g.pad.z, size: PAD_SIZE, price: nicePrice(r), paid: paid(id), label: NICE_NAMES[r.nice ?? 0] });
     }
     if (r.built) continue;
     const g = roomGeom(r.i, r.j, r.side);
@@ -395,6 +479,7 @@ export function tick(h: Hotel, dt: number, input: Input = { x: 0, z: 0 }, more: 
   for (const p of h.others ?? []) if (p.id && more[p.id]) movePlayer(h, p, dt, more[p.id]);
   spawnGuests(h);
   spawnVip(h);
+  spawnBus(h, ev);
   arrangeQueue(h);
   for (const g of h.guests) updateGuest(h, g, dt, ev);
   h.guests = h.guests.filter((g) => !(g.state === 'leaving' && g.path.length === 0));
@@ -404,6 +489,7 @@ export function tick(h: Hotel, dt: number, input: Input = { x: 0, z: 0 }, more: 
   for (const s of h.staff) updateStaff(h, s, dt, ev);
   collectPile(h, ev);
   payPads(h, dt, ev);
+  checkGoal(h, ev);
   return ev;
 }
 
@@ -464,6 +550,24 @@ function spawnVip(h: Hotel) {
   g.look = { ...g.look, outfit: '#ffd54f', bag: '#6a1b9a' };
   g.path = findPath(grid(h), g.pos, VIP_SPOT) ?? [{ ...VIP_SPOT }];
   h.guests.push(g);
+}
+
+/** The tour bus: a whole bunch of guests at once, as many as still fit in line. */
+function spawnBus(h: Hotel, ev: HotelEvent[]) {
+  if (levelInfo(h.xp).level < BUS_LEVEL) return;
+  h.nextBus ??= h.time + 20;
+  if (h.time < h.nextBus) return;
+  const waiting = h.guests.filter((g) => g.state === 'arriving' || g.state === 'queued').length;
+  const count = Math.min(BUS_GUESTS, MAX_QUEUE - waiting);
+  if (count < 2) return; // it drives round the block until the line is shorter
+  h.nextBus = h.time + BUS_EVERY;
+  for (let k = 0; k < count; k++) {
+    const g = newGuest(h, { x: SPAWN.x - 3 + k * 1.2, z: SPAWN.z + (k % 2) * 0.8 });
+    g.bus = true;
+    g.look = { ...g.look, outfit: '#ef8a2c', hat: 'cap' };
+    h.guests.push(g);
+  }
+  ev.push({ kind: 'bus', count });
 }
 
 function newGuest(h: Hotel, pos: Point): Guest {
@@ -633,7 +737,7 @@ function checkIn(h: Hotel, dt: number, ev: HotelEvent[]) {
 
   const stars = starsForWait(front.waited);
   const tip = stars >= 5 ? 5 : stars === 4 ? 2 : 0;
-  const amount = roomRate(h) + tip;
+  const amount = Math.round(roomRate(h) * (1 + NICE_PAY * (room.nice ?? 0))) * (front.bus ? 2 : 1) + tip;
   h.pile += amount;
   ev.push({ kind: 'paid', amount, tip });
   addReview(h, stars, front.name, ev);
@@ -790,6 +894,13 @@ function unlock(h: Hotel, pad: Pad, ev: HotelEvent[], who: Player) {
     const g = room && h.guests.find((x) => x.id === room.guestId && x.state === 'sleeping');
     if (g) g.stayLeft = Math.min(g.stayLeft, ALARM_SLEEP);
     ev.push({ kind: 'unlocked', what: `Alarm clock! Guests in room ${100 + Number(arg)} sleep ${ALARM_SLEEP} seconds.` });
+    who.lock = `nice:${arg}`; // step off before the next thing starts charging
+  } else if (kind === 'nice') {
+    const room = h.rooms.find((r) => r.id === Number(arg));
+    if (room) {
+      room.nice = (room.nice ?? 0) + 1;
+      ev.push({ kind: 'unlocked', what: `Room ${100 + room.id} is nicer now. Guests there pay ${Math.round(NICE_PAY * 100 * room.nice)}% more!` });
+    }
   } else if (kind === 'lot') {
     const [i, j] = parseLot(arg);
     addLot(h, i, j);

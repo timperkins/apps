@@ -1,6 +1,9 @@
 // Drawing the field. Everyone sees their own fort at the bottom: Red players see the field turned around.
 
+import { write } from '../../../shared/icons';
+import { weather, type Mood } from '../../../shared/levels';
 import { BLOCK_HP, Ev, H, HP, MID, R, BALL_R, TEAM_COLORS, W, buildRows, type Event, type Member, type Snap, type Team } from './world';
+import { fillOf, finish, person, puff, shadow, sphere } from '../../../shared/real';
 
 interface Puff {
   x: number;
@@ -36,6 +39,7 @@ export interface Extra {
 }
 
 export class Renderer {
+  mood: Mood = 'day';
   ctx: CanvasRenderingContext2D;
   w = 0;
   h = 0;
@@ -127,6 +131,11 @@ export class Renderer {
     sky.addColorStop(1, '#22406e');
     c.fillStyle = sky;
     c.fillRect(0, 0, this.w, this.h);
+    // snowy ground beyond the field, blue in the evening light
+    c.globalAlpha = 0.5;
+    c.fillStyle = fillOf(c, 'snow', this.ox, this.oy, 200, '#7f9cc8');
+    c.fillRect(0, 0, this.w, this.h);
+    c.globalAlpha = 1;
 
     c.save();
     if (this.shake > 0) {
@@ -157,7 +166,7 @@ export class Renderer {
     });
     // the lower ones on screen are drawn last so they sit in front
     kids.sort((a, b) => this.sx(a.x, a.y)[1] - this.sx(b.x, b.y)[1]);
-    for (const k of kids) if (k.hp > 0) this.drawShadow(k.x, k.y, R);
+    for (const k of kids) if (k.hp > 0) this.drawShadow(k.x, k.y, R * (k.m?.size ?? 1));
     this.drawAim(ex);
     for (const k of kids) if (k.m) this.drawKid(k.x, k.y, k.hp, k.m, k.id === ex.myId);
 
@@ -168,12 +177,10 @@ export class Renderer {
       this.drawShadow(x + 0.12, y + 0.12, BALL_R * 0.9);
       const [px, py] = this.sx(x, y);
       c.fillStyle = '#ffffff';
-      c.strokeStyle = '#9fb7d6';
-      c.lineWidth = Math.max(1, cs * 0.04);
       c.beginPath();
       c.arc(px, py, BALL_R * cs * 1.15, 0, Math.PI * 2);
       c.fill();
-      c.stroke();
+      sphere(c, px, py, BALL_R * cs * 1.15, 0.4);
     }
 
     // puffs
@@ -185,14 +192,13 @@ export class Renderer {
       p.vy *= 0.9;
       const [px, py] = this.sx(p.x, p.y);
       c.globalAlpha = Math.max(0, p.life / p.max);
-      c.fillStyle = p.color;
-      c.beginPath();
-      c.arc(px, py, p.size * cs, 0, Math.PI * 2);
-      c.fill();
+      puff(c, px, py, p.size * cs * 2.2, p.color, 0.9);
     }
     c.globalAlpha = 1;
     c.restore();
 
+    finish(c, this.w, this.h, 'rgba(255,220,170,0.12)');
+    weather(c, this.w, this.h, performance.now() / 1000, this.mood, 0, 0.6);
     this.drawSnowfall(dt);
     if (ex.stick) this.drawStick(ex.stick);
   }
@@ -202,7 +208,8 @@ export class Renderer {
       cs = this.cs;
     const fw = W * cs,
       fh = H * cs;
-    c.fillStyle = '#eef5ff';
+    shadow(c, this.ox + fw / 2, this.oy + fh / 2, fw * 0.62, fh * 0.56, 0.6);
+    c.fillStyle = fillOf(c, 'snow', this.ox, this.oy, cs * 6);
     this.roundRect(this.ox - 4, this.oy - 4, fw + 8, fh + 8, 10);
     c.fill();
     // each half tinted with its team's colour; yours is at the bottom
@@ -229,13 +236,13 @@ export class Renderer {
       c.setLineDash([]);
     }
     // little bumps of snow for texture (fixed pattern)
-    c.fillStyle = 'rgba(150,180,220,0.18)';
-    for (let i = 0; i < 70; i++) {
+    c.fillStyle = 'rgba(96,124,168,0.3)';
+    for (let i = 0; i < 110; i++) {
       const x = ((i * 7.31) % W) + 0.2,
         y = ((i * 3.77) % H) + 0.3;
       const [px, py] = this.sx(x, y);
       c.beginPath();
-      c.ellipse(px, py, cs * 0.18, cs * 0.07, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, cs * 0.09, cs * 0.14, (i % 7) * 0.2 - 0.6, 0, Math.PI * 2);
       c.fill();
     }
     // the middle line nobody can cross
@@ -263,21 +270,27 @@ export class Renderer {
         [bx, by] = this.sx(cx + 1, cy + 1);
       const x = Math.min(ax, bx),
         y = Math.min(ay, by);
-      const shrink = ((BLOCK_HP - hp) * cs) / 14;
+      const shrink = (Math.max(0, BLOCK_HP - hp) * cs) / 14;
       const s = cs - 2 - shrink * 2;
       // shadow, then the block with a lit top
-      c.fillStyle = 'rgba(40,70,120,0.25)';
-      this.roundRect(x + 1 + shrink + cs * 0.08, y + 1 + shrink + cs * 0.12, s, s, cs * 0.2);
-      c.fill();
+      shadow(c, x + cs * 0.62, y + cs * 0.72, s * 0.68, s * 0.6, 0.6);
       const g = c.createLinearGradient(0, y, 0, y + cs);
       g.addColorStop(0, '#ffffff');
-      g.addColorStop(1, hp === BLOCK_HP ? '#cfe2fb' : hp === 2 ? '#c4d8f2' : '#b6c9e4');
-      c.fillStyle = g;
-      c.strokeStyle = '#8fb0dc';
-      c.lineWidth = Math.max(1, cs * 0.05);
-      this.roundRect(x + 1 + shrink, y + 1 + shrink, s, s, cs * 0.2);
+      g.addColorStop(1, hp > BLOCK_HP ? '#7fc4ea' : hp === BLOCK_HP ? '#cfe2fb' : hp === 2 ? '#c4d8f2' : '#b6c9e4');
+      // packed snow with a sunny side and a blue shaded side
+      c.fillStyle = fillOf(c, 'snow', x + i * 31, y + i * 17, cs * 3);
+      this.roundRect(x + 1 + shrink, y + 1 + shrink, s, s, cs * 0.16);
       c.fill();
-      c.stroke();
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = g;
+      c.fill();
+      c.globalCompositeOperation = 'source-over';
+      const edge = c.createLinearGradient(x, y, x + cs * 0.5, y + cs);
+      edge.addColorStop(0, 'rgba(255,250,240,0.7)');
+      edge.addColorStop(0.35, 'rgba(255,255,255,0)');
+      edge.addColorStop(1, 'rgba(40,66,118,0.6)');
+      c.fillStyle = edge;
+      c.fill();
       // cracks
       if (hp < BLOCK_HP) {
         c.strokeStyle = '#7a98c4';
@@ -334,17 +347,15 @@ export class Renderer {
   private drawShadow(x: number, y: number, r: number) {
     const c = this.ctx;
     const [px, py] = this.sx(x, y);
-    c.fillStyle = 'rgba(40,70,120,0.22)';
-    c.beginPath();
-    c.ellipse(px + this.cs * 0.06, py + r * this.cs * 0.75, r * this.cs, r * this.cs * 0.45, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, px + this.cs * 0.1, py + r * this.cs * 0.75, r * this.cs * 1.2, r * this.cs * 0.55, 0.6);
   }
 
+  private lastAt = new Map<string, [number, number]>();
   private drawKid(x: number, y: number, hp: number, m: Member, me: boolean) {
     const c = this.ctx,
       cs = this.cs;
     const [px, py] = this.sx(x, y);
-    const r = R * cs;
+    const r = R * cs * (m.size ?? 1);
     const team = TEAM_COLORS[m.team];
     if (hp <= 0) {
       // knocked out: a little snow pile with a hat on top
@@ -370,45 +381,31 @@ export class Renderer {
       c.ellipse(px, py + r * 0.75, r * 1.35, r * 0.62, 0, 0, Math.PI * 2);
       c.stroke();
     }
-    // coat
-    c.fillStyle = m.color;
-    c.strokeStyle = 'rgba(0,0,0,0.35)';
-    c.lineWidth = Math.max(1, cs * 0.05);
-    c.beginPath();
-    c.arc(px, py, r, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    // face
-    c.fillStyle = '#ffd9b3';
-    c.beginPath();
-    c.arc(px, py - r * 0.05, r * 0.6, 0, Math.PI * 2);
-    c.fill();
-    // eyes look toward the other team
-    const look = (m.team === 0) !== this.flip ? -1 : 1;
-    c.fillStyle = '#222';
-    for (const s of [-1, 1]) {
+    // bundled up, looking toward the other team
+    const away = (m.team === 0) !== this.flip;
+    const old = this.lastAt.get(m.name) ?? [x, y];
+    const gone = Math.hypot(x - old[0], y - old[1]);
+    this.lastAt.set(m.name, [x, y]);
+    const side = Math.abs(x - old[0]) > 0.004 ? Math.sign(x - old[0]) : 0;
+    person(
+      c,
+      px,
+      py + r * 1.05,
+      r * 2.75,
+      m.size
+        ? { shirt: '#e4eef6', pants: '#d3e0ec', shoes: '#b9cadb', skin: '#8fa9c4', hair: '#f4f9fd', head: 1.5 }
+        : { shirt: m.color, pants: '#39445a', shoes: '#3b2a20', hat: 'beanie', hatColor: team, head: 1.6 },
+      { face: side, walk: performance.now() / 90, stride: gone > 0.003 ? 0.8 : 0 },
+    );
+    if (away && !side && !m.size) {
+      // from behind you see the back of the hat
+      const hy = py - r * 1.02;
+      c.fillStyle = fillOf(c, 'cloth', 0, 0, r, team);
       c.beginPath();
-      c.arc(px + s * r * 0.22, py - r * 0.05 + look * r * 0.12, Math.max(1.2, r * 0.09), 0, Math.PI * 2);
+      c.arc(px, hy, r * 0.42, 0, Math.PI * 2);
       c.fill();
+      sphere(c, px, hy, r * 0.42, 0.2);
     }
-    // red cheeks
-    c.fillStyle = 'rgba(255,90,90,0.45)';
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.arc(px + s * r * 0.36, py + r * 0.15, r * 0.1, 0, Math.PI * 2);
-      c.fill();
-    }
-    // team beanie with a pompom
-    c.fillStyle = team;
-    c.beginPath();
-    c.arc(px, py - r * 0.25, r * 0.66, Math.PI * 1.05, Math.PI * 1.95);
-    c.closePath();
-    c.fill();
-    c.fillStyle = '#ffffff';
-    c.fillRect(px - r * 0.64, py - r * 0.42, r * 1.28, r * 0.16);
-    c.beginPath();
-    c.arc(px, py - r * 0.95, r * 0.18, 0, Math.PI * 2);
-    c.fill();
     // name and hearts above
     const fs = Math.max(9, Math.min(13, cs * 0.42));
     c.font = `700 ${fs}px system-ui, sans-serif`;
@@ -417,12 +414,22 @@ export class Renderer {
     const label = me ? 'You' : m.name;
     c.lineWidth = 3;
     c.strokeStyle = 'rgba(255,255,255,0.85)';
-    c.strokeText(label, px, py - r * 1.2);
+    write(c, label, px, py - r * 1.75, undefined, 'stroke');
     c.fillStyle = team;
-    c.fillText(label, px, py - r * 1.2);
+    write(c, label, px, py - r * 1.75);
     const hs = Math.max(3, cs * 0.1);
-    for (let i = 0; i < HP; i++) {
-      const hx = px + (i - (HP - 1) / 2) * hs * 2.6;
+    if (m.size) {
+      // a giant has a health bar instead
+      const w = r * 2.4;
+      c.fillStyle = 'rgba(0,0,0,0.4)';
+      c.fillRect(px - w / 2, py + r * 1.35, w, 6);
+      c.fillStyle = '#ff3b5c';
+      c.fillRect(px - w / 2, py + r * 1.35, (w * hp) / (m.hp ?? HP), 6);
+      return;
+    }
+    const full = m.hp ?? HP;
+    for (let i = 0; i < full; i++) {
+      const hx = px + (i - (full - 1) / 2) * hs * 2.6;
       c.fillStyle = i < hp ? '#ff3b5c' : 'rgba(0,0,0,0.18)';
       c.beginPath();
       c.arc(hx, py + r * 1.45, hs, 0, Math.PI * 2);

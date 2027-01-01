@@ -28,7 +28,9 @@ export interface Dungeon {
   stairs: { x: number; y: number };
 }
 
-const ri = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+/** Friends who play together dig the same floor, so the rooms can come from a shared seed. */
+let rand: () => number = Math.random;
+const ri = (a: number, b: number) => a + Math.floor(rand() * (b - a + 1));
 
 export const roomCenter = (r: Room) => ({ x: (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE });
 
@@ -45,8 +47,8 @@ function carve(d: Dungeon, x: number, y: number, w: number, h: number) {
 function corridor(d: Dungeon, a: Room, b: Room) {
   const ax = Math.floor(a.x + a.w / 2), ay = Math.floor(a.y + a.h / 2);
   const bx = Math.floor(b.x + b.w / 2), by = Math.floor(b.y + b.h / 2);
-  const wide = Math.random() < 0.5 ? 2 : 3;
-  if (Math.random() < 0.5) {
+  const wide = rand() < 0.5 ? 2 : 3;
+  if (rand() < 0.5) {
     carve(d, Math.min(ax, bx), ay - 1, Math.abs(ax - bx) + wide, wide);
     carve(d, bx - 1, Math.min(ay, by) - 1, wide, Math.abs(ay - by) + wide);
   } else {
@@ -58,7 +60,8 @@ function corridor(d: Dungeon, a: Room, b: Room) {
 const overlaps = (a: Room, b: Room, pad: number) =>
   a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y;
 
-export function makeDungeon(floor: number, boss: boolean, shop: boolean): Dungeon {
+export function makeDungeon(floor: number, boss: boolean, shop: boolean, from: () => number = Math.random): Dungeon {
+  rand = from;
   if (boss) return makeBossFloor();
   const w = 64 + Math.min(floor, 8) * 3;
   const h = 48 + Math.min(floor, 8) * 2;
@@ -104,7 +107,7 @@ export function makeDungeon(floor: number, boss: boolean, shop: boolean): Dungeo
   shuffleInPlace(others);
   if (shop && others.length) { const r = others.pop()!; r.kind = 'shop'; r.cleared = true; }
   if (others.length > 3) others.pop()!.kind = 'treasure';
-  if (Math.random() < 0.45 && others.length > 3) { const r = others.pop()!; r.kind = 'fountain'; r.cleared = true; }
+  if (rand() < 0.45 && others.length > 3) { const r = others.pop()!; r.kind = 'fountain'; r.cleared = true; }
   d.start = { x: (sc.x + 0.5) * TILE, y: (sc.y + 0.5) * TILE };
   d.stairs = { x: (Math.floor(far.x + far.w / 2) + 0.5) * TILE, y: (Math.floor(far.y + far.h / 2) + 0.5) * TILE };
   return d;
@@ -128,7 +131,7 @@ function makeBossFloor(): Dungeon {
 
 function shuffleInPlace<T>(a: T[]) {
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
 }

@@ -692,13 +692,13 @@ export class Game {
   private updateRevive(dt: number) {
     for (const pl of this.players) {
       if (!pl.down) continue;
-      const helper = this.players.find((o) => !o.down && Math.hypot(o.x - pl.x, o.p - pl.p) < 1.6);
+      const helper = this.players.some((o) => !o.down && Math.hypot(o.x - pl.x, o.p - pl.p) < 1.6) || this.pals.some((o) => Math.hypot(o.x - pl.x, o.p - pl.p) < 1.6);
       if (helper) {
         pl.revive += dt;
         if (pl.revive > 1.5) this.reviveP(pl);
       } else pl.revive = Math.max(0, pl.revive - dt);
     }
-    if (this.players.every((p) => p.down)) {
+    if (this.players.every((p) => p.down && !(p.downT < 8 && this.pals.some((o) => Math.hypot(o.x - p.x, o.p - p.p) < 12)))) {
       this.events.push({ e: 'wipe' });
     }
   }
@@ -942,6 +942,17 @@ export class Game {
     this.shots.push({ x, p, vx: Math.cos(a) * speed, vp: Math.sin(a) * speed, r, dmg, life, hero: false, owner: -1, pierce: false, hits: new Set(), kind });
   }
 
+  /** A friend from another device swings or shoots at (x, p): whatever is close by gets hurt here too. */
+  friendHit(x: number, p: number, dmg: number) {
+    let best: Enemy | null = null, bd = 4;
+    for (const e of this.enemies) { const q = Math.hypot(e.x - x, e.p - p); if (q < bd) { bd = q; best = e; } }
+    if (best) { this.hurtEnemy(best, dmg, 0, 0, 0); return; }
+    for (const m of [...this.dozen]) if (Math.hypot(m.x - x, m.p - p) < 4) { this.hurtBrute(m, 1, true); return; }
+    const b = this.boss;
+    if (b && this.pendingBoss < 0 && b.hidden <= 0 && Math.hypot(b.x - x, b.p - p) < 6) this.hurtBoss(b, dmg, true);
+  }
+  /** Friends on other devices who are standing up: they can help you up too, so stay down a bit longer for them. */
+  pals: { x: number; p: number }[] = [];
   hurtEnemy(e: Enemy, dmg: number, kx: number, kp: number, knock: number) {
     if (e.hp <= 0) return;
     e.hp -= dmg;

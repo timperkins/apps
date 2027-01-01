@@ -13,6 +13,12 @@ Hatch a pet monster from an egg, raise it, and battle your friends' monsters. St
 3. It grows from Baby to Kid at level 5 and to Grown-up at level 10, and gets bigger each time.
 4. From level 3 it can battle. Battle starts a fight with a wild monster near its level.
 
+## The adventure
+
+Battle → Adventure is a map of 8 lands with 5 battles each (`src/quest.ts`). The last one in each land is its boss, and beating it opens the next land. Each battle has the same monster every time, from level 3 up to 30. The first win pays the most coins.
+
+You can look after up to 8 monsters: ⚙️ → My monsters buys another egg or swaps the one you're with.
+
 ## Battles
 
 Both sides pick a move, then the turn plays out. Faster monsters go first; Curl Up and Snack always go first.
@@ -21,6 +27,8 @@ Both sides pick a move, then the turn plays out. Faster monsters go first; Curl 
 - Element move (Flame Puff, Vine Whip, Zap Zing, Bubble Blast): stronger, then rests 2 turns. Elements go round in a circle, 🔥 → 🌿 → ⚡ → 💧 → 🔥: 1.5x damage against the one it beats, 0.67x against the one that beats it.
 - 🛡️ Curl Up: half damage this turn and heal a little.
 - 💥 Mega Stomp (level 5): big damage, misses 30% of the time.
+- 💫 Double Whack (level 10): two smaller hits, each lands 90% of the time.
+- 🥤 Big Slurp (level 15): hits and heals you for 60% of it, then rests 2 turns like the element move.
 - 🍪 Snack: heal 35%, once per battle.
 
 Winning gives XP and coins; losing still gives a little.

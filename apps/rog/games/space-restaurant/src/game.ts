@@ -21,6 +21,10 @@ export const INGREDIENTS: Ingredient[] = [
   { id: 'meat', emoji: '🍖', name: 'Meteor Meat' },
   { id: 'worm', emoji: '🪱', name: 'Space Worm' },
   { id: 'eye', emoji: '👁️', name: 'Squid Eye' },
+  { id: 'lemon', emoji: '🍋', name: 'Sun Lemon' },
+  { id: 'choc', emoji: '🍫', name: 'Dark Matter Chocolate' },
+  { id: 'claw', emoji: '🦀', name: 'Mars Crab' },
+  { id: 'leaf', emoji: '🥬', name: 'Orbit Leaf' },
 ];
 export const ING = new Map(INGREDIENTS.map((i) => [i.id, i]));
 
@@ -58,6 +62,17 @@ export const DISHES: Dish[] = [
   { id: 'taco', emoji: '🌮', name: 'Glowing Taco', items: ['meat', 'shroom', 'pepper'], station: 'zap', price: 11, day: 4 },
   { id: 'popsicle', emoji: '🍡', name: 'Eyeball Pops', items: ['eye', 'ice'], station: 'freeze', price: 9, day: 5 },
   { id: 'stew', emoji: '🥘', name: 'Squid Eye Stew', items: ['eye', 'meat', 'egg'], station: 'boil', price: 12, day: 5 },
+  { id: 'pancakes', emoji: '🥞', name: 'Flying Pancakes', items: ['egg', 'jelly'], station: 'zap', price: 11, day: 6 },
+  { id: 'sorbet', emoji: '🍦', name: 'Sunny Sorbet', items: ['lemon', 'ice'], station: 'freeze', price: 11, day: 7 },
+  { id: 'cookies', emoji: '🍪', name: 'Black Hole Cookies', items: ['choc', 'egg'], station: 'zap', price: 12, day: 8 },
+  { id: 'crab', emoji: '🦞', name: 'Mars Crab Boil', items: ['claw', 'lemon'], station: 'boil', price: 14, day: 9 },
+  { id: 'cake', emoji: '🍰', name: 'Nebula Cake', items: ['egg', 'jelly', 'choc'], station: 'zap', price: 17, day: 11 },
+  { id: 'rice', emoji: '🍚', name: 'Orbit Rice', items: ['noodle', 'claw', 'leaf'], station: 'boil', price: 18, day: 12 },
+  { id: 'donut', emoji: '🍩', name: 'Saturn Rings', items: ['choc', 'lemon'], station: 'zap', price: 15, day: 14 },
+  { id: 'pie', emoji: '🥧', name: 'Worm Pie', items: ['worm', 'leaf', 'cheese'], station: 'zap', price: 19, day: 16 },
+  { id: 'candy', emoji: '🍬', name: 'Frozen Stardust', items: ['noodle', 'lemon', 'ice'], station: 'freeze', price: 19, day: 18 },
+  { id: 'feast', emoji: '👑', name: 'Royal Feast', items: ['meat', 'claw', 'leaf'], station: 'zap', price: 24, day: 21 },
+  { id: 'birthday', emoji: '🎂', name: 'Slime Birthday Cake', items: ['slime', 'egg', 'choc'], station: 'boil', price: 24, day: 23 },
   // Specials: a few odd customers want food you'd normally throw away.
   { id: 'goop', emoji: '🫠', name: 'Mystery Goop', items: [], station: null, price: 8, day: 2 },
   { id: 'burnt', emoji: '⚫', name: 'Burnt Blob', items: [], station: null, price: 9, day: 3 },
@@ -74,7 +89,45 @@ export function cookResult(station: StationId, items: string[]): string {
   return d ? d.id : 'goop';
 }
 
-export const menuFor = (day: number) => DISHES.filter((d) => d.day <= day && !SPECIALS.has(d.id));
+// ---------------------------------------------------------------------------
+// The restaurant is a spaceship: every five days it lands somewhere new.
+// ---------------------------------------------------------------------------
+export interface Planet {
+  name: string;
+  note: string;
+  look: [color: string, kind: 'sand' | 'moon' | 'ice' | 'lava' | 'rock' | 'grass', ring?: string];
+  goop?: number; // chance of a goop order
+  cook?: number; // cooking takes this many times as long
+  burn?: number; // food waits this many times as long before it burns
+  rush?: number; // customers come this many times as fast
+  pay?: number; // everything sells for this many times as much
+  wait?: number; // customers wait this many times as long
+}
+export const PLANETS: Planet[] = [
+  { name: 'Moon Stop', note: 'Your first landing spot.', look: ['#c98a5a', 'sand', '#e0c49a'] },
+  { name: 'Slime Planet', note: 'Aliens here love Mystery Goop. Cook any wrong mix for them!', look: ['#5a9a3a', 'grass'], goop: 0.26 },
+  { name: 'Frost World', note: 'It is so cold that food cooks slower, but it does not burn quickly either.', look: ['#9cc8e0', 'ice', '#dfeef5'], cook: 1.25, burn: 1.6, pay: 1.1 },
+  { name: 'Lava World', note: 'Everything cooks fast and burns fast. Do not look away!', look: ['#c8401c', 'lava'], cook: 0.75, burn: 0.55 },
+  { name: 'Party Planet', note: 'A huge crowd with no patience at all, and lots of coins.', look: ['#a84a9a', 'sand', '#f0c04a'], rush: 1.4, wait: 0.85, pay: 1.15 },
+  { name: 'Galaxy Center', note: 'The best cooks in space work here.', look: ['#4a62b8', 'rock', '#b8c4e8'], rush: 1.2, pay: 1.1 },
+];
+export const PLANET_DAYS = 5;
+export const planetOf = (day: number) => PLANETS[Math.floor((day - 1) / PLANET_DAYS) % PLANETS.length];
+/** The last day on every planet, famous guests come to eat. */
+export const isGala = (day: number) => day % PLANET_DAYS === 0;
+/** Later days are longer: 2 minutes, then 2½, then 3. */
+export const shiftSeconds = (day: number) => (day <= 5 ? 120 : day <= 15 ? 150 : 180);
+
+/** Up to nine dishes a day: the newest four and some old favorites, which change with the planet. */
+export function menuFor(day: number): Dish[] {
+  const known = DISHES.filter((d) => d.day <= day && !SPECIALS.has(d.id));
+  if (known.length <= 11) return known;
+  const fresh = known.slice(-4);
+  const old = known.slice(0, -4);
+  const at = Math.floor((day - 1) / PLANET_DAYS) * 5;
+  const picks = new Set(Array.from({ length: 5 }, (_, i) => old[(at + i * 3) % old.length]));
+  return [...old.filter((d) => picks.has(d)), ...fresh];
+}
 export const shelfFor = (day: number) => {
   const used = new Set(menuFor(day).flatMap((d) => d.items));
   return INGREDIENTS.filter((i) => used.has(i.id));
@@ -86,21 +139,22 @@ export const newOn = (day: number) => DISHES.filter((d) => d.day === day);
 // Upgrades (each player buys their own with their own coins)
 // ---------------------------------------------------------------------------
 export interface Upgrade {
-  id: 'turbo' | 'shield' | 'tips';
+  id: 'turbo' | 'shield' | 'tips' | 'stools';
   emoji: string;
   name: string;
   what: string;
   costs: number[];
 }
 export const UPGRADES: Upgrade[] = [
-  { id: 'turbo', emoji: '⚡', name: 'Turbo Stations', what: 'Cook 20% faster', costs: [40, 90, 160] },
-  { id: 'shield', emoji: '🛡️', name: 'Burn Shield', what: 'Food waits 3s longer before it burns', costs: [30, 70, 120] },
-  { id: 'tips', emoji: '🫙', name: 'Tip Jar', what: '+25% tips', costs: [50, 100, 180] },
+  { id: 'turbo', emoji: '⚡', name: 'Turbo Stations', what: 'Cook 20% faster', costs: [40, 90, 160, 320, 600] },
+  { id: 'shield', emoji: '🛡️', name: 'Burn Shield', what: 'Food waits 3s longer before it burns', costs: [30, 70, 120, 240, 450] },
+  { id: 'tips', emoji: '🫙', name: 'Tip Jar', what: '+25% tips', costs: [50, 100, 180, 380, 700] },
+  { id: 'stools', emoji: '😊', name: 'Comfy Stools', what: 'Aliens wait 12% longer in your restaurant', costs: [80, 160, 300, 550, 900] },
 ];
 export type Levels = Record<Upgrade['id'], number>;
 
-export const cookTime = (s: StationId, lv: Levels) => STATION.get(s)!.cook * Math.pow(0.8, lv.turbo);
-export const burnAfter = (lv: Levels) => 7 + 3 * lv.shield;
+export const cookTime = (s: StationId, lv: Levels, day = 1) => STATION.get(s)!.cook * Math.pow(0.8, lv.turbo) * (planetOf(day).cook ?? 1);
+export const burnAfter = (lv: Levels, day = 1) => (7 + 3 * lv.shield) * (planetOf(day).burn ?? 1);
 
 // ---------------------------------------------------------------------------
 // Saved progress
@@ -113,7 +167,7 @@ export interface Save {
 }
 const SAVE_KEY = 'space-restaurant:save';
 export function load(): Save {
-  const fresh: Save = { day: 1, wallet: 0, lv: { turbo: 0, shield: 0, tips: 0 }, best: 1 };
+  const fresh: Save = { day: 1, wallet: 0, lv: { turbo: 0, shield: 0, tips: 0, stools: 0 }, best: 1 };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
     if (s && typeof s.day === 'number') return { ...fresh, ...s, lv: { ...fresh.lv, ...s.lv } };
@@ -133,7 +187,6 @@ export function save(s: Save) {
 // ---------------------------------------------------------------------------
 // The shift
 // ---------------------------------------------------------------------------
-export const SHIFT_SECONDS = 120;
 export const MAX_PLAYERS = 8;
 
 export interface Customer {
@@ -143,6 +196,7 @@ export interface Customer {
   dish: string;
   max: number; // patience, seconds
   left: number; // patience left
+  vip?: boolean; // a famous guest pays three times as much
   mad: number; // >0 while showing an angry face (seconds)
 }
 export interface Player {
@@ -166,15 +220,16 @@ export interface Shift {
 }
 
 export const seatsFor = (players: number) => Math.min(8, 2 + players);
-export const goalFor = (day: number, players: number) => Math.round(((30 + day * 15) * (0.6 + 0.4 * players)) / 5) * 5;
-const spawnEvery = (day: number, players: number) => Math.max(3, 9 - day) / (0.6 + 0.4 * players);
+export const goalFor = (day: number, players: number) => Math.round((baseGoal(day) * (isGala(day) && day > 5 ? 1.2 : 1) * (0.6 + 0.4 * players)) / 5) * 5;
+const baseGoal = (day: number) => (day <= 5 ? 30 + day * 15 : 105 + (Math.min(day, 45) - 5) * 12);
+const spawnEvery = (day: number, players: number) => Math.max(3, 9 - day) / (0.6 + 0.4 * players) / (planetOf(day).rush ?? 1);
 const patienceFor = (day: number, dish: Dish) => Math.max(24, 48 - day * 3) + dish.items.length * 4 + (dish.station ? 0 : 6);
 
 export function newShift(day: number, players: Player[]): Shift {
   return {
     day,
     phase: 'lobby',
-    time: SHIFT_SECONDS,
+    time: shiftSeconds(day),
     coins: 0,
     goal: goalFor(day, players.length),
     served: 0,
@@ -196,11 +251,15 @@ export class ShiftHost {
   s: Shift;
   private nextIn = 1.5;
   private nextId = 1;
+  private toVip = 3;
+  private stools = 0;
   constructor(day: number, players: Player[]) {
     this.s = newShift(day, players);
   }
 
-  start(day: number) {
+  start(day: number, stools = 0) {
+    this.stools = stools;
+    this.toVip = 3;
     const players = this.s.players.map((p) => ({ ...p, served: 0, coins: 0 }));
     this.s = newShift(day, players);
     this.s.phase = 'shift';
@@ -254,9 +313,11 @@ export class ShiftHost {
     const menu = menuFor(s.day);
     let dish = menu[Math.floor(Math.random() * menu.length)];
     const roll = Math.random();
-    if (s.day >= 2 && roll < 0.08) dish = DISH.get('goop')!;
-    else if (s.day >= 3 && roll < 0.15) dish = DISH.get('burnt')!;
-    const max = patienceFor(s.day, dish);
+    if (s.day >= 2 && roll < (planetOf(s.day).goop ?? 0.08)) dish = DISH.get('goop')!;
+    else if (s.day >= 3 && roll < (planetOf(s.day).goop ?? 0.08) + 0.07) dish = DISH.get('burnt')!;
+    const vip = isGala(s.day) && --this.toVip <= 0;
+    if (vip) this.toVip = 4;
+    const max = patienceFor(s.day, dish) * (planetOf(s.day).wait ?? 1) * (1 + 0.12 * this.stools) * (vip ? 0.8 : 1);
     const c: Customer = {
       id: this.nextId++,
       seat: free[Math.floor(Math.random() * free.length)],
@@ -264,6 +325,7 @@ export class ShiftHost {
       dish: dish.id,
       max,
       left: max,
+      vip,
       mad: 0,
     };
     s.customers.push(c);
@@ -283,8 +345,8 @@ export class ShiftHost {
       return { ok: false, pay: 0 };
     }
     const d = DISH.get(dish)!;
-    const tip = Math.round(d.price * 0.8 * (c.left / c.max) * (1 + 0.25 * Math.min(3, Math.max(0, tipLevel))));
-    const pay = d.price + tip;
+    const tip = Math.round(d.price * 0.8 * (c.left / c.max) * (1 + 0.25 * Math.min(5, Math.max(0, tipLevel))));
+    const pay = Math.round((d.price + tip) * (planetOf(s.day).pay ?? 1) * (c.vip ? 3 : 1));
     s.customers = s.customers.filter((x) => x !== c);
     s.coins += pay;
     s.served++;

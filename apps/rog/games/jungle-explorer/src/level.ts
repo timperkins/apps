@@ -1,8 +1,43 @@
 // The jungle: the same seed builds the same jungle on every device, so everyone races the same course.
 // World units: x goes right from the start, y goes up from the ground at 0. 10 units = 1 metre.
 
-/** Where the temple's door is. Reach it to finish. */
-export const END = 11000;
+import type { Stage } from '../../../shared/levels';
+
+export interface JungleLevel extends Stage {
+  /** Where the temple's door is. Reach it to finish. */
+  end: number;
+  /** Seconds you get. */
+  time: number;
+  /** How hard it is at the start, 0 to 1. */
+  hard: number;
+  /** How often a stretch of ground has a snake, or a stone head that spits darts (0 to 1). */
+  snakes?: number;
+  darts?: number;
+}
+
+export const LEVELS: JungleLevel[] = [
+  { name: 'Into the jungle', note: 'Swing on vines to the lost temple.', end: 11000, time: 300, hard: 0 },
+  { name: 'Snake path', note: 'Snakes guard the ground. Jump over them.', mood: 'dawn', end: 12000, time: 300, hard: 0.1, snakes: 0.6 },
+  { name: 'Monsoon', note: 'Longer rivers in the pouring rain.', mood: 'rain', end: 13000, time: 300, hard: 0.45 },
+  { name: 'Stone heads', note: 'Old stone heads spit darts. Time your jump.', mood: 'dusk', end: 13500, time: 290, hard: 0.25, darts: 0.55 },
+  { name: 'Misty swamp', note: 'Snakes in the fog.', mood: 'toxic', end: 14500, time: 290, hard: 0.5, snakes: 0.6 },
+  { name: 'Night jungle', note: 'Find the temple by moonlight.', mood: 'night', end: 15000, time: 280, hard: 0.5, snakes: 0.3, darts: 0.3 },
+  { name: 'Thunder valley', note: 'Hurry! The storm is getting closer.', mood: 'storm', end: 16000, time: 240, hard: 0.6, darts: 0.4, snakes: 0.2 },
+  { name: 'Burning jungle', note: 'Outrun the fire to the last temple.', mood: 'embers', end: 18000, time: 240, hard: 0.75, snakes: 0.35, darts: 0.4 },
+];
+
+/** The level being played. */
+export let LEVEL = LEVELS[0];
+export let END = LEVEL.end;
+
+/** Switches to a level (a number from another device is made safe first) and says which one it is. */
+export function setLevel(i: number): number {
+  const n = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(Number(i) || 0)));
+  LEVEL = LEVELS[n];
+  END = LEVEL.end;
+  return n;
+}
+
 /** Where vines hang from. */
 export const CANOPY = 520;
 /** Below this you're in the river. */
@@ -39,7 +74,29 @@ export interface Croc {
   ph: number;
 }
 
+/** A snake slithering back and forth on the ground between x0 and x1. */
+export interface Snake {
+  x0: number;
+  x1: number;
+  ph: number;
+}
+
+/** A stone head at x that spits a dart to the left every DART_EVERY seconds. */
+export interface Head {
+  x: number;
+  ph: number;
+}
+
+export const DART_EVERY = 2.6;
+export const DART_SPEED = 300;
+export const DART_Y = 24;
+export const snakeX = (s: Snake, t: number) => s.x0 + ((Math.sin(Math.max(0, t) * 0.9 + s.ph) + 1) / 2) * (s.x1 - s.x0);
+/** How far a head's dart has flown at race time t. */
+export const dartGone = (h: Head, t: number) => ((Math.max(0, t) + h.ph) % DART_EVERY) * DART_SPEED;
+
 export interface Level {
+  snakes: Snake[];
+  heads: Head[];
   plats: Plat[];
   vines: Vine[];
   treasures: Treasure[];
@@ -72,6 +129,8 @@ export function buildLevel(seed: number): Level {
   const vines: Vine[] = [];
   const treasures: Treasure[] = [];
   const crocs: Croc[] = [];
+  const snakes: Snake[] = [];
+  const heads: Head[] = [];
   const checkpoints: number[] = [];
   const gem = (x: number, y: number) => treasures.push({ kind: 'gem', x, y, taken: false });
   const ground = (x0: number, x1: number) => {
@@ -95,7 +154,7 @@ export function buildLevel(seed: number): Level {
   let sinceIdol = 0;
 
   while (x < END - 700) {
-    const d = Math.min(1, x / END);
+    const d = LEVEL.hard + Math.min(1, x / END) * (1 - LEVEL.hard);
     const roll = r();
     sinceIdol++;
     let gap: number;
@@ -133,8 +192,13 @@ export function buildLevel(seed: number): Level {
     x += gap;
 
     // the next bit of ground
-    const w = 240 + r() * 220 - d * 60;
+    const danger = r();
+    const { snakes: hiss = 0, darts = 0 } = LEVEL;
+    // room to land before a snake or a stone head
+    const w = 240 + r() * 220 - d * 60 + (danger < hiss + darts ? 190 : 0);
     ground(x, x + w);
+    if (danger < hiss) snakes.push({ x0: x + 190, x1: x + w - 70, ph: r() * 6 });
+    else if (danger < hiss + darts) heads.push({ x: x + w - 50, ph: r() * DART_EVERY });
     const g = r();
     if (g < 0.35) for (let k = 0; k < 3; k++) gem(x + 60 + k * 45, 30);
     else if (g < 0.6 || (sinceIdol > 3 && idols < 3)) {
@@ -157,5 +221,5 @@ export function buildLevel(seed: number): Level {
   water(x, x + gap);
   x += gap;
   ground(x, END + 900);
-  return { plats, vines, treasures, crocs, checkpoints };
+  return { snakes, heads, plats, vines, treasures, crocs, checkpoints };
 }

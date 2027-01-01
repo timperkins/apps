@@ -2,8 +2,10 @@
 
 export const MAX = 8; // the grid is MAX x MAX; only the middle `size` x `size` is open
 
-export type CropId = 'potato' | 'lettuce' | 'berry' | 'corn' | 'pumpkin' | 'melon' | 'mushroom';
-export type BuildingId = 'hq' | 'greenhouse' | 'solar' | 'drill' | 'habitat' | 'robot' | 'rocket';
+export type CropId =
+  | 'potato' | 'lettuce' | 'berry' | 'corn' | 'pumpkin' | 'melon' | 'mushroom'
+  | 'carrot' | 'pineapple' | 'grape' | 'pepper' | 'peach' | 'cherry';
+export type BuildingId = 'hq' | 'greenhouse' | 'solar' | 'drill' | 'habitat' | 'robot' | 'rocket' | 'lab' | 'reactor' | 'tower' | 'palace';
 
 export interface Crop {
   id: CropId;
@@ -24,6 +26,12 @@ export const CROPS: Crop[] = [
   { id: 'pumpkin', name: 'Crater Pumpkin', emoji: '🎃', secs: 180, water: 3, coins: 100, food: 15, level: 5 },
   { id: 'melon', name: 'Galaxy Melon', emoji: '🍉', secs: 360, water: 4, coins: 250, food: 30, level: 6 },
   { id: 'mushroom', name: 'Glow Mushroom', emoji: '🍄', secs: 600, water: 5, coins: 600, food: 60, level: 7 },
+  { id: 'carrot', name: 'Rocket Carrot', emoji: '🥕', secs: 720, water: 5, coins: 900, food: 95, level: 8 },
+  { id: 'pineapple', name: 'Pulsar Pineapple', emoji: '🍍', secs: 900, water: 6, coins: 1500, food: 160, level: 10 },
+  { id: 'grape', name: 'Nebula Grapes', emoji: '🍇', secs: 1080, water: 6, coins: 2600, food: 280, level: 12 },
+  { id: 'pepper', name: 'Solar Pepper', emoji: '🌶️', secs: 1320, water: 7, coins: 4500, food: 480, level: 14 },
+  { id: 'peach', name: 'Saturn Peach', emoji: '🍑', secs: 1500, water: 8, coins: 8000, food: 800, level: 16 },
+  { id: 'cherry', name: 'Twin Star Cherries', emoji: '🍒', secs: 1800, water: 9, coins: 15000, food: 1400, level: 18 },
 ];
 export const cropById = (id: CropId) => CROPS.find((c) => c.id === id)!;
 
@@ -45,6 +53,10 @@ export const BUILDINGS: Building[] = [
   { id: 'habitat', name: 'Habitat', emoji: '🏠', cost: 60, power: -1, what: 'Astronauts live here and make food grow 10% faster. Uses 1 power.', level: 2 },
   { id: 'robot', name: 'Farm Robot', emoji: '🤖', cost: 120, power: -2, what: 'Harvests and replants the greenhouses right next to it. Uses 2 power.', level: 3 },
   { id: 'rocket', name: 'Rocket Pad', emoji: '🚀', cost: 250, power: -2, what: 'Ships food to Earth: +25% coins for every harvest. Uses 2 power.', level: 4 },
+  { id: 'reactor', name: 'Star Reactor', emoji: '⚡', cost: 3000, power: 12, what: 'Makes 12 power in one spot. Room for more greenhouses!', level: 8 },
+  { id: 'lab', name: 'Food Lab', emoji: '💻', cost: 5000, power: -3, what: 'Every harvest gives 10% more food, up to 5 labs. Uses 3 power.', level: 9 },
+  { id: 'tower', name: 'Radio Tower', emoji: '🗼', cost: 12000, power: -3, what: 'Earth orders pay 25% more, up to 4 towers. Uses 3 power.', level: 11 },
+  { id: 'palace', name: 'Moon Palace', emoji: '🏰', cost: 400000, power: -6, what: 'The grandest house in space. Doubles all your coins! Uses 6 power.', level: 15 },
 ];
 export const buildingById = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!;
 
@@ -65,10 +77,19 @@ export interface Base {
   seed: CropId;
   waterAt: number; // last time water was added
   gemsFound: number;
+  order?: EarthOrder; // what Earth is asking for now
+  orders?: number; // orders sent so far
+}
+
+export interface EarthOrder {
+  crop: CropId;
+  need: number;
+  have: number;
+  pay: number;
 }
 
 // Food you need for each level (index = level - 1).
-export const LEVELS = [0, 10, 40, 120, 300, 700, 1500, 3000, 6000, 12000];
+export const LEVELS = [0, 10, 40, 120, 300, 700, 1500, 3000, 6000, 12000, 24000, 42000, 72000, 120000, 200000, 330000, 530000, 850000, 1350000, 2100000];
 export function levelOf(food: number): number {
   let l = 1;
   for (let i = 0; i < LEVELS.length; i++) if (food >= LEVELS[i]) l = i + 1;
@@ -108,7 +129,8 @@ export const waterCap = (base: Base) => 20 + 20 * count(base, 'drill');
 /** Seconds per drop of water: the lander trickles, each drill adds more. */
 export const waterEvery = (base: Base) => 6 / (1 + count(base, 'drill'));
 export const growSpeed = (base: Base) => 1 + Math.min(0.5, 0.1 * count(base, 'habitat'));
-export const coinBoost = (base: Base) => 1 + 0.25 * count(base, 'rocket');
+export const coinBoost = (base: Base) => (1 + 0.25 * count(base, 'rocket')) * (count(base, 'palace') ? 2 : 1);
+export const foodBoost = (base: Base) => 1 + 0.1 * Math.min(5, count(base, 'lab'));
 
 export function growMs(base: Base, crop: CropId): number {
   return (cropById(crop).secs * 1000) / growSpeed(base);
@@ -129,7 +151,8 @@ export function canBuild(base: Base, id: BuildingId, i: number): Result {
   if (t.b || t.rock) return { ok: false, msg: 'Something is already here.' };
   if (levelOf(base.food) < b.level) return { ok: false, msg: `${b.name} opens at level ${b.level}.` };
   const cost = buildCost(base, id);
-  if (base.coins < cost) return { ok: false, msg: `You need ${cost} 🪙.` };
+  if (id === 'palace' && count(base, 'palace')) return { ok: false, msg: 'One palace is plenty!' };
+  if (base.coins < cost) return { ok: false, msg: `You need ${fmt(cost)} 🪙.` };
   if (b.power < 0) {
     const p = power(base);
     if (p.used - b.power > p.made) return { ok: false, msg: 'Not enough power! Build a Solar Panel ☀️ first.' };
@@ -184,12 +207,36 @@ export function harvest(base: Base, i: number, now: number): Harvest | null {
   const t = base.tiles[i];
   if (!t.crop || !isRipe(base, t, now)) return null;
   const c = cropById(t.crop);
-  const h = { crop: c.id, coins: Math.round(c.coins * coinBoost(base)), food: c.food };
+  const h = { crop: c.id, coins: Math.round(c.coins * coinBoost(base)), food: Math.round(c.food * foodBoost(base)) };
+  if (base.order?.crop === c.id) base.order.have++;
   base.coins += h.coins;
   base.food += h.food;
   delete t.crop;
   delete t.planted;
   return h;
+}
+
+/** Earth asks for something you can grow. Every fifth order is a big feast. */
+export function newOrder(base: Base, rand = Math.random): EarthOrder {
+  const known = CROPS.filter((c) => c.level <= levelOf(base.food) && c.id !== base.order?.crop);
+  const pool = known.length ? known.slice(-5) : CROPS.slice(0, 1);
+  const c = pool[Math.floor(rand() * pool.length)];
+  const feast = isFeast(base);
+  const houses = Math.max(1, count(base, 'greenhouse'));
+  const need = Math.max(3, Math.min(60, Math.round(houses * (1 + rand()) * (feast ? 2 : 1))));
+  return (base.order = { crop: c.id, need, have: 0, pay: Math.round(c.coins * need * (feast ? 1.5 : 0.75)) + 10 });
+}
+export const isFeast = (base: Base) => (base.orders ?? 0) % 5 === 4;
+export const orderPay = (base: Base) => Math.round((base.order?.pay ?? 0) * (1 + 0.25 * Math.min(4, count(base, 'tower'))));
+/** Pays out a filled order and asks for the next one. */
+export function sendOrder(base: Base, rand = Math.random): number {
+  const o = base.order;
+  if (!o || o.have < o.need) return 0;
+  const pay = orderPay(base);
+  base.coins += pay;
+  base.orders = (base.orders ?? 0) + 1;
+  newOrder(base, rand);
+  return pay;
 }
 
 export function breakRock(base: Base, i: number): number {
@@ -319,9 +366,9 @@ export function snapshot(base: Base, now: number): string {
       if (t.b === 'greenhouse') {
         if (!t.crop) return 'g';
         const k = CROPS.findIndex((c) => c.id === t.crop);
-        return isRipe(base, t, now) ? String.fromCharCode(65 + k) : String(k); // A.. ripe, 0.. growing
+        return isRipe(base, t, now) ? String.fromCharCode(65 + k) : String(Math.min(9, k)); // A.. ripe, 0.. growing
       }
-      return t.b ? { hq: 'h', solar: 's', drill: 'd', habitat: 'a', robot: 'b', rocket: 'k', greenhouse: 'g' }[t.b] : '.';
+      return t.b ? { hq: 'h', solar: 's', drill: 'd', habitat: 'a', robot: 'b', rocket: 'k', lab: 'l', reactor: 'e', tower: 't', palace: 'p', greenhouse: 'g' }[t.b] : '.';
     })
     .join('');
 }
@@ -332,7 +379,7 @@ export function snapshotEmoji(ch: string): string {
   if (ch === 'g') return '🌱';
   if (ch >= 'A' && ch <= 'Z') return CROPS[ch.charCodeAt(0) - 65]?.emoji ?? '';
   if (ch >= '0' && ch <= '9') return '🌱';
-  const ids: Record<string, BuildingId> = { h: 'hq', s: 'solar', d: 'drill', a: 'habitat', b: 'robot', k: 'rocket' };
+  const ids: Record<string, BuildingId> = { h: 'hq', s: 'solar', d: 'drill', a: 'habitat', b: 'robot', k: 'rocket', l: 'lab', e: 'reactor', t: 'tower', p: 'palace' };
   return ids[ch] ? buildingById(ids[ch]).emoji : '';
 }
 

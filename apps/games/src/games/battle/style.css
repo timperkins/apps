@@ -132,3 +132,28 @@
 .bt-maps button.on { border-color: #ffb23a; background: rgba(90, 60, 10, .6); }
 .bt.touch .bt-ammo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 60px); font-size: 16px; }
 .bt.touch .bt-feed { display: none; }
+
+/* MEGA BATTLE */
+.bt-megago { background: linear-gradient(135deg, #ff5a3a, #ff2a8a); color: #fff; box-shadow: 0 4px 0 #8a1a4a; }
+.bt-megago:active { box-shadow: 0 2px 0 #8a1a4a; }
+.bt-mb { position: absolute; right: 20px; bottom: 100px; width: 72px; height: 72px; border: 0; border-radius: 50%; color: #fff; font-size: 30px; padding: 0; display: grid; place-items: center; background: rgba(10, 12, 16, .75); box-shadow: 0 0 0 3px rgba(255,255,255,.35); touch-action: none; }
+.bt-mb b { line-height: 1; }
+.bt-mb small { position: absolute; bottom: -4px; right: -2px; background: #ffd45a; color: #2a1606; border-radius: 8px; font-size: 12px; font-weight: 900; padding: 1px 7px; }
+.bt-zip { right: 104px; }
+.bt-zip.wait { opacity: .45; }
+.bt-robot { background: radial-gradient(circle, #1a1f28 0 57%, transparent 58%), conic-gradient(#ff5a8a var(--p, 0%), rgba(10, 12, 16, .7) 0); }
+.bt-robot.ready { background: linear-gradient(135deg, #ff5a3a, #ff2a8a); animation: bt-ready .8s ease-in-out infinite; }
+@keyframes bt-ready { 50% { box-shadow: 0 0 0 8px rgba(255, 90, 140, .55); } }
+.bt-try { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); border: 0; border-radius: 16px; background: linear-gradient(135deg, #ff5a3a, #ff2a8a); color: #fff; font-weight: 900; font-size: 20px; padding: 10px 22px; box-shadow: 0 4px 0 #8a1a4a; }
+.bt-try small { display: block; font-size: 12px; opacity: .9; }
+.bt.in-robot .bt-slots, .bt.in-robot .bt-ammo, .bt.in-robot .bt-tswap { display: none; }
+.bt.in-robot .bt-bar i { background: linear-gradient(#7af0ff, #2a8af0); }
+.bt.touch .bt-mb { width: 64px; height: 64px; bottom: 274px; right: 24px; }
+.bt.touch .bt-mb small { display: none; }
+.bt.touch .bt-zip { right: 104px; }
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .bt.touch .bt-hint { white-space: normal; width: 46vw; left: 12px; transform: none; bottom: 250px; }
+  .bt.touch .bt-top { top: calc(max(12px, env(safe-area-inset-top)) + 106px); font-size: 17px; padding: 6px 12px; min-width: 0; width: max-content; max-width: 90vw; }
+  .bt.touch .bt-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
+}

@@ -7,7 +7,9 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
+import { gameEvent, offerCards, resetPerks } from '../../hub/mods/state';
 import {
+  CARDS,
   ATTACK, DOWN, FISTS, Host, JUMPB, LEFT, LIVES_CHOICES, MAPS, MAX_PLAYERS, PAY_KO, PAY_PLAY, PAY_WIN, PICK, RIGHT, SHOP, WEAPONS,
   STEP, unpackP, walk, type Body, type Fx, type Phase, type Seen, type Settings, type ToFriend, type ToHost,
 } from './sim';
@@ -283,6 +285,7 @@ const game: GameModule = {
     async function startHost(name: string, pub: boolean, offline = false) {
       if (!offline) hostLink = await hostRoom();
       host = new Host();
+      resetPerks();
       { const h = host; h.beforeStep = () => { for (const [id, q] of queues) h.input(id, q.next()); }; }
       const p = host.add(name);
       myId = p.id;
@@ -394,11 +397,12 @@ const game: GameModule = {
     function onPhase(prev: Phase) {
       const me = seen.get(myId);
       if (phase === 'count') { myKo = 0; tone(440, 0.2); }
-      if (phase === 'fight') { tone(880, 0.3, 'square'); }
+      if (phase === 'fight') { tone(880, 0.3, 'square'); if (host) offerCards('FIGHT!', CARDS); }
       if (phase === 'end' && prev === 'fight' && me) {
         const won = !me.out && [...seen.values()].filter((p) => !p.out).length === 1;
         recordStat(GAME_ID, 'Matches played');
         earn(PAY_PLAY, 'for playing');
+        if (won) gameEvent('win');
         if (won) { recordStat(GAME_ID, 'Matches won'); setTimeout(() => earn(PAY_WIN, 'for winning! 🏆'), 600); }
         if (myKo) recordStat(GAME_ID, 'Knockouts', myKo);
         tone(won ? 660 : 220, 0.5);

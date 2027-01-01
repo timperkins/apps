@@ -1,7 +1,9 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { BODIES, COLORS, DRIVES, GADGETS, WEAPONS, cleanBuild, drawRobot, randomBuild, stats, type Build } from './parts';
-import { Arena, TIME_LIMIT, F, type Input, type Result, type Snap } from './sim';
+import { BODIES, COLORS, GARAGE_BODIES, DRIVES, GADGETS, WEAPONS, cleanBuild, drawRobot, randomBuild, stats, type Build } from './parts';
+import { Arena, BOUTS, PLAIN, TIME_LIMIT, F, type Input, type Result, type Snap } from './sim';
 import { View, bindControls, readInput, resetControls, tickControls } from './view';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
@@ -144,7 +146,7 @@ function paintGarage() {
     return;
   }
   parts.className = 'parts';
-  const list = { body: BODIES, drive: DRIVES, weapon: WEAPONS, gadget: GADGETS }[tab];
+  const list = { body: GARAGE_BODIES, drive: DRIVES, weapon: WEAPONS, gadget: GADGETS }[tab];
   for (const p of list) {
     const b = document.createElement('button');
     b.className = 'part' + (my[tab] === p.id ? ' on' : '');
@@ -263,7 +265,25 @@ function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title
   $(where).textContent = text;
 }
 
+const campaign = new Campaign('robot-arena', BOUTS, $('solo'));
+/** The tournament fight going on (or last fought), or -1 for any other battle. */
+let bout = -1;
+
 $('solo').onclick = () => {
+  unlockAudio();
+  leaveRoom();
+  mode = 'solo';
+  myId = 0;
+  bout = campaign.pick;
+  const me = myBuild();
+  roster = [{ id: 0, build: me }];
+  const colors = COLORS.filter(c => c !== me.color);
+  const rivals = BOUTS[bout].rivals.map(([name, body, drive, weapon, gadget], i) => ({ id: 100 + i, build: { name, body, drive, weapon, gadget, color: colors[i] }, human: false }));
+  startFight([{ id: 0, build: me, human: true }, ...rivals]);
+  banner(campaign.title(bout), BOUTS[bout].note);
+};
+
+$('quick').onclick = () => {
   unlockAudio();
   leaveRoom();
   mode = 'solo';
@@ -448,12 +468,16 @@ function startFight(list: Entry[]) {
   const builds = new Map(list.map(e => [e.id, e.build]));
   view = new View(canvas, builds, myId);
   view.smooth = mode === 'guest';
+  view.saws = BOUTS[bout]?.saws ?? 0;
+  view.mood = BOUTS[bout]?.mood ?? 'day';
   const mine = builds.get(myId) ?? myBuild();
   resetControls(mine);
   if (mode !== 'guest') {
-    arena = new Arena(list);
+    arena = new Arena(list, BOUTS[bout] ?? PLAIN);
     // ?test puts the fight on window for automated playtests
     if (new URLSearchParams(location.search).has('test')) (window as unknown as { arena: Arena }).arena = arena;
+    const full = arena;
+    view.maxOf = id => full.get(id)?.max;
     view.push(arena.snapshot());
   }
   overAt = 0;
@@ -462,6 +486,7 @@ function startFight(list: Entry[]) {
   $('hud').hidden = false;
   $('controls').hidden = false;
   $('spectate').hidden = true;
+  $('bout').hidden = true;
   let last = performance.now(),
     acc = 0;
   const loop = (now: number) => {
@@ -507,6 +532,7 @@ function startFight(list: Entry[]) {
 }
 
 function updateHud(s: Snap) {
+  if (s.t > 0.8) $('bout').hidden = true;
   const alive = s.r.filter(r => r[5] & F.alive).length;
   $('left').textContent = String(alive);
   $('clock').textContent = String(Math.max(0, Math.ceil(TIME_LIMIT - Math.max(0, s.t))));
@@ -514,6 +540,15 @@ function updateHud(s: Snap) {
   const out = !!me && !(me[5] & F.alive);
   $('spectate').hidden = !out;
   $('controls').hidden = out;
+}
+
+/** The name of a tournament fight, over the countdown. */
+function banner(title: string, note: string) {
+  const el = $('bout');
+  el.innerHTML = '<b></b><span></span>';
+  el.querySelector('b')!.textContent = title;
+  el.querySelector('span')!.textContent = note;
+  el.hidden = false;
 }
 
 function endFightView() {
@@ -525,6 +560,7 @@ function endFightView() {
   $('hud').hidden = true;
   $('controls').hidden = true;
   $('spectate').hidden = true;
+  $('bout').hidden = true;
 }
 
 function finish(res: Result[]) {
@@ -556,7 +592,9 @@ function finish(res: Result[]) {
     localStorage.setItem('robot-arena-kos', String(Number(localStorage.getItem('robot-arena-kos') || 0) + mine.kos));
   }
   if (won) sfx.win();
-  $('res-title').textContent = won ? 'You won! 🏆' : mine ? `You came ${ordinal(mine.place)}` : 'Battle over';
+  const more = won && bout >= 0 && campaign.win(bout);
+  $('again').textContent = more ? '⚔️ Next battle' : bout >= 0 && !won ? '⚔️ Try again' : '⚔️ Battle again';
+  $('res-title').textContent = won && bout === BOUTS.length - 1 ? 'Tournament champion! 🏆' : won ? 'You won! 🏆' : mine ? `You came ${ordinal(mine.place)}` : 'Battle over';
   msg(
     (mode === 'guest' ? 'Waiting for the host to start the next battle… ' : '') + '💥 knockouts  ⚡ damage',
     'res-msg',
@@ -569,7 +607,7 @@ function finish(res: Result[]) {
 
 $('again').onclick = () => {
   unlockAudio();
-  if (mode === 'solo') $('solo').click();
+  if (mode === 'solo') $(bout < 0 ? 'quick' : 'solo').click();
   else if (mode === 'host') startHostFight();
 };
 $('to-lobby').onclick = () => showLobby();
@@ -681,6 +719,7 @@ $('leave').onclick = () => {
 };
 
 function leaveRoom() {
+  bout = -1;
   endFightView();
   if (room) {
     room.close();
@@ -722,3 +761,5 @@ if (joinCode) {
   if (my.name) void join(joinCode);
   else msg('Build your robot and give it a name, then tap Join.');
 }
+
+realize();

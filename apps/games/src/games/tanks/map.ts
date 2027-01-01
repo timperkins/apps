@@ -1,7 +1,7 @@
 // Tanks maps. The battle arenas are 250 × 250 tiles of yellow floor (Tim's next page: "4x smaller") with a few big
 // thick walls to hide behind ("less but bigger walls") and shapes to shoot for XP: triangles up to 20 sides. Everyone makes the same map from the same seed, so only the blocks that change go over the network.
 // The space lobby is a small room with the Shop, Team and 1 Player portals, and a team room behind the Team portal.
-import { ARENA_TILES, FFA, SHAPES, SHAPE_WEIGHTS, LOBBY, TEAMS, TS, type Zone } from './data';
+import { ARENA_TILES, FFA, SHAPES, SHAPE_WEIGHTS, LOBBY, TEAMS, TOWER_CAP, TOWER_R, TS, type Zone } from './data';
 
 export interface Portal { k: 'shop' | 'team' | 'ffa' | 'blue' | 'red' | 'back'; x: number; y: number; r: number; label: string; color: string }
 
@@ -14,6 +14,8 @@ export interface GameMap {
   bn: number; bx: Float32Array; by: Float32Array; bk: Uint8Array; bhp: Float32Array;
   grid: number[][]; gw: number; gh: number;
   portals: Portal[];
+  /** Power towers (who owns them is in the host's sim). */
+  towers: { x: number; y: number }[];
 }
 
 export const CELL = 400;
@@ -34,7 +36,7 @@ function blank(zone: Zone, seed: number, w: number, h: number): GameMap {
   return {
     zone, seed, w, h, walls: new Uint8Array(w * h),
     bn: 0, bx: new Float32Array(0), by: new Float32Array(0), bk: new Uint8Array(0), bhp: new Float32Array(0),
-    grid: Array.from({ length: gw * gh }, () => []), gw, gh, portals: [],
+    grid: Array.from({ length: gw * gh }, () => []), gw, gh, portals: [], towers: [],
   };
 }
 
@@ -87,6 +89,14 @@ export function makeArena(zone: Zone, seed: number): GameMap {
     else if (kind < 0.93) { const c = Math.floor(len / 2); rect(x, y + c - 1, len, th); rect(x + c - 1, y, th, len); } // plus
     else rect(x, y, 6 + Math.floor(r() * 5), 6 + Math.floor(r() * 5)); // a big block
   }
+  // power towers, each in a clearing: 1 Player has one in the middle and four around it, Team has three down the middle
+  const spots = zone === TEAMS ? [[0.5, 0.2], [0.5, 0.5], [0.5, 0.8]] : [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+  const open = Math.ceil(TOWER_CAP / TS) + 2;
+  for (const [fx, fy] of spots) {
+    const tx = Math.round(fx * N), ty = Math.round(fy * N);
+    m.towers.push({ x: tx * TS, y: ty * TS });
+    for (let y = ty - open; y < ty + open; y++) for (let x = tx - open; x < tx + open; x++) if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) < open) m.walls[y * N + x] = 0;
+  }
   // shapes: lots of triangles, fewer squares, … very few 20-sided ones
   const n = Math.round((N * N) * 0.03);
   const total = SHAPE_WEIGHTS.reduce((t, w) => t + w, 0);
@@ -99,7 +109,7 @@ export function makeArena(zone: Zone, seed: number): GameMap {
     const rad = Math.ceil(SHAPES[kind].size / 2 / TS) + 1;
     let clear = true;
     for (let dy = -rad; dy <= rad && clear; dy++) for (let dx = -rad; dx <= rad; dx++) if (m.walls[(ty + dy) * N + tx + dx]) { clear = false; break; }
-    if (!clear) continue;
+    if (!clear || m.towers.some((q) => Math.hypot(q.x - tx * TS, q.y - ty * TS) < TOWER_CAP)) continue;
     bx[c] = tx * TS + TS / 2; by[c] = ty * TS + TS / 2; bk[c] = kind;
     c++;
   }
@@ -157,7 +167,18 @@ export function move(m: GameMap, x: number, y: number, dx: number, dy: number, r
       if (!hitsWall(m, px, py, r)) { x = px; y = py; }
     }
   });
+  for (const q of m.towers) {
+    const ddx = x - q.x, ddy = y - q.y, d = Math.hypot(ddx, ddy), min = r + TOWER_R;
+    if (d < min && d > 0.001) { x = q.x + (ddx / d) * min; y = q.y + (ddy / d) * min; }
+  }
   return { x, y };
+}
+
+/** A straight line with no wall in the way. */
+export function clearLine(m: GameMap, x: number, y: number, x2: number, y2: number) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x2 - x, y2 - y) / 10));
+  for (let i = 1; i < n; i++) if (solidAt(m, Math.floor((x + ((x2 - x) * i) / n) / TS), Math.floor((y + ((y2 - y) * i) / n) / TS))) return false;
+  return true;
 }
 
 /** A clear spot near (cx, cy), up to `spread` away. */
@@ -165,7 +186,7 @@ export function findSpawn(m: GameMap, cx: number, cy: number, spread: number, ra
   for (let i = 0; i < 200; i++) {
     const x = cx + (rand() * 2 - 1) * spread, y = cy + (rand() * 2 - 1) * spread;
     if (x < 40 || y < 40 || x > m.w * TS - 40 || y > m.h * TS - 40 || hitsWall(m, x, y, 34)) continue;
-    let free = true;
+    let free = !m.towers.some((q) => Math.hypot(q.x - x, q.y - y) < TOWER_CAP);
     blocksNear(m, x, y, 80, (b) => { if (Math.hypot(m.bx[b] - x, m.by[b] - y) < 50) free = false; });
     if (free) return { x, y };
   }

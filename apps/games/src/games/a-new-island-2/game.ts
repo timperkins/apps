@@ -828,10 +828,10 @@ export class Game {
   private reminder(q: QuestDef) {
     const st = this.quests[q.id];
     switch (q.kind) {
-      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map (M).`;
+      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map.`;
       case 'clear': return `There are still ${this.campAlive(q.target!)} knights at ${this.world.place(q.target!).name}.`;
       case 'collect': return `You have ${st.p} of 6 sunpetals. Look in the Sunpetal Meadow, south-east of the coliseum.`;
-      case 'vents': return `You have sealed ${st.p} of 3 gloom vents. Look for them on your map (M).`;
+      case 'vents': return `You have sealed ${st.p} of 3 gloom vents. Look for them on your map.`;
       case 'captain': return 'The Captain is at Obsidian Fort, far to the south. Be careful!';
     }
   }
