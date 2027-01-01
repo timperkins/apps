@@ -1,8 +1,7 @@
-import { write } from '../../src/icons';
 import { weather } from '../../src/levels';
 import { FINISH, FLYER_LOW, LEVEL, METEOR_LAND, buildTrack, gapAt, meteorHeight, rng, type Thing, type Track } from './track';
 import { sfx } from './audio';
-import { blend, boulder, eyeball, fillOf, finish, fire, glow, mountains, outline, person, puff, shadow, solid, tree, tube } from '../../src/real';
+import { blend, boulder, eyeball, fire, glow, outline, shadow, solid, tree, tube } from '../../src/flat';
 
 // One race: your dino, everyone else's dinos (as their devices report them), and the jungle track.
 
@@ -13,6 +12,15 @@ export const DINOS: { kind: DinoKind; name: string }[] = [
   { kind: 'trike', name: 'Trike' },
   { kind: 'stego', name: 'Stego' },
 ];
+
+/** The ground of each level: soil, the strip on top, and pebbles. */
+const GROUND: Record<'grass' | 'dirt' | 'sand' | 'snow' | 'lava', [string, string, string]> = {
+  grass: ['#7a5230', '#5aa83a', '#6a4424'],
+  dirt: ['#7a5230', '#a87a48', '#5e3c20'],
+  sand: ['#c99a58', '#f0d494', '#a87c40'],
+  snow: ['#9fc0da', '#ffffff', '#83a6c4'],
+  lava: ['#3d3030', '#6a4a44', '#ff7a2f'],
+};
 
 const SPEED = 330;
 const FAST = 560;
@@ -556,40 +564,46 @@ export class Race {
 
     // sky
     const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-    sky.addColorStop(0, '#4f7f9c');
-    sky.addColorStop(0.55, '#a9bfb4');
-    sky.addColorStop(1, '#e6d9ae');
+    sky.addColorStop(0, '#5ec2ec');
+    sky.addColorStop(1, '#d4f4c4');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, groundY + 2);
-    glow(ctx, cw * 0.2, groundY * 0.2, 260 * scale, '#ffd890', 0.7);
-    glow(ctx, cw * 0.2, groundY * 0.2, 60 * scale, '#fff6dc', 1);
-    // drifting cloud banks
-    for (let i = 0; i < 26; i++) {
-      const span = cw + 500 * scale;
-      const px = ((((i * 211 * scale - camX * 0.04 * scale + now * 4) % span) + span) % span) - 250 * scale;
-      puff(ctx, px, groundY * (0.12 + ((i * 37) % 40) / 130), (60 + ((i * 53) % 70)) * scale, i % 3 ? '#f4eee0' : '#c9cfcc', 0.3);
-    }
+    ctx.fillStyle = 'rgba(255,250,200,0.9)';
+    ctx.beginPath();
+    ctx.arc(cw * 0.82, groundY * 0.22, 34 * scale, 0, Math.PI * 2);
+    ctx.fill();
 
     // far hills and a volcano
-    mountains(ctx, cw, groundY, 210 * scale, camX * 0.1 * scale, 4, 0, 0.45, '#cfd3bd', '#5f6a58');
+    ctx.fillStyle = '#7fb889';
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    for (let px = 0; px <= cw + 10; px += 10) {
+      const wx = px / scale + camX * 0.1;
+      ctx.lineTo(px, groundY - (90 + Math.sin(wx * 0.006) * 34 + Math.sin(wx * 0.017) * 14) * scale);
+    }
+    ctx.lineTo(cw, groundY);
+    ctx.fill();
     const vx = ((((2600 - camX * 0.1) % 3000) + 3000) % 3000) * scale - 200 * scale;
-    ctx.fillStyle = '#7b8a86';
+    ctx.fillStyle = '#6a7d6a';
     ctx.beginPath();
     ctx.moveTo(vx - 160 * scale, groundY - 60 * scale);
     ctx.lineTo(vx - 30 * scale, groundY - 220 * scale);
     ctx.lineTo(vx + 30 * scale, groundY - 220 * scale);
     ctx.lineTo(vx + 160 * scale, groundY - 60 * scale);
     ctx.fill();
-        for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = 'rgba(240,240,240,0.7)';
+    for (let i = 0; i < 3; i++) {
       const pt = (now * 0.3 + i / 3) % 1;
-      puff(ctx, vx + pt * 60 * scale, groundY - (226 + pt * 90) * scale, (18 + pt * 46) * scale, '#5c5a58', 0.7 * (1 - pt));
+      ctx.beginPath();
+      ctx.arc(vx + pt * 40 * scale, groundY - (230 + pt * 70) * scale, (10 + pt * 18) * scale, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // jungle trees, far to near
     const layers = [
-      { p: 0.25 },
-      { p: 0.5 },
-      { p: 0.75 },
+      { p: 0.25, trunk: '#4d6b45', leaf: ['#3f8a4a', '#4c9a55'] },
+      { p: 0.5, trunk: '#4a3a24', leaf: ['#2f7a3a', '#3a8c44'] },
+      { p: 0.75, trunk: '#3a2a18', leaf: ['#1f6a2c', '#2a7a34'] },
     ];
     layers.forEach((L, li) => {
       for (const tr of this.trees[li]) {
@@ -598,10 +612,21 @@ export class Race {
         for (; x < viewW + 200; x += period) {
           const px = x * scale;
           const base = groundY + (li - 2) * 4 * scale;
-          tree(ctx, px, base + 6 * scale, (tr.h + tr.r) * 1.25 * scale, Math.floor(tr.tone * 40), tr.tone > 0.78 && LEVEL.trees === 'broad' ? 'palm' : LEVEL.trees, 0.55 - li * 0.24);
-          if (li === 2 && tr.tone > 0.6 && LEVEL.trees === 'broad') {
+          if (LEVEL.trees !== 'broad') {
+            tree(ctx, px, base, (tr.h + tr.r) * 1.25 * scale, LEVEL.trees, 0.4 - li * 0.18, '#a9c4b8');
+            continue;
+          }
+          ctx.fillStyle = L.trunk;
+          ctx.fillRect(px - 5 * scale, base - tr.h * scale, 10 * scale, tr.h * scale);
+          ctx.fillStyle = L.leaf[tr.tone < 0.5 ? 0 : 1];
+          for (const [dx, dy, rr] of [[0, 0, 1], [-0.8, 0.35, 0.75], [0.8, 0.35, 0.75]]) {
+            ctx.beginPath();
+            ctx.arc(px + dx * tr.r * scale, base - (tr.h - dy * tr.r) * scale, tr.r * rr * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (li === 2 && tr.tone > 0.6) {
             // hanging vine
-            ctx.strokeStyle = '#4a5a2a';
+            ctx.strokeStyle = '#2f8a3a';
             ctx.lineWidth = 2 * scale;
             ctx.beginPath();
             ctx.moveTo(px + tr.r * 0.5 * scale, base - tr.h * scale);
@@ -619,34 +644,13 @@ export class Race {
       if (b < left || a > right) return;
       const x0 = sx(Math.max(a, left)),
         x1 = sx(Math.min(b, right));
-      const top = sy(0);
-      ctx.fillStyle = fillOf(ctx, LEVEL.ground === 'lava' ? 'rock' : 'dirt', sx(0), top, 150 * scale);
-      ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
-      const deep = ctx.createLinearGradient(0, top, 0, ch);
-      deep.addColorStop(0, 'rgba(20,12,6,0.05)');
-      deep.addColorStop(1, 'rgba(20,12,6,0.75)');
-      ctx.fillStyle = deep;
-      ctx.fillRect(x0, top, x1 - x0, ch - top + 20);
-      // turf with a ragged edge, and blades standing up along the top
-      ctx.fillStyle = fillOf(ctx, LEVEL.ground, sx(0), top, 90 * scale);
-      ctx.beginPath();
-      ctx.moveTo(x0, top - 2 * scale);
-      ctx.lineTo(x1, top - 2 * scale);
-      const g0 = Math.floor(Math.max(a, left) / 6) * 6;
-      const g1 = Math.min(b, right);
-      for (let w = g1; w >= g0; w -= 6) ctx.lineTo(Math.min(x1, Math.max(x0, sx(w))), top + (9 + Math.sin(w * 1.7) * 3 + Math.sin(w * 0.31) * 4) * scale);
-      ctx.fill();
-      if (LEVEL.ground !== 'grass') return;
-      ctx.beginPath();
-      for (let w = g0; w < g1; w += 6) {
-        const bx = sx(w);
-        const tall = (4 + ((w * 31) % 7)) * scale;
-        const lean = Math.sin(now * 1.6 + w * 0.05) * 2 * scale + ((w % 5) - 2) * scale;
-        ctx.moveTo(bx - 1.6 * scale, top);
-        ctx.lineTo(bx + lean, top - tall);
-        ctx.lineTo(bx + 1.6 * scale, top);
-      }
-      ctx.fill();
+      const [soil, top, pebble] = GROUND[LEVEL.ground];
+      ctx.fillStyle = soil;
+      ctx.fillRect(x0, sy(0), x1 - x0, ch - sy(0) + 20);
+      ctx.fillStyle = top;
+      ctx.fillRect(x0, sy(0) - 3 * scale, x1 - x0, 10 * scale);
+      ctx.fillStyle = pebble;
+      for (let s = Math.ceil(Math.max(a, left) / 70) * 70; s < Math.min(b, right); s += 70) ctx.fillRect(sx(s + ((s * 13) % 40)), sy(-26 - ((s * 7) % 30)), 6 * scale, 4 * scale);
     };
     let from = -10000;
     for (const g of this.track.gaps) {
@@ -656,14 +660,12 @@ export class Race {
         // river
         const x0 = sx(g.x),
           x1 = sx(g.x + g.w);
-        ctx.fillStyle = fillOf(ctx, 'mud', sx(0), sy(0), 150 * scale);
+        ctx.fillStyle = '#5a3a20';
         ctx.fillRect(x0, sy(0), x1 - x0, ch);
         const wy = sy(-34);
         const wg = ctx.createLinearGradient(0, wy, 0, ch);
-        const [foam, mid, deep] = LEVEL.river === 'lava' ? ['#ffe08a', '#f0641a', '#5a1206'] : LEVEL.river === 'ice' ? ['#eef8ff', '#6fa6c4', '#173a55'] : ['#9db8a8', '#4f7a72', '#12302f'];
-        wg.addColorStop(0, foam);
-        wg.addColorStop(0.08, mid);
-        wg.addColorStop(1, deep);
+        wg.addColorStop(0, LEVEL.river === 'lava' ? '#ffb02e' : LEVEL.river === 'ice' ? '#d8f1ff' : '#4fc3f7');
+        wg.addColorStop(1, LEVEL.river === 'lava' ? '#d0340f' : LEVEL.river === 'ice' ? '#5f9fc8' : '#1a5f9a');
         ctx.fillStyle = wg;
         ctx.beginPath();
         ctx.moveTo(x0, ch);
@@ -671,13 +673,6 @@ export class Race {
         ctx.lineTo(x1, ch);
         ctx.fill();
         if (LEVEL.river === 'lava') glow(ctx, (x0 + x1) / 2, wy, (x1 - x0) * 0.8, '#ff7a20', 0.6);
-        // sun glinting on the ripples
-        for (let i = 0; i < 9; i++) {
-          const gx = x0 + (((i * 0.37 + now * 0.03) % 1) * 0.86 + 0.07) * (x1 - x0);
-          const a = 0.15 + 0.25 * Math.max(0, Math.sin(now * 3 + i * 2.1));
-          ctx.fillStyle = `rgba(255,244,214,${a})`;
-          ctx.fillRect(gx - 9 * scale, wy + (6 + (i % 4) * 7) * scale, 18 * scale, 1.2 * scale);
-        }
       }
     }
     drawGround(from, 1e9);
@@ -695,7 +690,7 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#3a2410';
       ctx.font = `bold ${Math.round(11 * scale)}px system-ui, sans-serif`;
-      write(ctx, `${(FINISH - m) / 10} m`, x, sy(47));
+      ctx.fillText(`${(FINISH - m) / 10} m`, x, sy(47));
     }
     this.drawLine(sx(FINISH), sy(0), scale, true);
 
@@ -712,7 +707,7 @@ export class Race {
     this.track.fruit.forEach((f, i) => {
       if (f.taken || f.x < left || f.x > right) return;
       const bob = Math.sin(now * 3 + i) * 3;
-      write(ctx, FRUIT[i % 4], sx(f.x), sy(f.y + bob));
+      ctx.fillText(FRUIT[i % 4], sx(f.x), sy(f.y + bob));
     });
     ctx.textBaseline = 'alphabetic';
 
@@ -765,7 +760,6 @@ export class Race {
       }
     }
 
-    finish(ctx, cw, ch);
     weather(ctx, cw, ch, now, LEVEL.mood, camX * scale);
 
     // friends off screen: an arrow at the left or right edge
@@ -793,7 +787,7 @@ export class Race {
       }
       ctx.fill();
       ctx.textAlign = isAhead ? 'right' : 'left';
-      write(ctx, o.name, isAhead ? ex - 8 : ex + 8, ey + 4);
+      ctx.fillText(o.name, isAhead ? ex - 8 : ex + 8, ey + 4);
     }
 
     this.drawRaceBar(cw);
@@ -809,8 +803,8 @@ export class Race {
       ctx.strokeStyle = 'rgba(20,50,10,0.85)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#7ae15a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
-      write(ctx, text, cw / 2, ch * 0.4);
+      ctx.strokeText(text, cw / 2, ch * 0.4);
+      ctx.fillText(text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.042))}px system-ui, sans-serif`;
@@ -818,8 +812,8 @@ export class Race {
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = 4;
         const tip = LEVEL.note;
-        write(ctx, tip, cw / 2, ch * 0.4 + 44, undefined, 'stroke');
-        write(ctx, tip, cw / 2, ch * 0.4 + 44);
+        ctx.strokeText(tip, cw / 2, ch * 0.4 + 44);
+        ctx.fillText(tip, cw / 2, ch * 0.4 + 44);
       }
     }
 
@@ -833,7 +827,7 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 86, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      write(ctx, banner, cw / 2, 109);
+      ctx.fillText(banner, cw / 2, 109);
     }
   }
 
@@ -877,16 +871,16 @@ export class Race {
     ctx.translate(x, y);
     ctx.scale(s, s);
     const up = Math.sin(beat) * 26;
-    const skin = fillOf(ctx, 'leather', 0, 0, 40, '#8a6f52');
-    const far = fillOf(ctx, 'leather', 0, 0, 40, '#54432f');
+    const skin = '#8a6f52';
+    const far = '#54432f';
     const wing = (dx: number, lift: number) => outline([[-8 + dx, -3], [4 + dx, -20 - lift * 0.5], [30 + dx, -30 - lift], [58 + dx, -14 - lift * 1.4], [34 + dx, -8 - lift * 0.6], [16 + dx, 3]]);
-    solid(ctx, wing(6, up * 0.8), far, 5);
-    solid(ctx, tube([[34, -2], [14, 0], [-10, 0], [-26, -7]], [2, 6, 9, 6]), skin, 5);
+    solid(ctx, wing(6, up * 0.8), far);
+    solid(ctx, tube([[34, -2], [14, 0], [-10, 0], [-26, -7]], [2, 6, 9, 6]), skin);
     // head: a long beak in front, a crest behind
-    solid(ctx, outline([[-22, -14], [-30, -15], [-62, -5], [-34, -2], [-24, -3]]), '#b08a5a', 4, 0.25);
-    solid(ctx, outline([[-26, -14], [-8, -30], [-18, -9]]), '#a5462c', 3);
+    solid(ctx, outline([[-22, -14], [-30, -15], [-62, -5], [-34, -2], [-24, -3]]), '#b08a5a');
+    solid(ctx, outline([[-26, -14], [-8, -30], [-18, -9]]), '#a5462c');
     eyeball(ctx, -29, -10, 2, '#d99a2a', true);
-    solid(ctx, wing(-4, up), skin, 6);
+    solid(ctx, wing(-4, up), skin);
     ctx.restore();
   }
 
@@ -894,16 +888,9 @@ export class Race {
     const ctx = this.ctx;
     const w = th.w * s,
       h = th.h * s;
-    if (th.kind === 'log' || th.kind === 'rock') shadow(ctx, x + w * 0.55, gy + 2 * s, w * 0.7, 7 * s, 0.65);
     if (th.kind === 'log') {
-      ctx.fillStyle = fillOf(ctx, 'bark', x, gy, 60 * s);
+      ctx.fillStyle = '#7a4a22';
       roundRect(ctx, x, gy - h, w, h, h / 2);
-      ctx.fill();
-      const round = ctx.createLinearGradient(0, gy - h, 0, gy);
-      round.addColorStop(0, 'rgba(255,226,170,0.35)');
-      round.addColorStop(0.4, 'rgba(0,0,0,0)');
-      round.addColorStop(1, 'rgba(0,0,0,0.7)');
-      ctx.fillStyle = round;
       ctx.fill();
       ctx.strokeStyle = '#5a3412';
       ctx.lineWidth = 2 * s;
@@ -926,7 +913,26 @@ export class Race {
       ctx.ellipse(x + w * 0.35, gy - h, 6 * s, 3 * s, -0.4, 0, Math.PI * 2);
       ctx.fill();
     } else if (th.kind === 'rock') {
-      boulder(ctx, x + w / 2, gy - h * 0.42, w * 0.58, h * 0.62, th.x);
+      ctx.fillStyle = '#7d7d88';
+      ctx.beginPath();
+      ctx.moveTo(x, gy + 2);
+      ctx.lineTo(x + w * 0.08, gy - h * 0.6);
+      ctx.lineTo(x + w * 0.35, gy - h);
+      ctx.lineTo(x + w * 0.75, gy - h * 0.92);
+      ctx.lineTo(x + w, gy - h * 0.45);
+      ctx.lineTo(x + w, gy + 2);
+      ctx.fill();
+      ctx.fillStyle = '#a3a3ae';
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.15, gy - h * 0.6);
+      ctx.lineTo(x + w * 0.36, gy - h * 0.92);
+      ctx.lineTo(x + w * 0.55, gy - h * 0.8);
+      ctx.lineTo(x + w * 0.3, gy - h * 0.5);
+      ctx.fill();
+      ctx.fillStyle = '#5c9a3a';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.7, gy - h * 0.88, 7 * s, 3 * s, 0.2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (th.kind === 'meteor') {
       const up = meteorHeight(th.x - this.x) * s;
       if (th.x - this.x > METEOR_LAND) {
@@ -939,13 +945,13 @@ export class Race {
         for (let i = 1; i < 6; i++) fire(ctx, x + w / 2 + i * 15 * s, gy - up - h / 2 - i * 22 * s, (22 - i * 3) * s, now + i);
       } else shadow(ctx, x + w * 0.5, gy + 2 * s, w * 0.8, 7 * s, 0.7);
       glow(ctx, x + w / 2, gy - up - h / 2, w * 1.3, '#ff7a20', 0.7);
-      boulder(ctx, x + w / 2, gy - up - h * 0.42, w * 0.56, h * 0.62, th.x, 'lava');
+      boulder(ctx, x + w / 2, gy - up - h * 0.42, w * 0.56, h * 0.62);
       fire(ctx, x + w / 2, gy - up - h * 0.9, 13 * s, now + th.x);
     } else if (th.kind === 'flyer') {
       this.drawFlyer(x + w / 2, gy - (FLYER_LOW + 22 + Math.sin(now * 3 + th.x) * 4) * s, s, now * 9 + th.x);
       shadow(ctx, x + w / 2, gy + 2 * s, w * 0.7, 5 * s, 0.35);
     } else if (th.kind === 'mud') {
-      ctx.fillStyle = fillOf(ctx, 'mud', x, gy, 70 * s);
+      ctx.fillStyle = '#5a3a1c';
       ctx.beginPath();
       ctx.ellipse(x + w / 2, gy + 1 * s, w / 2, 7 * s, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -986,163 +992,170 @@ export class Race {
     const swing = air ? 0.5 : Math.sin(phase) * 0.7;
     const four = kind === 'trike' || kind === 'stego';
 
-    const hide = (c: string) => fillOf(ctx, 'leather', 0, 0, 34, c);
-    const skin = hide(mix(color, '#6b6250', 0.35));
-    const shade = hide(mix(dark, '#3a352c', 0.35));
-    const belly = mix(mix(color, '#6b6250', 0.35), '#e6d8b4', 0.55);
-    const horn = '#d8cba6';
-    const wag = Math.sin(phase * 0.5) * 3;
-    const roar = flags & 2 ? 1 : 0;
-    const thick = kind === 'rex' ? 1.25 : four ? 1.15 : 0.85;
-    const leg = (hx: number, hy: number, a: number, len: number, near: boolean) => {
-      const fy = hy + len - bob - Math.max(0, -Math.cos(phase + (near ? 0 : Math.PI))) * (air ? 0 : 5);
-      const kx = hx + Math.sin(a) * len * 0.5 + (four ? 1 : 6),
-        ky = hy + len * 0.45;
-      const ax = hx + Math.sin(a) * len * 0.85 - (four ? 0 : 4),
-        ay = hy + len * 0.78 - (air ? 3 : 0);
-      const tx = ax + (four ? 1 : 5);
-      solid(ctx, tube([[hx, hy], [kx, ky], [ax, ay], [tx, fy - 2]], [15 * thick, 10 * thick, 5.6 * thick, 5 * thick]), near ? skin : shade, 4);
-      solid(ctx, outline([[tx - 4 * thick, fy - 4], [tx + 4 * thick, fy - 4.4], [tx + 9 * thick, fy - 1], [tx + 8 * thick, fy + 1], [tx - 4 * thick, fy + 1]]), near ? skin : shade, 1.8);
-      ctx.fillStyle = '#2b2620';
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo(tx + (3 + i * 2.4) * thick, fy - 1.4);
-        ctx.lineTo(tx + (7 + i * 2.2) * thick, fy + 1.2);
-        ctx.lineTo(tx + (3.4 + i * 2) * thick, fy + 1);
-        ctx.fill();
-      }
-    };
-    // stripes and mottling, kept inside a shape
-    const marks = (p: Path2D, x0: number, x1: number, yTop: number, yBot: number) => {
-      ctx.save();
-      ctx.clip(p);
-      ctx.fillStyle = 'rgba(20,14,8,0.3)';
-      for (let q = x0; q < x1; q += 7) {
-        ctx.beginPath();
-        ctx.moveTo(q - 2.6, yTop);
-        ctx.quadraticCurveTo(q + 1, (yTop + yBot) / 2, q - 4, yBot);
-        ctx.quadraticCurveTo(q + 4, (yTop + yBot) / 2, q + 2.6, yTop);
-        ctx.fill();
-      }
-      ctx.restore();
+    const leg = (hx: number, hy: number, a: number, len: number, col: string) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      const kx = hx + Math.sin(a) * len * 0.55,
+        ky = hy + Math.cos(a) * len * 0.55;
+      ctx.lineTo(kx, ky);
+      ctx.lineTo(kx + Math.sin(a * 0.4) * len * 0.45 + 2, hy + len - bob);
+      ctx.stroke();
     };
 
+    // far legs
     if (four) {
-      leg(-16, -24, -swing, 24, false);
-      leg(13, -22, swing, 22, false);
-      const stego = kind === 'stego';
-      const body = stego
-        ? tube([[-62, -16 + wag], [-42, -23 + wag * 0.5], [-22, -34], [-2, -38], [16, -28], [28, -20], [39, -17]], [3, 9, 24, 31, 20, 11, 9])
-        : tube([[-58, -14 + wag], [-40, -20 + wag * 0.5], [-22, -31], [0, -34], [18, -33], [28, -31]], [3, 9, 26, 31, 26, 20]);
-      if (stego) {
-        for (let i = 0; i < 8; i++) {
-          const px = -38 + i * 7.6;
-          const ph = 19 - Math.abs(i - 4) * 3.4;
-          const py = -25 - Math.sin(((i + 0.6) / 8) * Math.PI) * 25;
-          solid(ctx, outline([[px - 4.4, py + 4], [px - 5.6, py - ph * 0.5], [px, py - ph], [px + 5.6, py - ph * 0.5], [px + 4.4, py + 4]]), hide(mix(light, '#b4643a', 0.4)), 2.6);
-        }
-        for (const tx of [-60, -54]) solid(ctx, outline([[tx - 1.6, -17 + wag], [tx - 7, -31 + wag], [tx + 2.4, -18 + wag]]), horn, 1.4);
-      }
-      solid(ctx, body, skin, 11);
-      marks(body, -44, 22, -56, stego ? -34 : -31);
-      if (!stego) {
-        // the frill, then the beaked face with three horns
-        const frill = outline([[17, -22], [9, -42], [12, -57], [22, -60], [30, -50], [32, -34]]);
-        solid(ctx, frill, hide(mix(light, '#a5603a', 0.3)), 6);
-        for (let i = 0; i < 6; i++) {
-          const a = 2.4 + i * 0.42;
-          solid(ctx, outline([[20 + Math.cos(a) * 11, -42 + Math.sin(a) * 17], [20 + Math.cos(a + 0.12) * 15, -42 + Math.sin(a + 0.12) * 21], [20 + Math.cos(a + 0.25) * 11, -42 + Math.sin(a + 0.25) * 17]]), horn, 1);
-        }
-        solid(ctx, outline([[36, -40], [47, -50], [56, -55], [50, -45], [40, -36]]), horn, 1.8, 0.3);
-        solid(ctx, outline([[22, -40], [34, -44], [44, -36], [52, -28], [52, -22], [46, -19], [34, -18], [24, -23]]), skin, 6);
-        solid(ctx, outline([[32, -42], [42, -53], [50, -59], [45, -48], [37, -38]]), horn, 1.8, 0.3);
-        solid(ctx, outline([[45, -33], [50, -42], [51, -31]]), horn, 1.4);
-        solid(ctx, outline([[47, -29], [55, -25], [54, -18], [48, -20]]), '#6a5b45', 2);
-        eyeball(ctx, 36, -34, 1.9, '#c98a2a', true);
-      } else {
-        solid(ctx, outline([[32, -23], [41, -24], [51, -19], [52, -14], [44, -11], [34, -13]]), skin, 4);
-        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.moveTo(51, -15);
-        ctx.lineTo(43, -14);
-        ctx.stroke();
-        eyeball(ctx, 42, -19.4, 1.6, '#c98a2a', true);
-      }
-      leg(-13, -24, swing, 24, true);
-      leg(17, -22, -swing, 22, true);
+      leg(-16, -22, -swing, 22, dark);
+      leg(14, -22, swing, 22, dark);
+    } else leg(-4, -30, -swing, 30, dark);
+
+    // tail
+    ctx.fillStyle = color;
+    const wag = Math.sin(phase * 0.5) * 3;
+    ctx.beginPath();
+    if (kind === 'raptor') {
+      ctx.moveTo(-14, -42);
+      ctx.lineTo(-64, -46 + wag);
+      ctx.lineTo(-14, -32);
+    } else if (four) {
+      ctx.moveTo(-20, -36);
+      ctx.lineTo(-58, -18 + wag);
+      ctx.lineTo(-20, -22);
     } else {
-      const rex = kind === 'rex';
-      leg(-4, -34, -swing, 34, false);
-      const body = rex
-        ? tube([[-68, -40 + wag], [-44, -45 + wag * 0.5], [-20, -45], [0, -45], [15, -54], [22, -66]], [2, 9, 21, 30, 23, 17])
-        : tube([[-74, -48 + wag], [-44, -47 + wag * 0.5], [-16, -42], [0, -42], [14, -48], [23, -60]], [2, 6, 15, 21, 13, 8]);
-      solid(ctx, body, skin, rex ? 11 : 7);
-      ctx.save();
-      ctx.clip(body);
-      puff(ctx, 10, rex ? -32 : -34, 17, belly, 0.7);
-      ctx.restore();
-      marks(body, -62, 14, -68, rex ? -42 : -40);
-      if (rex) {
-        const jaw = 0.12 + roar * 0.42 + Math.abs(Math.sin(phase * 0.5)) * 0.08;
-        ctx.save();
-        ctx.translate(20, -64);
-        ctx.rotate(jaw);
-        solid(ctx, outline([[-4, -3], [12, -1], [27, 0], [28, 4], [16, 7], [0, 6]]), shade, 3);
-        ctx.fillStyle = '#efe6cf';
-        for (let i = 0; i < 6; i++) {
-          ctx.beginPath();
-          ctx.moveTo(10 + i * 3, 0.4);
-          ctx.lineTo(11.4 + i * 3, -3.4);
-          ctx.lineTo(12.6 + i * 3, 0.4);
-          ctx.fill();
-        }
-        ctx.restore();
-        ctx.fillStyle = '#efe6cf';
-        for (let i = 0; i < 8; i++) {
-          ctx.beginPath();
-          ctx.moveTo(26 + i * 2.8, -66);
-          ctx.lineTo(27.4 + i * 2.8, -60.6 - (i % 2));
-          ctx.lineTo(28.8 + i * 2.8, -66);
-          ctx.fill();
-        }
-        solid(ctx, outline([[13, -72], [20, -82], [31, -81], [36, -78], [48, -75], [51, -69], [48, -65], [34, -64], [22, -62], [14, -64]]), skin, 6);
-        solid(ctx, tube([[25, -80.4], [33, -78]], [3, 2]), shade, 1.2);
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.fillRect(46.6, -73, 1.8, 1.2);
-        eyeball(ctx, 30, -76, 1.9, '#e0a41e', true);
-      } else {
-        ctx.save();
-        ctx.translate(23, -63);
-        ctx.rotate(0.1 + roar * 0.35);
-        solid(ctx, outline([[-3, -2], [12, 0], [21, 0.6], [20, 3], [4, 4]]), shade, 1.8);
-        ctx.restore();
-        ctx.fillStyle = '#efe6cf';
-        for (let i = 0; i < 6; i++) {
-          ctx.beginPath();
-          ctx.moveTo(30 + i * 2.3, -63);
-          ctx.lineTo(31 + i * 2.3, -60);
-          ctx.lineTo(32 + i * 2.3, -63);
-          ctx.fill();
-        }
-        solid(ctx, outline([[17, -64], [21, -71], [30, -70], [40, -67], [46, -64.6], [45, -62], [32, -61.4], [20, -60]]), skin, 4);
-        // feathers along the neck and arm
-        for (let i = 0; i < 7; i++) solid(ctx, outline([[19 - i * 2.6, -67 + i * 4], [10 - i * 3, -73 + i * 4.4], [16 - i * 2.8, -62 + i * 4]]), hide(i % 2 ? dark : light), 1.4);
-        eyeball(ctx, 28.6, -67, 1.7, '#e0a41e', true);
+      ctx.moveTo(-16, -46);
+      ctx.lineTo(-56, -36 + wag);
+      ctx.lineTo(-16, -30);
+    }
+    ctx.fill();
+    if (kind === 'stego') {
+      ctx.fillStyle = light;
+      for (const [tx, ty] of [[-50, -20], [-44, -22]]) {
+        ctx.beginPath();
+        ctx.moveTo(tx, ty + wag * 0.8);
+        ctx.lineTo(tx - 4, ty - 10 + wag * 0.8);
+        ctx.lineTo(tx + 4, ty + wag * 0.8);
+        ctx.fill();
       }
-      const ay = rex ? -47 : -42;
-      const rch = Math.sin(phase) * 2;
-      solid(ctx, tube([[13, ay], [17, ay + 8], [24, ay + 8 + rch]], rex ? [6, 4.4, 2.6] : [6.4, 4.4, 3]), skin, 2);
-      if (!rex) solid(ctx, outline([[14, ay + 3], [4, ay + 13], [12, ay + 14], [20, ay + 10]]), hide(light), 2);
-      ctx.strokeStyle = '#2b2620';
-      ctx.lineWidth = 1.2;
+    }
+
+    // back plates (stego), under the body
+    if (kind === 'stego') {
+      ctx.fillStyle = light;
+      for (let i = 0; i < 5; i++) {
+        const px = -22 + i * 11,
+          ph = 14 - Math.abs(i - 2) * 3;
+        ctx.beginPath();
+        ctx.moveTo(px - 6, -40 + Math.abs(i - 2) * 2);
+        ctx.lineTo(px, -40 - ph + Math.abs(i - 2) * 2);
+        ctx.lineTo(px + 6, -40 + Math.abs(i - 2) * 2);
+        ctx.fill();
+      }
+    }
+
+    // body
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (kind === 'raptor') ctx.ellipse(0, -40, 20, 11, -0.1, 0, Math.PI * 2);
+    else if (four) ctx.ellipse(-2, -32, 27, 15, 0, 0, Math.PI * 2);
+    else ctx.ellipse(0, -42, 22, 15, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    if (four) ctx.ellipse(0, -24, 18, 5, 0, 0, Math.PI * 2);
+    else ctx.ellipse(6, -34, 12, 6, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    if (kind === 'raptor') {
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 2;
+      for (const sx of [-10, -3, 4]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -50);
+        ctx.lineTo(sx - 3, -42);
+        ctx.stroke();
+      }
+    }
+
+    // head
+    ctx.fillStyle = color;
+    if (kind === 'rex') {
       ctx.beginPath();
-      ctx.moveTo(24, ay + 8 + rch);
-      ctx.lineTo(27, ay + 11 + rch);
-      ctx.moveTo(24, ay + 8 + rch);
-      ctx.lineTo(28, ay + 8.6 + rch);
+      ctx.roundRect(10, -76, 32, 20, 7);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(10, -60);
+      ctx.lineTo(18, -48);
+      ctx.lineTo(24, -60);
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.roundRect(16, -60, 24, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo(20 + i * 5, -60);
+        ctx.lineTo(22 + i * 5, -56);
+        ctx.lineTo(24 + i * 5, -60);
+        ctx.fill();
+      }
+      eye(ctx, 30, -70);
+      // little arm
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(14, -40);
+      ctx.lineTo(22, -36 + Math.sin(phase) * 2);
       ctx.stroke();
-      leg(2, -34, swing, 34, true);
+    } else if (kind === 'raptor') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(12, -44);
+      ctx.lineTo(20, -58);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(28, -62, 14, 7, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      eye(ctx, 30, -64);
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(14, -38);
+      ctx.lineTo(22, -32);
+      ctx.stroke();
+    } else if (kind === 'trike') {
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.ellipse(20, -42, 11, 15, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(32, -32, 14, 10, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f4ead0';
+      for (const [hx, hy, l] of [[30, -40, 14], [36, -40, 12], [44, -30, 7]]) {
+        ctx.beginPath();
+        ctx.moveTo(hx - 3, hy);
+        ctx.lineTo(hx + l * 0.8, hy - l * 0.6);
+        ctx.lineTo(hx + 3, hy + 2);
+        ctx.fill();
+      }
+      eye(ctx, 34, -36);
+    } else {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(20, -30);
+      ctx.lineTo(30, -26);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(34, -24, 9, 6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      eye(ctx, 36, -26);
     }
 
     // a wild one (no name) has no saddle
@@ -1150,18 +1163,42 @@ export class Race {
       ctx.restore();
       return;
     }
-    // saddle and rider
-    const ry = kind === 'rex' ? -58 : kind === 'raptor' ? -50 : kind === 'stego' ? -55 : -49;
-    const rx = -6;
-    if (kind !== 'stego') solid(ctx, outline([[rx - 9, ry + 1], [rx, ry + 3], [rx + 9, ry - 1], [rx + 7, ry + 9], [rx - 7, ry + 10]]), fillOf(ctx, 'leather', 0, 0, 20, '#7a4a28'), 2.4);
-    person(ctx, rx, ry + 20, 42, { shirt: '#2f5fae', pants: '#4a3b2c', hat: 'helmet', hatColor: color, head: 1.4 }, { face: 1, pose: roar ? 'throw' : 'ride' });
+    // near legs
+    if (four) {
+      leg(-12, -22, swing, 22, color);
+      leg(18, -22, -swing, 22, color);
+    } else leg(2, -30, swing, 30, color);
+
+    // rider
+    const ry = kind === 'raptor' ? -50 : four ? -44 : -54;
+    const rx = kind === 'stego' ? -2 : -6;
+    ctx.fillStyle = '#2a6ee8';
+    ctx.beginPath();
+    ctx.roundRect(rx - 5, ry - 14, 10, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = '#f2c79a';
+    ctx.beginPath();
+    ctx.arc(rx + 1, ry - 20, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(rx + 1, ry - 22, 6.5, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fillRect(rx - 5.5, ry - 23, 13, 2);
+    ctx.strokeStyle = '#f2c79a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(rx + 2, ry - 10);
+    ctx.lineTo(rx + 10, ry - 4 + (flags & 2 ? -8 : 0));
+    ctx.stroke();
 
     // roar puff
     if (flags & 2 && Math.floor(performance.now() / 120) % 2 === 0) {
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.font = 'bold 14px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      write(ctx, '💨', -80, -20);
+      ctx.fillText('💨', -80, -20);
     }
     ctx.restore();
 
@@ -1171,9 +1208,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const ly = y - (four ? 78 : 90) * s;
-    write(ctx, label, x, ly, undefined, 'stroke');
+    ctx.strokeText(label, x, ly);
     ctx.fillStyle = me ? '#fff' : color;
-    write(ctx, label, x, ly);
+    ctx.fillText(label, x, ly);
     if (me && this.roaring > 0) {
       ctx.font = `900 ${Math.round(22 * s)}px system-ui, sans-serif`;
       ctx.fillStyle = '#ffe066';
@@ -1196,7 +1233,7 @@ export class Race {
     ctx.fill();
     ctx.font = '14px system-ui';
     ctx.textAlign = 'left';
-    write(ctx, '🏁', r + 6, top + 5);
+    ctx.fillText('🏁', r + 6, top + 5);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -1211,6 +1248,16 @@ export class Race {
   }
 }
 
+function eye(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(x + 1, y, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();

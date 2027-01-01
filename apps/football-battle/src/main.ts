@@ -1,4 +1,3 @@
-import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { sfx, unlockAudio } from './audio';
@@ -1732,6 +1731,3 @@ if (joinCode) {
   joinGame(joinCode);
 } else homeScreen();
 
-
-surfaces({ turf: ['grass', '#b9d477'], steel: ['metal', '#9aa4ac'], board: ['metal', '#3a4048'], hide: ['leather', '#8a4a22'], cloth: ['cloth', '#8a8a8a'], stand: ['concrete', '#7a7c80'] });
-realize();

@@ -1,6 +1,5 @@
 import './style.css';
-import { realize, surfaces } from './icons';
-import { cookieHtml, rollingPinHtml } from './art';
+import { cookieSvg, rollingPinSvg } from './art';
 import {
   bake, buyHelper, buyTapUpgrade, fmt, fmtRate, helperCost, load, owned, perSecond, perTap, reset, save, tap,
   tapUpgradeCost, visibleHelpers, boostOf, isSecretName, BOOSTS, HELPERS,
@@ -63,7 +62,7 @@ document.querySelector('#app')!.innerHTML = `
   <main class="play">
     <div class="stage">
       <div class="glow"></div>
-      <button class="cookie" id="cookie" type="button" aria-label="Tap the cookie">${cookieHtml()}</button>
+      <button class="cookie" id="cookie" type="button" aria-label="Tap the cookie">${cookieSvg()}</button>
       <button class="town" id="town" type="button"><b id="town-name"></b><span class="town-bar"><i id="town-fill"></i></span><small id="town-what"></small></button>
       <p class="frenzy" id="frenzy" hidden></p>
       <p class="hint">Tap the cookie! (or press <kbd>space</kbd>)</p>
@@ -156,7 +155,7 @@ document.addEventListener('keydown', (e) => {
 // Shop
 // ---------------------------------------------------------------------------
 const helperRows = new Map<string, HTMLButtonElement>();
-const iconHtml = (h: Helper) => (h.icon === 'pin' ? rollingPinHtml() : h.icon);
+const iconHtml = (h: Helper) => (h.icon === 'pin' ? rollingPinSvg() : h.icon);
 
 $('#tapup').addEventListener('click', () => {
   if (buyTapUpgrade(bakery)) {
@@ -299,7 +298,7 @@ function goldenTick(dt: number) {
   el.type = 'button';
   el.className = 'golden';
   el.setAttribute('aria-label', 'Golden cookie');
-  el.innerHTML = cookieHtml();
+  el.innerHTML = cookieSvg();
   el.style.left = `${12 + Math.random() * 70}%`;
   el.style.top = `${20 + Math.random() * 50}%`;
   el.addEventListener('pointerdown', (e) => {
@@ -635,7 +634,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo-cookie">${cookieHtml()}</div>
+  <div class="logo-cookie">${cookieSvg()}</div>
   <h1>Cookie<br/>Tapper</h1>
   <label class="name">Name your bakery <input maxlength="20" autocomplete="off" /></label>
   <div class="secret" hidden></div>
@@ -743,8 +742,5 @@ addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', persist);
 
 // For checking the game from a script.
-(window as unknown as { __bakery: () => Bakery }).__bakery = () => bakery;
+(window as unknown as { __bakery: () => Bakery; HELPERS: typeof HELPERS }).__bakery = () => bakery;
 (window as unknown as { __golden: () => void }).__golden = () => (goldenAt = 0);
-
-surfaces({ wood: ['wood', '#a8733f'], dark: ['wood', '#6d4426'], cloth: ['cloth', '#e6d2ae'], paper: ['snow', '#f6ead2'], marble: ['snow', '#ece6da'] });
-realize();

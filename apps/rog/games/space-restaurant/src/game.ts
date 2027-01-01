@@ -95,7 +95,7 @@ export function cookResult(station: StationId, items: string[]): string {
 export interface Planet {
   name: string;
   note: string;
-  look: [color: string, kind: 'sand' | 'moon' | 'ice' | 'lava' | 'rock' | 'grass', ring?: string];
+  color: string;
   goop?: number; // chance of a goop order
   cook?: number; // cooking takes this many times as long
   burn?: number; // food waits this many times as long before it burns
@@ -104,12 +104,12 @@ export interface Planet {
   wait?: number; // customers wait this many times as long
 }
 export const PLANETS: Planet[] = [
-  { name: 'Moon Stop', note: 'Your first landing spot.', look: ['#c98a5a', 'sand', '#e0c49a'] },
-  { name: 'Slime Planet', note: 'Aliens here love Mystery Goop. Cook any wrong mix for them!', look: ['#5a9a3a', 'grass'], goop: 0.26 },
-  { name: 'Frost World', note: 'It is so cold that food cooks slower, but it does not burn quickly either.', look: ['#9cc8e0', 'ice', '#dfeef5'], cook: 1.25, burn: 1.6, pay: 1.1 },
-  { name: 'Lava World', note: 'Everything cooks fast and burns fast. Do not look away!', look: ['#c8401c', 'lava'], cook: 0.75, burn: 0.55 },
-  { name: 'Party Planet', note: 'A huge crowd with no patience at all, and lots of coins.', look: ['#a84a9a', 'sand', '#f0c04a'], rush: 1.4, wait: 0.85, pay: 1.15 },
-  { name: 'Galaxy Center', note: 'The best cooks in space work here.', look: ['#4a62b8', 'rock', '#b8c4e8'], rush: 1.2, pay: 1.1 },
+  { name: 'Moon Stop', note: 'Your first landing spot.', color: '#c98a5a' },
+  { name: 'Slime Planet', note: 'Aliens here love Mystery Goop. Cook any wrong mix for them!', color: '#5a9a3a', goop: 0.26 },
+  { name: 'Frost World', note: 'It is so cold that food cooks slower, but it does not burn quickly either.', color: '#9cc8e0', cook: 1.25, burn: 1.6, pay: 1.1 },
+  { name: 'Lava World', note: 'Everything cooks fast and burns fast. Do not look away!', color: '#c8401c', cook: 0.75, burn: 0.55 },
+  { name: 'Party Planet', note: 'A huge crowd with no patience at all, and lots of coins.', color: '#a84a9a', rush: 1.4, wait: 0.85, pay: 1.15 },
+  { name: 'Galaxy Center', note: 'The best cooks in space work here.', color: '#4a62b8', rush: 1.2, pay: 1.1 },
 ];
 export const PLANET_DAYS = 5;
 export const planetOf = (day: number) => PLANETS[Math.floor((day - 1) / PLANET_DAYS) % PLANETS.length];

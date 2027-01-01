@@ -4,7 +4,6 @@ import { LANDS, landAt } from './lands';
 import { MODES, type Mode, type OutfitId } from './modes';
 import { Input } from './input';
 import { gameStarted } from './lab';
-import { realize, surfaces } from './icons';
 import { isValidCode, normalizeCode } from './net/codes';
 import type { Guest, OnlineHost } from './net/online';
 import type { InviteCard } from './ui/invite';
@@ -411,5 +410,3 @@ requestAnimationFrame(frame);
 
 if (import.meta.env.DEV || new URLSearchParams(location.search).has("debug")) (window as unknown as { game: Game }).game = game;
 
-surfaces({ wood: ['wood', '#7d5534'], plank: ['wood', '#b98d5c'], paper: ['snow', '#e9dfca'], snow: ['snow', '#eef4fa'] });
-realize();

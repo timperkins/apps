@@ -1,4 +1,3 @@
-import { realize } from '../../../shared/icons';
 import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
@@ -761,5 +760,3 @@ if (joinCode) {
   if (my.name) void join(joinCode);
   else msg('Build your robot and give it a name, then tap Join.');
 }
-
-realize();

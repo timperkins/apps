@@ -1,9 +1,8 @@
-import { write } from '../../../shared/icons';
 import { BOT, drawBot, drawBurst, drawHero, drawStar, drawWord, type BotKind } from './art';
-import { fillOf, finish, glow, lightning, puff } from '../../../shared/real';
 import { weather, type Stage } from '../../../shared/levels';
 import { ACTIVE, hasPower, type PowerId } from './academy';
 import { sfx } from './audio';
+import { glow } from '../../../shared/flat';
 
 // One training mission. Every device moves its own hero and sends where it is. The host's device
 // (or yours, playing solo) runs everything else: the robots, the stars, who got hit and the score,
@@ -1200,7 +1199,15 @@ export class Mission {
       c.strokeStyle = b.color;
       c.lineCap = 'round';
       if (b.bolt) {
-        lightning(c, b.x, b.y, b.x2, b.y2, 4, this.t * 30 + b.x);
+        c.lineWidth = 5;
+        c.beginPath();
+        c.moveTo(b.x, b.y);
+        const n = 6;
+        for (let i = 1; i <= n; i++) {
+          const k = i / n;
+          c.lineTo(b.x + (b.x2 - b.x) * k + (i < n ? rand(-18, 18) : 0), b.y + (b.y2 - b.y) * k + (i < n ? rand(-18, 18) : 0));
+        }
+        c.stroke();
       } else {
         c.lineWidth = 7;
         c.globalAlpha *= 0.5;
@@ -1219,12 +1226,13 @@ export class Mission {
     for (const p of this.parts) {
       c.globalAlpha = 1 - p.age / p.life;
       c.fillStyle = p.color;
-      glow(c, p.x, p.y, p.size * 2.2, p.color, 1);
+      c.beginPath();
+      c.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      c.fill();
     }
     c.globalAlpha = 1;
     for (const w of this.words) drawWord(c, w.x, w.y, w.text, w.age / w.life, w.color, w.size);
     c.restore();
-    finish(c, cw, ch, 'rgba(255,244,220,0.16)', 0.42);
     weather(c, cw, ch, this.t, this.o.plan.mood, this.cam.x * z, 0.6);
 
     this.drawHud(c, cw, ch);
@@ -1232,27 +1240,17 @@ export class Mission {
 
   private drawArena(c: CanvasRenderingContext2D) {
     // outside wall
-    c.fillStyle = fillOf(c, 'concrete', 0, 0, 260, '#7f8088');
+    c.fillStyle = '#3a2f6e';
     c.beginPath();
     c.roundRect(-40, -10, W + 80, H + 50, 30);
     c.fill();
-    // sprung gym floor: big rubber mats with worn seams
-    c.fillStyle = fillOf(c, 'asphalt', 0, 0, 170, '#7d93b4');
-    c.fillRect(0, 0, W, H);
+    // floor tiles
     const T = 100;
     for (let y = 0; y < H; y += T)
       for (let x = 0; x < W; x += T) {
-        c.fillStyle = ((x + y) / T) % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,20,0.09)';
+        c.fillStyle = ((x + y) / T) % 2 ? '#5a6fb8' : '#5267ad';
         c.fillRect(x, y, T, T);
-        c.fillStyle = 'rgba(0,0,0,0.35)';
-        c.fillRect(x, y, T, 1.4);
-        c.fillRect(x, y, 1.4, T);
-        c.fillStyle = 'rgba(255,255,255,0.1)';
-        c.fillRect(x, y + 1.4, T, 1.2);
       }
-    // pools of light from the lamps above, scuffs in between
-    for (let y = 150; y < H; y += 300) for (let x = 180; x < W; x += 360) glow(c, x, y, 230, '#fff0cf', 0.2);
-    for (let i = 0; i < 40; i++) puff(c, (i * 379) % W, (i * 241) % H, 40 + ((i * 17) % 40), '#0a0c18', 0.18);
     // lanes and training marks
     c.strokeStyle = 'rgba(255,255,255,0.18)';
     c.lineWidth = 6;
@@ -1301,13 +1299,8 @@ export class Mission {
     ]) {
       c.fillRect(x, y, w, h);
     }
-    // the wall's shade on the floor, then its painted edge
-    const sh = c.createLinearGradient(0, 0, 0, 40);
-    sh.addColorStop(0, 'rgba(0,0,0,0.55)');
-    sh.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = sh;
-    c.fillRect(0, 0, W, 40);
-    c.strokeStyle = '#c99a2a';
+    // the wall's top edge
+    c.strokeStyle = '#ffd23f';
     c.lineWidth = 4;
     c.setLineDash([24, 16]);
     c.strokeRect(0, 0, W, H);
@@ -1352,14 +1345,14 @@ export class Mission {
     if (!mine || this.heroes.size > 1) {
       c.lineWidth = 3;
       c.strokeStyle = 'rgba(0,0,0,0.6)';
-      write(c, h.p.name, h.rx, top, undefined, 'stroke');
+      c.strokeText(h.p.name, h.rx, top);
       c.fillStyle = mine ? '#ffd23f' : '#fff';
-      write(c, h.p.name, h.rx, top);
+      c.fillText(h.p.name, h.rx, top);
     }
     if (out && h.down > 0) {
       c.fillStyle = '#fff';
       c.font = 'bold 16px system-ui, sans-serif';
-      write(c, `back in ${Math.ceil(h.down)}…`, h.rx, top - 16);
+      c.fillText(`back in ${Math.ceil(h.down)}…`, h.rx, top - 16);
     }
   }
 
@@ -1373,26 +1366,26 @@ export class Mission {
       c.textAlign = 'left';
       for (let i = 0; i < MAX_HP; i++) {
         c.globalAlpha = i < me.hp && me.down === 0 ? 1 : 0.25;
-        write(c, '❤️', 56 + i * 24, safeTop + 22);
+        c.fillText('❤️', 56 + i * 24, safeTop + 22);
       }
       c.globalAlpha = 1;
       c.font = 'bold 14px system-ui, sans-serif';
       c.fillStyle = '#fff';
-      write(c, `🦸 × ${Math.max(0, me.lives)}`, 58, safeTop + 48);
+      c.fillText(`🦸 × ${Math.max(0, me.lives)}`, 58, safeTop + 48);
       c.font = 'bold 18px system-ui, sans-serif';
       c.fillStyle = '#ffd23f';
-      write(c, `⭐ ${me.score}`, 130, safeTop + 48);
+      c.fillText(`⭐ ${me.score}`, 130, safeTop + 48);
     }
     // wave
     c.textAlign = 'right';
     c.font = 'bold 16px system-ui, sans-serif';
     c.fillStyle = '#fff';
     const left = this.bots.size + this.queue.length;
-    write(c, `Wave ${this.wave}/${this.o.plan.waves.length}`, cw - 60, safeTop + 22);
+    c.fillText(`Wave ${this.wave}/${this.o.plan.waves.length}`, cw - 60, safeTop + 22);
     if (this.phase === 1 && this.o.authority) {
       c.font = '13px system-ui, sans-serif';
       c.fillStyle = 'rgba(255,255,255,0.75)';
-      write(c, `🤖 ${left} left`, cw - 60, safeTop + 44);
+      c.fillText(`🤖 ${left} left`, cw - 60, safeTop + 44);
     }
     // scoreboard for friends
     if (this.heroes.size > 1) {
@@ -1406,7 +1399,7 @@ export class Mission {
         c.fill();
         c.fillStyle = h.lives > 0 ? '#fff' : 'rgba(255,255,255,0.4)';
         c.textAlign = 'right';
-        write(c, `${h.p.name.slice(0, 10)} ${h.score}`, cw - 24, y);
+        c.fillText(`${h.p.name.slice(0, 10)} ${h.score}`, cw - 24, y);
       });
     }
     // boss health
@@ -1427,7 +1420,7 @@ export class Mission {
       c.fillStyle = '#fff';
       c.font = 'bold 12px system-ui, sans-serif';
       c.textAlign = 'center';
-      write(c, mechs.length > 1 ? `Doctor Gloom's ${mechs.length} mechs` : "Doctor Gloom's Mega Mech", cw / 2, by + 7);
+      c.fillText(mechs.length > 1 ? `Doctor Gloom's ${mechs.length} mechs` : "Doctor Gloom's Mega Mech", cw / 2, by + 7);
     }
     // joystick
     if (this.joy) {
@@ -1456,13 +1449,13 @@ export class Mission {
       c.lineWidth = 4;
       c.strokeStyle = 'rgba(0,0,0,0.6)';
       const sub = this.o.plan.says[this.wave - 1] ?? '';
-      write(c, sub, cw / 2, ch * 0.32 + 52, undefined, 'stroke');
-      write(c, sub, cw / 2, ch * 0.32 + 52);
+      c.strokeText(sub, cw / 2, ch * 0.32 + 52);
+      c.fillText(sub, cw / 2, ch * 0.32 + 52);
       const n = Math.ceil(this.tm);
       if (n > 0 && n <= 3) {
         c.font = '900 40px system-ui, sans-serif';
-        write(c, String(n), cw / 2, ch * 0.32 + 100, undefined, 'stroke');
-        write(c, String(n), cw / 2, ch * 0.32 + 100);
+        c.strokeText(String(n), cw / 2, ch * 0.32 + 100);
+        c.fillText(String(n), cw / 2, ch * 0.32 + 100);
       }
     } else if (this.phase === 2) {
       const win = this.result?.win ?? this.wave >= this.o.plan.waves.length;

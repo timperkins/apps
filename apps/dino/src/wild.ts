@@ -1,5 +1,5 @@
-import { blend, fillOf, glow, outline, puff, shadow, solid, tube, type Material } from './real';
 import { sfx } from './audio';
+import { Material, blend, fillOf, glow, outline, puff, shadow, solid, tube } from './flat';
 
 // Each of four lands has a mountain with a surprise in it. Lava Lounge: a volcano that throws lava.
 // Cold Ice: avalanches. Dusty Desert: dirt slides. Neon Night: a rainbow crystal that does something
@@ -325,13 +325,13 @@ function skyline(top: [number, number][], rough: number, seed: number): Path2D {
 
 function paintMountain(g: G, kind: WildKind): void {
   const spec: Record<string, { top: [number, number][]; mat: Material; tint: string; rough: number; peak: number }> = {
-    volcano: { top: [[-190, 14], [-130, -50], [-82, -140], [-48, -236], [-34, -262], [34, -262], [50, -232], [86, -134], [134, -46], [190, 14]], mat: 'rock', tint: '#6b5049', rough: 7, peak: -262 },
+    volcano: { top: [[-190, 14], [-130, -50], [-82, -140], [-48, -236], [-34, -262], [34, -262], [50, -232], [86, -134], [134, -46], [190, 14]], mat: 'rock', tint: '#7a5a52', rough: 7, peak: -262 },
     avalanche: { top: [[-190, 14], [-150, -60], [-112, -104], [-84, -178], [-60, -160], [-6, -306], [28, -238], [54, -214], [84, -146], [118, -120], [156, -44], [190, 14]], mat: 'rock', tint: '#8f9aa6', rough: 9, peak: -306 },
     dirt: { top: [[-190, 14], [-160, -40], [-118, -104], [-62, -160], [-10, -182], [44, -170], [98, -122], [150, -56], [190, 14]], mat: 'dirt', tint: '#b98552', rough: 6, peak: -182 },
   };
   const { top, mat, tint, rough, peak } = spec[kind];
   const body = skyline(top, rough, kind.length);
-  solid(g, body, fillOf(g, mat, 0, 0, 170, tint), 26, 0.12);
+  solid(g, body, fillOf(mat, tint));
   g.save();
   g.clip(body);
   // Ridges fan out from the top, one side in the sun and the other in shade.
@@ -367,7 +367,7 @@ function paintMountain(g: G, kind: WildKind): void {
       const x = (hash(i, 11) - 0.5) * 350;
       const y = 48 - hash(i, 12) * (200 - Math.abs(x));
       const r = 2 + hash(i, 13) * 6;
-      solid(g, outline([[x - r, y], [x - r * 0.5, y - r], [x + r * 0.7, y - r * 0.8], [x + r, y + r * 0.2], [x, y + r * 0.6]]), blend('#7a5230', '#d0a270', hash(i, 14)), r * 0.7);
+      solid(g, outline([[x - r, y], [x - r * 0.5, y - r], [x + r * 0.7, y - r * 0.8], [x + r, y + r * 0.2], [x, y + r * 0.6]]), blend('#7a5230', '#d0a270', hash(i, 14)), ((r * 0.7) * 0.4) * 0.4);
     }
   }
   if (kind === 'volcano') {
@@ -376,7 +376,7 @@ function paintMountain(g: G, kind: WildKind): void {
       const w = pts.map((_, i) => 9 + i * 2.4);
       g.fillStyle = 'rgba(20,8,8,0.8)';
       g.fill(tube(pts, w.map((v) => v + 7)));
-      g.fillStyle = fillOf(g, 'lava', 0, 0, 60);
+      g.fillStyle = fillOf('lava');
       g.fill(tube(pts, w));
       for (const [x, y] of pts) glow(g, x, y, 42, '#ff6a18', 0.35);
     }
@@ -388,13 +388,13 @@ function paintMountain(g: G, kind: WildKind): void {
     for (const [x, y] of top.slice(2, 9)) snow.lineTo(x, y - 12);
     for (let i = 0; i <= 22; i++) snow.lineTo(140 - i * 13, (i % 2 ? -52 : -112) - hash(i, 5) * 52 - (1 - Math.abs(i - 11) / 11) * 34);
     snow.closePath();
-    solid(g, snow, fillOf(g, 'snow', 0, 0, 120, '#ffffff'), 9, 0.1);
+    solid(g, snow, '#ffffff');
     for (let i = 0; i < 40; i++) puff(g, (hash(i, 31) - 0.5) * 380, 46 - hash(i, 32) * 34, 16 + hash(i, 33) * 22, '#f4faff', 0.6);
   }
   g.restore();
   if (kind === 'volcano') {
-    solid(g, outline([[-42, peak + 2], [-26, peak - 9], [0, peak - 13], [27, peak - 9], [42, peak + 2], [24, peak + 13], [-24, peak + 13]]), '#3b2a2a', 5);
-    g.fillStyle = fillOf(g, 'lava', 0, 0, 40);
+    solid(g, outline([[-42, peak + 2], [-26, peak - 9], [0, peak - 13], [27, peak - 9], [42, peak + 2], [24, peak + 13], [-24, peak + 13]]), '#3b2a2a');
+    g.fillStyle = fillOf('lava');
     g.fill(outline([[-28, peak], [0, peak - 8], [28, peak], [0, peak + 9]]));
   }
 }
@@ -415,7 +415,7 @@ function paintCrystal(g: G): void {
     p.lineTo(w, 0);
     p.lineTo(0, 10);
     p.closePath();
-    solid(g, p, lg, 9, 0.7);
+    solid(g, p, lg);
     for (const [x0, x1, col] of [[-w, -w * 0.25, 'rgba(255,255,255,0.32)'], [w * 0.4, w, 'rgba(8,4,40,0.36)']] as const) {
       g.fillStyle = col;
       g.beginPath();
@@ -535,7 +535,7 @@ export function drawWildGround(g: G, kind: WildKind | undefined, t: number): voi
         g.lineWidth = 12;
         g.strokeStyle = kind === 'dirt' ? 'rgba(60,34,14,0.35)' : 'rgba(120,150,175,0.28)';
         g.stroke(bed);
-        g.fillStyle = fillOf(g, L.mat, 0, 0, 150, L.tint);
+        g.fillStyle = fillOf(L.mat, L.tint);
         g.fill(bed);
         for (let x = 60; x < f; x += 34) for (const side of [-1, 1]) puff(g, x, edge(x, side) * 0.96, 26 + hash(x, side) * 14, L.mist, 0.55);
         g.rotate(-s.a);
@@ -576,9 +576,9 @@ export function drawWildGround(g: G, kind: WildKind | undefined, t: number): voi
       g.scale(s, s * 0.62);
       g.rotate(b.hue);
       const pool = outline([[-50, 0], [-34, -30], [2, -40], [36, -26], [54, 4], [28, 32], [-8, 38], [-40, 26]]);
-      solid(g, pool, fillOf(g, 'rock', 0, 0, 60, '#2c2020'), 5);
+      solid(g, pool, '#2c2020');
       g.scale(0.8, 0.8);
-      g.fillStyle = fillOf(g, 'lava', 0, 0, 60);
+      g.fillStyle = fillOf('lava');
       g.fill(pool);
       puff(g, 0, 0, 58, '#ff7a1c', 0.75);
       puff(g, -6, -4, 30, '#ffd860', 0.7);
@@ -642,7 +642,7 @@ export function drawWildAir(g: G, kind: WildKind | undefined, t: number): void {
         g.translate(q.x, q.y);
         g.rotate(t * 5 + b.hue);
         const rock = outline([[-15, 0], [-9, -12], [5, -14], [15, -3], [10, 11], [-6, 13]]);
-        solid(g, rock, fillOf(g, 'lava', 0, 0, 34), 5, 0.3);
+        solid(g, rock, fillOf('lava'));
         g.restore();
       }
     } else {
