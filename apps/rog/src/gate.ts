@@ -6,7 +6,7 @@
 // - Three wrong tries lock the screen for LOCK_MS (localStorage, so reloading
 //   doesn't skip it). The lock clears by itself after that.
 
-const CODE = '123';
+const CODE = '123456789';
 const MAX_TRIES = 3;
 const LOCK_MS = 5 * 60 * 1000;
 
