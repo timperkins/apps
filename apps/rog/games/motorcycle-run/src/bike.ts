@@ -39,6 +39,8 @@ export class Bike {
   private reach: V3;
   private lean = 0;
   private squat = 0;
+  /** 0 to 1: flying like a superhero, feet off the bike */
+  private hero = 0;
 
   constructor(def: BikeDef) {
     const chop = def.body === 'chopper';
@@ -211,13 +213,15 @@ export class Bike {
   }
 
   /** lean -1 (back) to 1 (forward); squat 0 to 1 after a hard landing. */
-  pose(lean: number, squat: number, dt: number) {
+  pose(lean: number, squat: number, dt: number, hero = false) {
     const k = Math.min(1, dt * 9);
     this.lean += (lean - this.lean) * k;
     this.squat += (squat - this.squat) * Math.min(1, dt * 16);
     const up = Math.max(0, Math.abs(this.lean)) * 0.12 - this.squat * 0.1;
-    const h: V3 = [this.hip[0] + this.lean * 0.14, this.hip[1] + up, this.hip[2]];
-    const s: V3 = [this.reach[0] + this.lean * 0.13, this.reach[1] + up * 1.1 - this.squat * 0.07, this.reach[2]];
+    this.hero += ((hero ? 1 : 0) - this.hero) * Math.min(1, dt * 7);
+    const f = this.hero;
+    const h: V3 = [this.hip[0] + this.lean * 0.14 - f * 0.34, this.hip[1] + up + f * 0.52, this.hip[2]];
+    const s: V3 = [this.reach[0] + this.lean * 0.13 + f * 0.1, this.reach[1] + f * 0.12 + up * 1.1 - this.squat * 0.07, this.reach[2]];
     this.torso.position.set(h[0], h[1], 0);
     const a = Math.atan2(s[1] - h[1], s[0] - h[0]);
     this.torso.rotation.z = a;
@@ -229,8 +233,23 @@ export class Bike {
       const from = i < 2 ? [s[0], s[1], s[2] * side] : [h[0], h[1], h[2] * side];
       const e = i < 2 ? this.grip : this.peg;
       const to = [e[0], e[1] + (i < 2 ? 0 : 0.08), e[2] * side];
+      if (i > 1) { to[0] += (h[0] - 0.86 - to[0]) * f; to[1] += (h[1] + 0.1 - to[1]) * f; to[2] += (0.16 * side - to[2]) * f; }
       this.bend(this.limbs[i], new THREE.Vector3(...from), new THREE.Vector3(...to), i < 2 ? new THREE.Vector3(-0.35, -0.6, side * 0.9) : new THREE.Vector3(1, 0.45, side * 0.28));
     }
+  }
+  /** Arms and legs fly about after a crash. */
+  flail(t: number) {
+    const s = new THREE.Vector3(...this.reach);
+    const h = new THREE.Vector3(...this.hip);
+    this.limbs.forEach((l, i) => {
+      const side = i % 2 ? -1 : 1;
+      const from = (i < 2 ? s : h).clone();
+      from.z *= side;
+      const a = t * 11 + i * 1.9;
+      const far = i < 2 ? 0.5 : 0.75;
+      const to = from.clone().add(new THREE.Vector3(Math.cos(a) * far * 0.8, (i < 2 ? 0.2 : -0.3) + Math.sin(a) * far * 0.6, side * far * 0.5));
+      this.bend(l, from, to, new THREE.Vector3(i < 2 ? -0.4 : 1, 0.3, side * 0.5));
+    });
   }
   private bend(l: { a: THREE.Mesh; b: THREE.Mesh; la: number; lb: number }, from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3) {
     const d = to.clone().sub(from);

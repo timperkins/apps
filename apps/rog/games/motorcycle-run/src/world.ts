@@ -1,10 +1,10 @@
 // Builds everything you see around the bike: sky, water, cliffs, road, loops, tubes, hills and trees.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bar, dispose, loft, mat, mesh, type V3 } from './shapes';
 import { noise3, surface, type Kind } from './surfaces';
 import type { Prop, Theme } from './themes';
-import { ROAD, STEP, TUBE_R, type Pt, type Style, type Track } from './track';
+import { ROAD, SEABED, STEP, TUBE_R, type Pt, type Style, type Track, type Zone } from './track';
 
 const C = (c: string) => new THREE.Color(c);
 /** Steady random numbers, so a map looks the same every time. */
@@ -139,6 +139,8 @@ export class Liquid {
       };
     }
     this.mesh = new THREE.Mesh(g, m);
+    // you can see it from below too
+    m.side = THREE.DoubleSide;
     this.mesh.receiveShadow = true;
     this.mesh.userData.tile = tile;
   }
@@ -189,6 +191,8 @@ export class World {
   readonly group = new THREE.Group();
   readonly sky: Sky;
   readonly liquid: Liquid;
+  /** the land behind the track; it only looks right from above */
+  hills!: THREE.Mesh;
   private planks: THREE.MeshPhysicalMaterial;
   private steel: THREE.MeshPhysicalMaterial;
   private lamp: THREE.MeshBasicMaterial;
@@ -203,12 +207,18 @@ export class World {
     this.lamp = new THREE.MeshBasicMaterial({ color: C(t.lamp).multiplyScalar(2.4) });
     for (const r of runs(track)) {
       if (r.style === 'ground') this.island(r.pts, seed);
+      else if (r.style === 'seabed') this.island(r.pts, seed, true);
+      else if (r.style === 'cloud') this.cloud(r.pts);
+      else if (r.style === 'rainbow') this.rainbow(r.pts);
       else if (r.style === 'deck') this.deck(r.pts);
       else if (r.style === 'loop') this.loop(r.pts);
+      else if (r.style === 'crumble') continue; // it moves, so it's in things.ts
       else this.tube(r.pts);
     }
     this.land(seed);
     this.nature(seed);
+    for (const z of track.dives) this.sea(z, seed);
+    for (const z of track.skies) this.heaven(z, seed);
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.moves) { o.updateMatrix(); }
     });
@@ -220,8 +230,10 @@ export class World {
   }
 
   /** Road on top of a rocky cliff that goes down into the water. */
-  private island(all: Pt[], seed: number) {
-    const t = this.theme;
+  private island(all: Pt[], seed: number, sand = false) {
+    const t = sand ? { ...this.theme, road: '#d8c48e', side: '#c2ab74', wall: '#5d7f86', wall2: '#9a8f78', wallKind: 'rock' as Kind, bands: false } : this.theme;
+    // next to a dive the cliffs go on under the water
+    const base = sand ? 24 : this.deepAt(all) ? 20 : 2.5;
     const pts = thin(all, 2);
     const road = C(t.road);
     const side = C(t.side);
@@ -249,7 +261,7 @@ export class World {
     const smooth = t.wallKind === 'plates';
     const face = (p: Pt, s: number, k: number, nearEnd: number, end: number): { p: V3; c: THREE.Color; uv: [number, number] } => {
       const top = p.y + shoulder(p, s);
-      const depth = (k / deep) ** 1.3 * (top + 2.5);
+      const depth = (k / deep) ** 1.3 * (top + base);
       const y = top - depth;
       const z = p.z + s;
       const grow = Math.min(1, depth / 1.6);
@@ -258,7 +270,7 @@ export class World {
       const band = t.bands ? noise3(2, y * 0.75 + noise3(p.x * 0.05, 1, z * 0.05) * 2, 4) : noise3(p.x * 0.3, y * 0.6, z * 0.3 + seed);
       const c = new THREE.Color().copy(wall).lerp(wall2, smooth ? band * 0.4 : THREE.MathUtils.smoothstep(band, 0.36, 0.58));
       if (!smooth && depth < 0.5) c.lerp(side, 0.8);
-      c.multiplyScalar(y < 0.7 ? 0.5 : 0.8 + noise3(p.x, y, z) * 0.35);
+      c.multiplyScalar(y < 0.7 && !sand ? 0.5 : 0.8 + noise3(p.x, y, z) * 0.35);
       return { p: [p.x + end * out * nearEnd, y, z + Math.sign(s) * out * sideways], c, uv: [(p.x + z) / 5, y / 5] };
     };
     const walls: THREE.BufferGeometry[] = [];
@@ -303,8 +315,11 @@ export class World {
     flush();
   }
 
+  private deepAt(all: Pt[]) { return this.track.dives.some((z) => all[all.length - 1].x > z.x0 - 45 && all[0].x < z.x1 + 45); }
   private legs(p: Pt, w: number, drop = 0.3) {
-    for (const s of [w, -w]) this.add(bar([p.x, -2, p.z + s * 1.25], [p.x, p.y - drop, p.z + s], 0.16, 0.12, 10), this.steel);
+    // nothing could hold up a road in the sky
+    if (p.y > 27) return;
+    for (const s of [w, -w]) this.add(bar([p.x, this.deepAt([p]) ? SEABED - 2 : -2, p.z + s * 1.25], [p.x, p.y - drop, p.z + s], 0.16, 0.12, 10), this.steel);
     this.add(bar([p.x, p.y - drop, p.z - w], [p.x, p.y - drop, p.z + w], 0.1), this.steel);
   }
   private deck(all: Pt[]) {
@@ -315,6 +330,105 @@ export class World {
     this.add(ribbon(pts, [[w, -0.22], [w, 0], [0.7, 0], [-0.7, 0], [-w, 0], [-w, -0.22], [w, -0.22]], (p, i) => tmp.copy(wood).multiplyScalar(i % 2 ? 0.45 : 0.75 + noise3(p.x * 4, 2, 2) * 0.6), 2), this.planks);
     for (const s of [w - 0.1, -w + 0.1]) this.add(ribbon(thin(all, 8), [[s + 0.12, -0.5], [s + 0.12, -0.2], [s - 0.12, -0.2], [s - 0.12, -0.5], [s + 0.12, -0.5]], () => tmp.set('#ffffff')), this.steel);
     for (let i = 4; i < all.length; i += 28) this.legs(all[i], w);
+  }
+
+  /** A bouncy cloud, flat on top. */
+  private cloud(all: Pt[]) {
+    const r = dice(Math.round(all[0].x) + 5);
+    const white = new THREE.MeshPhysicalMaterial({ color: '#c6cfde', roughness: 1, envMapIntensity: 0.6, fog: false });
+    const n = Math.ceil(all.length / 3);
+    const im = new THREE.InstancedMesh(puff(), white, n * 3);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < n * 3; i++) {
+      const p = all[Math.min(all.length - 1, Math.floor(i / 3) * 3)];
+      const row = (i % 3) - 1;
+      const s = 1.3 + r() * 0.8;
+      // the tops line up with the road
+      o.scale.set(s * 1.25, s * 0.75, s * 1.1);
+      o.position.set(p.x + (r() - 0.5) * 1.2, p.y - s * 0.75 + (row ? 0.25 : 0.04), p.z + row * 1.75);
+      o.updateMatrix();
+      im.setMatrixAt(i, o.matrix);
+    }
+    im.castShadow = im.receiveShadow = true;
+    im.computeBoundingSphere();
+    this.group.add(im);
+  }
+  private rainbow(all: Pt[]) {
+    const pts = thin(all, 2);
+    const w = ROAD / 2;
+    const bands = ['#ff3b30', '#ff8a1e', '#ffd91f', '#3ecf4a', '#25b7e8', '#3a5cf0', '#9a45e0'].map(C);
+    for (const [i, c] of bands.entries()) {
+      const a = w - (i * ROAD) / 7;
+      const b = a - ROAD / 7;
+      this.add(ribbon(pts, [[a, -0.2], [a, 0], [b, 0], [b, -0.2], [a, -0.2]], () => new THREE.Color('#ffffff')), new THREE.MeshPhysicalMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide }));
+    }
+  }
+  /** Clouds all around the road in the sky. */
+  private heaven(z: Zone, seed: number) {
+    const r = dice(seed + 31);
+    const n = Math.round((z.x1 - z.x0) / 3.4);
+    const im = new THREE.InstancedMesh(puff(), new THREE.MeshPhysicalMaterial({ color: '#b7c2d4', roughness: 1, envMapIntensity: 0.6, fog: false }), n * 4);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < n; i++) {
+      const x = z.x0 - 20 + r() * (z.x1 - z.x0 + 50);
+      // most of them make a floor of clouds that hides the ground, a few float higher up
+      const low = i % 5 !== 0;
+      const side = low ? -12 - r() * 75 : -18 - r() * 50;
+      const y = low ? z.y - 11 + side * 0.05 + r() * 2 : z.y + 1 + r() * 16;
+      const big = low ? 5 + r() * 4 : 1.8 + r() * 2.2;
+      for (let k = 0; k < 4; k++) {
+        const s = big * (k ? 0.45 + r() * 0.4 : 1);
+        o.scale.set(s * 1.4, s * 0.8, s);
+        o.position.set(x + (k ? (r() - 0.5) * big * 4.2 : 0), y - (k ? r() * 0.5 : 0) * big, side + (k ? (r() - 0.5) * big * 1.5 : 0));
+        o.rotation.y = r() * 6.28;
+        o.updateMatrix();
+        im.setMatrixAt(i * 4 + k, o.matrix);
+      }
+    }
+    im.computeBoundingSphere();
+    this.group.add(im);
+  }
+  /** The sea floor: sand, corals and swaying weed. */
+  private sea(z: Zone, seed: number) {
+    const r = dice(seed + 17);
+    const long = z.x1 - z.x0 + 160;
+    const floor = (x: number, q: number) => SEABED - 7 + noise3(x * 0.06, 3, q * 0.06 + seed) * 4 + Math.max(0, -q - 12) * 0.18 - (q > 4 ? (q - 4) * 0.25 : 0);
+    const a = C('#cbb684');
+    const b = C('#4f8a86');
+    const cols = Math.round(long / 4);
+    const m = this.add(grid(cols, 22, (i, j) => {
+      const x = z.x0 - 80 + (long * i) / cols;
+      const q = 26 - (j / 22) * 110;
+      const c = a.clone().lerp(b, Math.min(1, noise3(x * 0.1, 5, q * 0.1) * 1.1));
+      return { p: [x, floor(x, q), q], c, uv: [x / 9, q / 9] };
+    }), painted('ground', { roughness: 1 }), false);
+    m.receiveShadow = true;
+    const coral = ['#ff5d73', '#ff9d3c', '#c95ce0', '#ffd24a', '#4fd6c0'];
+    const branch: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 9; i++) { const t = i * 2.4; const k = 0.5 + (i % 3) * 0.3; branch.push(bar([0, 0, 0], [Math.cos(t) * k, 1.1 + (i % 4) * 0.35, Math.sin(t) * k], 0.14, 0.07, 7), new THREE.SphereGeometry(0.11, 8, 6).translate(Math.cos(t) * k, 1.1 + (i % 4) * 0.35, Math.sin(t) * k)); }
+    const tree = mergeGeometries(branch.map((g) => g.index ? g.toNonIndexed() : g));
+    const weed = new THREE.PlaneGeometry(0.5, 5, 1, 8).translate(0, 2.5, 0);
+    const wp = weed.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < wp.count; i++) { const y = wp.getY(i); wp.setXYZ(i, wp.getX(i) * (1 - y / 6), y, Math.sin(y * 1.3) * 0.5); }
+    weed.computeVertexNormals();
+    const o = new THREE.Object3D();
+    const put = (g: THREE.BufferGeometry, mt: THREE.Material, n: number, size: number) => {
+      const im = new THREE.InstancedMesh(g, mt, n);
+      for (let i = 0; i < n; i++) {
+        const x = z.x0 - 30 + r() * (long - 100);
+        const q = r() < 0.2 ? 5 + r() * 3 : -5.5 - r() ** 1.6 * 38;
+        o.position.set(x, floor(x, q) - 0.2, q);
+        o.rotation.set(0, r() * 6.28, 0);
+        o.scale.setScalar(size * (0.7 + r() * 1.3));
+        o.updateMatrix();
+        im.setMatrixAt(i, o.matrix);
+      }
+      im.computeBoundingSphere();
+      this.group.add(im);
+    };
+    for (const c of coral) put(tree, new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.6, emissive: c, emissiveIntensity: 0.18 }), Math.round(long / 11), 1.5);
+    put(weed, new THREE.MeshPhysicalMaterial({ color: '#3f9a4c', roughness: 0.8, side: THREE.DoubleSide }), Math.round(long / 2.2), 1);
+    put(rockShape(1, 2, 11), mat('#6f7f86', 'rock', {}, 0.6), Math.round(long / 9), 1.6);
   }
 
   /** The steel loop, with lights around it. */
@@ -425,6 +539,7 @@ export class World {
     });
     const m = this.add(g, painted('ground', { roughness: 1, normalScale: new THREE.Vector2(0.55, 0.55) }), false);
     m.receiveShadow = true;
+    this.hills = m;
   }
 
   private nature(seed: number) {
@@ -496,6 +611,19 @@ export class World {
 function flip(g: THREE.BufferGeometry) {
   const i = g.index!.array;
   for (let k = 0; k < i.length; k += 3) { const a = i[k]; i[k] = i[k + 1]; i[k + 1] = a; }
+}
+/** A lumpy ball, like a bit of cloud. */
+function puff(): THREE.BufferGeometry {
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, 5).deleteAttribute('uv').deleteAttribute('normal'));
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const lump = (f: number) => 1 - Math.abs(noise3(x * f + 9, y * f + 5, z * f + 3) * 2 - 1);
+    const k = 0.72 + lump(1.9) * 0.24 + lump(4.1) * 0.12;
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 export function rockShape(r: number, detail: number, seed: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(r, detail + 1);

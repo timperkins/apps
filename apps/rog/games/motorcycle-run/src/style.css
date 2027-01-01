@@ -123,3 +123,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round
 }
 @media (prefers-reduced-motion: reduce) { .act.tnt { animation: none; } #pop div { animation-duration: 1.2s; } }
 @media (max-width: 359px) { .act.brake { right: calc(var(--r) + 26px); bottom: calc(var(--b) + 136px); } .act.tnt { bottom: calc(var(--b) + 220px); } }
+#loading { position: fixed; inset: 0; z-index: 9; background: var(--ink); display: grid; place-content: center; gap: 10px; text-align: center; padding: 20px; }
+#loading b { font: italic 900 clamp(44px, 12vw, 96px)/0.9 var(--face); text-transform: uppercase; color: var(--plate); }
+#loading span { font-size: 24px; }

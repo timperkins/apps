@@ -1,5 +1,5 @@
 // How the motorcycle moves. No drawing in here, so scripts/check-maps.mjs can ride every map by itself.
-import { hazardAt, STEP, TUBE_R, type Pt, type Track } from './track';
+import { BLAST, CANNON, hazardAt, JET_LOW, JET_TOP, launchUp, zipAt, STEP, TUBE_R, type Pt, type Track } from './track';
 
 export const DT = 1 / 120;
 const JUMP = 10.6;
@@ -9,10 +9,11 @@ export interface Input { go: boolean; brake: boolean; jump: boolean; tnt?: boole
 export interface Stats { speed: number; push: number; spin: number }
 export const PLAIN: Stats = { speed: 22, push: 27, spin: 1 };
 
-export type Crash = 'water' | 'blade' | 'fire' | 'wall' | 'tube' | 'landing' | 'eaten' | 'boulder' | 'gate';
+export type Crash = 'water' | 'blade' | 'fire' | 'wall' | 'tube' | 'landing' | 'eaten' | 'boulder' | 'gate' | 'crush' | 'mine' | 'fall';
 export type RideEvent =
   | { type: 'jump' } | { type: 'boost' } | { type: 'spring' } | { type: 'tube'; on: boolean } | { type: 'loop' }
-  | { type: 'land'; hard: number; flips: number; air: number }
+  | { type: 'land'; hard: number; flips: number; air: number; front: boolean; clean: boolean }
+  | { type: 'blast'; x: number } | { type: 'cannon'; x: number } | { type: 'load' } | { type: 'bounce'; hard: number } | { type: 'lift' } | { type: 'zip' } | { type: 'jet'; on: boolean } | { type: 'crates'; i: number } | { type: 'ring'; i: number } | { type: 'close' } | { type: 'crumble'; strip: number }
   | { type: 'coin'; i: number } | { type: 'check'; i: number } | { type: 'crash'; why: Crash } | { type: 'finish' }
   | { type: 'chase' } | { type: 'tnt' } | { type: 'drop' } | { type: 'boom'; x: number; y: number; left: number };
 
@@ -50,18 +51,39 @@ export interface State {
   won: number;
   took: number;
   tntHeld: boolean;
+  /** time left inside a cannon, or 0; which one */
+  fuse: number;
+  cannon: number;
+  /** shot into the sky by barrels or a cannon */
+  big: boolean;
+  /** barrels and crates already used up, as bits */
+  blown: number;
+  smashed: number;
+  /** the bridge that is falling down, or -1, and when it began */
+  fall: number;
+  fallAt: number;
+  /** which elevator or zipline, or -1, and how long it has been on it */
+  carry: number;
+  carryT: number;
+  /** which rocket, or -1 */
+  jet: number;
+  braking: boolean;
 }
 
 export class Ride {
   st!: State;
   events: RideEvent[] = [];
   got: boolean[];
+  through: boolean[];
+  /** blades passed by a hair, until the bike is safely past them */
+  private near = new Set<number>();
   /** The checker turns coins off to go faster. */
   collect = true;
   private grid = new Map<number, { strip: number; i: number }[]>();
 
   constructor(readonly track: Track, public stats: Stats = PLAIN) {
     this.got = track.coins.map(() => false);
+    this.through = track.rings.map(() => false);
     track.strips.forEach((st, strip) => st.pts.forEach((p, i) => {
       if (i === st.pts.length - 1 || p.style === 'tube') return;
       const c = Math.floor(p.x / CELL);
@@ -77,9 +99,10 @@ export class Ride {
       t, mode: 'ground', strip: c.strip, s: c.s, v: 0, x: c.x, y: c.y, z: c.z, vx: 0, vy: 0, ang: this.pt(c.strip, c.s).a, spin: 0,
       lift: 0, boost: 0, air: 0, turned: 0, offLoop: 0, coyote: 0, want: 0, jumped: false, held: false, check, tube: false,
       chase: -1, bx: 0, hits: 0, tnt: 0, drop: -1, won: 0, took: 0, tntHeld: false,
+      fuse: 0, cannon: -1, big: false, blown: 0, smashed: 0, fall: -1, fallAt: 0, carry: -1, carryT: 0, jet: -1, braking: false,
     };
   }
-  respawn() { const { check, t, won } = this.st; this.st = { ...this.at(check, t), won }; }
+  respawn() { this.near.clear(); const { check, t, won } = this.st; this.st = { ...this.at(check, t), won }; }
 
   pt(strip: number, s: number): Pt {
     const p = this.track.strips[strip].pts;
@@ -103,10 +126,16 @@ export class Ride {
     return best;
   }
 
+  /** How much of a strip has already fallen down. */
+  fallen(strip: number) { const s = this.st; return s.fall === strip ? (s.t - s.fallAt - 0.5) * 15 : 0; }
+
   step(inp: Input) {
     const s = this.st;
     s.t += DT;
     if (s.mode === 'crash') return;
+    if (s.fuse > 0) return this.inCannon(inp);
+    if (s.carry >= 0) return this.carried(inp);
+    s.braking = inp.brake;
     if (s.mode === 'done') { inp = { go: false, brake: s.v > 7, jump: false, flip: 0 }; }
     s.want = inp.jump && !s.held ? 0.14 : Math.max(0, s.want - DT);
     s.held = inp.jump;
@@ -116,8 +145,92 @@ export class Ride {
     if (s.mode === 'air') this.fly(inp);
     else this.roll(inp);
     if ((s.mode as string) === 'crash') return;
+    if (this.launch(x0)) return;
     this.touch(x0);
     if ((s.mode as string) !== 'crash') this.boulder(inp);
+  }
+
+  inSea(x = this.st.x) { return this.track.dives.some((z) => x > z.x0 && x < z.x1); }
+  private carried(inp: Input) {
+    const s = this.st;
+    const c = this.track.carries[s.carry];
+    s.held = inp.jump;
+    s.carryT += DT;
+    const u = Math.min(1, s.carryT / c.time);
+    if (c.kind === 'lift') {
+      // roll on, go up, roll off
+      const up = Math.max(0, Math.min(1, (u - 0.15) / 0.75));
+      s.x = c.from.x + 3;
+      s.y = c.from.y + (c.to.y - c.from.y) * up * up * (3 - 2 * up);
+      if (u < 1) return;
+      Object.assign(s, { carry: -1, mode: 'ground', strip: c.to.strip, s: 0.5, v: 12, x: c.to.x + 0.5, y: c.to.y, z: c.to.z, ang: 0 });
+      return;
+    }
+    const x0 = s.x;
+    const p = zipAt(c.from.x, c.from.y, c.to.x + 4, c.to.y, u);
+    s.x = p.x;
+    s.y = p.y;
+    // you can swing all the way around on the hook
+    s.spin += ((inp.flip ? inp.flip * 8 * this.stats.spin : Math.max(-4, Math.min(4, wrap(-s.ang) * 4))) - s.spin) * Math.min(1, DT * 8);
+    s.ang += s.spin * DT;
+    s.turned += s.spin * DT;
+    this.touch(x0);
+    if (u < 1) return;
+    const turned = s.turned;
+    s.carry = -1;
+    this.leave(0);
+    s.turned = turned;
+    s.vx = 21;
+    s.vy = 1;
+    s.jumped = true;
+  }
+  /** Barrels and cannons. You can't jump past them. */
+  private launch(x0: number) {
+    const s = this.st;
+    const hit = (k: { x: number; y: number }) => x0 < k.x && s.x >= k.x && s.y < k.y + 14 && s.y > k.y - 1;
+    for (const [i, b] of this.track.blasts.entries()) if (!(s.blown & (1 << i)) && hit(b)) {
+      s.blown |= 1 << i;
+      s.y = b.y + 0.4;
+      this.shoot(BLAST);
+      this.events.push({ type: 'blast', x: b.x });
+      return true;
+    }
+    for (const [i, c] of this.track.carries.entries()) if (hit({ x: c.from.x - 0.3, y: c.from.y })) {
+      Object.assign(s, { mode: 'ground', x: c.from.x, y: c.from.y, z: c.from.z, v: 0, vx: 0, vy: 0, lift: 0, spin: 0, turned: 0, ang: 0, offLoop: 0, boost: 0, carry: i, carryT: 0 });
+      this.events.push({ type: c.kind });
+      return true;
+    }
+    for (const [i, j] of this.track.jets.entries()) if (s.jet < 0 && hit({ x: j.x0 - 1, y: j.y })) {
+      this.leave(0);
+      Object.assign(s, { jet: i, vy: 7, vx: 20, jumped: true, boost: 0, ang: 0.2 });
+      this.events.push({ type: 'jet', on: true });
+      return true;
+    }
+    for (const [i, c] of this.track.cannons.entries()) if (hit(c)) {
+      Object.assign(s, { mode: 'ground', strip: c.strip, s: c.s, x: c.x, y: c.y + CANNON.up, z: c.z, v: 0, vx: 0, vy: 0, lift: 0, spin: 0, ang: CANNON_TILT, fuse: 0.75, cannon: i, offLoop: 0 });
+      this.events.push({ type: 'load' });
+      return true;
+    }
+    return false;
+  }
+  private inCannon(inp: Input) {
+    const s = this.st;
+    s.held = inp.jump;
+    s.fuse -= DT;
+    if (s.fuse > 0) return;
+    s.fuse = 0;
+    this.shoot(CANNON);
+    this.events.push({ type: 'cannon', x: s.x });
+  }
+  private shoot(l: { vx: number; vy: number }) {
+    const s = this.st;
+    this.leave(0);
+    s.vx = l.vx;
+    s.vy = launchUp(l, this.track.gravity);
+    s.jumped = true;
+    s.big = true;
+    s.boost = 0;
+    s.want = 0;
   }
 
   private boulder(inp: Input) {
@@ -207,6 +320,10 @@ export class Ride {
     s.vx = Math.cos(q.a) * s.v;
     s.vy = Math.sin(q.a) * s.v;
     s.spin = 0;
+    if (q.style === 'crumble') {
+      if (s.fall !== s.strip) { s.fall = s.strip; s.fallAt = s.t; this.events.push({ type: 'crumble', strip: s.strip }); }
+      if (this.fallen(s.strip) > s.s) return this.leave(0);
+    }
     const off = s.s >= strip.len;
     // on top of a bump or a loop the road can fall away faster than the bike does
     const hold = s.v * s.v * q.k + g * Math.cos(q.a);
@@ -235,9 +352,31 @@ export class Ride {
     s.spin = loop ? 1.5 : 0;
   }
 
+  private rocket(inp: Input) {
+    const s = this.st;
+    const j = this.track.jets[s.jet];
+    s.air += DT;
+    s.vx += (20.5 - s.vx) * Math.min(1, DT * 3);
+    s.vy = Math.max(-11, Math.min(11, s.vy + (inp.go || inp.jump ? 38 : -30) * DT));
+    s.x += s.vx * DT;
+    s.y += s.vy * DT;
+    // it lifts you up to the road at the end
+    const low = Math.max(JET_LOW, j.land + 1.2 - Math.max(0, j.x1 - 4 - s.x) * 0.5);
+    if (s.y < low) { s.y = low; s.vy = Math.max(0, s.vy); }
+    if (s.y > JET_TOP) { s.y = JET_TOP; s.vy = Math.min(0, s.vy); }
+    s.spin = 0;
+    s.ang += (s.vy * 0.035 - s.ang) * Math.min(1, DT * 8);
+    if (s.x < j.x1) return;
+    s.jet = -1;
+    s.turned = s.air = 0;
+    this.events.push({ type: 'jet', on: false });
+  }
+
   private fly(inp: Input) {
     const s = this.st;
-    const g = this.track.gravity;
+    if (s.jet >= 0) return this.rocket(inp);
+    // the sea holds you up
+    const g = this.track.gravity * (s.y < -2 ? 0.5 : 1);
     s.air += DT;
     s.coyote -= DT;
     if (s.want > 0 && s.coyote > 0 && !s.jumped && !s.offLoop) {
@@ -250,7 +389,7 @@ export class Ride {
     // a little push in the air helps a slow jump
     if (inp.go && s.vx < this.stats.speed) s.vx += 7 * DT;
     if (inp.brake && s.vx > 5) s.vx -= 9 * DT;
-    const spinMax = 7.4 * this.stats.spin;
+    const spinMax = 8.3 * this.stats.spin;
     if (inp.flip && !s.offLoop) s.spin += (inp.flip * spinMax - s.spin) * Math.min(1, DT * 9);
     else if (!s.offLoop) {
       // levels out by itself, towards the way it is flying
@@ -273,7 +412,7 @@ export class Ride {
     }
     for (let i = 0; i < this.track.strips.length; i++) {
       const p = this.track.strips[i].pts[0];
-      if (px >= p.x || s.x < p.x || p.style === 'tube') continue;
+      if (px >= p.x || s.x < p.x || p.style === 'tube' || this.fallen(i) > 0) continue;
       if (s.y < p.y - 0.9) return this.crash('wall');
       if (s.y < p.y) return this.land(i, 0, 0);
     }
@@ -282,6 +421,7 @@ export class Ride {
       const a = this.track.strips[e.strip].pts[e.i];
       const b = this.track.strips[e.strip].pts[e.i + 1];
       if (a.loop !== 0 && a.loop !== s.offLoop) continue;
+      if (a.style === 'crumble' && this.fallen(e.strip) > e.i * STEP) continue;
       const tx = (b.x - a.x) / STEP;
       const ty = (b.y - a.y) / STEP;
       if (s.vx * -ty + s.vy * tx >= 0) continue;
@@ -291,13 +431,15 @@ export class Ride {
       const along = (s.x - a.x) * tx + (s.y - a.y) * ty;
       if (along < -0.02 || along > STEP + 0.02) continue;
       if (s.offLoop && s.air < 0.05) continue;
-      if (Math.abs(wrap(s.ang - a.a)) > 1.15) return this.crash('landing');
+      if (Math.abs(wrap(s.ang - a.a)) > 1.25) return this.crash('landing');
       return this.land(e.strip, e.i * STEP + along, 0);
     }
     // sideways: line up with whatever road is ahead
     const p = this.below(s.x + 3, s.y + 5);
     if (p && !s.offLoop) s.z += (p.z - s.z) * Math.min(1, DT * 4);
-    if (s.y < 0) this.crash('water');
+    if (s.y < 0 && !this.inSea()) return this.crash('water');
+    if (s.y < -17) return this.crash('water');
+    for (const k of this.track.skies) if (s.x > k.x0 && s.x < k.x1 && s.y < k.y - 11) return this.crash('fall');
   }
   private land(strip: number, at: number, lift: number) {
     const s = this.st;
@@ -305,12 +447,20 @@ export class Ride {
     const v = s.vx * Math.cos(p.a) + s.vy * Math.sin(p.a);
     const hard = Math.max(0, s.vx * Math.sin(p.a) - s.vy * Math.cos(p.a));
     const flips = s.offLoop ? 0 : Math.floor(Math.abs(s.turned) / (Math.PI * 2) + 0.22);
-    this.events.push({ type: 'land', hard, flips, air: s.air });
+    const clean = flips > 0 && Math.abs(wrap(s.ang - p.a)) < 0.3;
+    this.events.push({ type: 'land', hard, flips, air: s.air, front: s.turned < 0, clean });
+    s.big = false;
+    if (p.style === 'cloud' && s.air > 0.2 && !s.braking) {
+      // clouds are trampolines
+      Object.assign(s, { y: p.y + 0.02, vy: launchUp({ vy: 13 }, this.track.gravity), vx: Math.max(s.vx, 15), air: 0, turned: 0, jumped: true, offLoop: 0 });
+      this.events.push({ type: 'bounce', hard });
+      return;
+    }
     s.mode = 'ground';
     s.strip = strip;
     s.s = at;
     s.v = Math.max(v, s.vx * 0.8);
-    if (flips) { s.boost = Math.max(s.boost, 0.8 + flips * 0.5); s.v += 3; }
+    if (flips) { s.boost = Math.max(s.boost, 0.8 + flips * 0.5 + (clean ? 0.6 : 0)); s.v += 3; }
     s.lift = lift;
     s.ang = p.a;
     s.z = lift ? s.z : p.z;
@@ -326,10 +476,15 @@ export class Ride {
     const s = this.st;
     const c = Math.cos(s.ang);
     const n = Math.sin(s.ang);
-    if (s.mode !== 'done') for (const h of this.track.hazards) {
+    if (s.mode !== 'done') for (const [i, h] of this.track.hazards.entries()) {
       if (Math.abs(h.x - s.x) > 8) continue;
+      if (this.collect && s.x > h.x + 3 && this.near.delete(i)) this.events.push({ type: 'close' });
       const p = hazardAt(h, s.t);
       if (!p.on) continue;
+      if (h.kind === 'crush') {
+        if (Math.abs(h.x - s.x) < h.r && s.y > h.y - 1 && s.y + 1.5 > p.y && s.y < p.y + 3) return this.crash('crush');
+        continue;
+      }
       if (h.kind === 'fire') {
         if (Math.abs(h.x - s.x) < 1.2 && s.y < h.y + 5) return this.crash('fire');
         continue;
@@ -339,7 +494,8 @@ export class Ride {
         const dx = s.x + bx * c - by * n - p.x;
         const dy = s.y + bx * n + by * c - p.y;
         const r = br + h.r * 0.9;
-        if (dx * dx + dy * dy < r * r) return this.crash(h.kind === 'shark' || h.kind === 'biter' ? 'eaten' : 'blade');
+        if (this.collect && x0 < s.x && dx * dx + dy * dy < (r + 0.35) ** 2) this.near.add(i);
+        if (dx * dx + dy * dy < r * r) return this.crash(h.kind === 'shark' || h.kind === 'biter' || h.kind === 'swim' ? 'eaten' : h.kind === 'mine' ? 'mine' : 'blade');
       }
     }
     if (s.mode === 'ground' && s.v > 0) {
@@ -360,7 +516,18 @@ export class Ride {
     this.track.checks.forEach((k, i) => {
       if (i > s.check && x0 < k.x && s.x >= k.x) { s.check = i; this.events.push({ type: 'check', i }); }
     });
+    this.track.crates.forEach((k, i) => {
+      if (s.smashed & (1 << i) || Math.abs(k.x - s.x) > 1.3 || s.y > k.y + 2.2 || s.y < k.y - 1) return;
+      s.smashed |= 1 << i;
+      s.v *= 0.96;
+      this.events.push({ type: 'crates', i });
+    });
     if (this.collect) {
+      this.track.rings.forEach((k, i) => {
+        if (this.through[i] || x0 >= k.x || s.x < k.x || Math.abs(k.y - s.y - 0.9) > 2.6) return;
+        this.through[i] = true;
+        this.events.push({ type: 'ring', i });
+      });
       const cx = s.x - n;
       const cy = s.y + c + s.lift;
       this.track.coins.forEach((k, i) => {
@@ -375,6 +542,7 @@ export class Ride {
     }
   }
 }
+export const CANNON_TILT = Math.atan2(CANNON.vy, CANNON.vx);
 export const BOULDER_R = 2.1;
 const BODY = [[-0.85, 0.42, 0.34], [0.85, 0.42, 0.34], [0, 1.1, 0.55]] as const;
 
