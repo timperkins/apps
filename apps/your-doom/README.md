@@ -25,6 +25,10 @@ Before the game starts you pick one of 8 ways to play (Restart brings the picker
 
 When an upgrade is maxed out, a new one takes its place (on its pad and in the menu, marked NEW): Turbo belt, Wood sled, Chainsaw, Woodcutter training, Ice skates, Royal wood, Town market, Magic seeds and Mega trees. When those max out they turn into endless Golden upgrades (+5% eeeddd per sale per level).
 
+A third tier follows those from the later lands on: Log cart, Laser saw, Robot helpers, Rocket boots and Diamond wood.
+
+**Eight lands** (`src/lands.ts`): Snowy Woods, Green Forest, Cherry Valley, Palm Beach, Misty Swamp, Volcano Woods, Thunder Hills and Moon Forest. Finish a land's goals and its guardian (a Mad Bull, a Giant Cat, a Ghost Horse...) comes to the camp. Beat it by standing next to it, then tap the goal bar to travel. You keep your eeeddd and upgrades; wood sells for more, trees need more chops, and there's new weather. After the eighth land they start again, harder.
+
 Extra fun:
 - **Goals** at the bottom of the screen pay bonus eeeddd when you finish them.
 - **Golden trees** appear now and then (the arrow points to them) and burst into 100 eeeddd.

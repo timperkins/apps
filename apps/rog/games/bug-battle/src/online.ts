@@ -2,7 +2,7 @@
 // the fight and sends everyone snapshots; the others send their stick and buttons. Solo play is
 // the same host with no room, just you and wild bugs.
 import { joinRoom, openRoom, type Link, type Room } from './net';
-import { cleanCard, type Card } from './bugs';
+import { cleanCard, SPECIES, type Bout, type Card } from './bugs';
 import { COLORS, forfeit, infoOf, newWorld, noInput, snapOf, step, wildEntries, type Entry, type FighterInfo, type Input, type Snap, type World } from './sim';
 
 export const MAX_PLAYERS = 8;
@@ -55,6 +55,8 @@ export class Arena {
   seats = new Map<number, Seat>();
   bots = 0;
   botSkill = 0.5;
+  /** A league battle, instead of wild bugs. */
+  bout: Bout | null = null;
   world: World | null = null;
   info: FighterInfo[] = [];
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -153,7 +155,14 @@ export class Arena {
     }
     const avg = entries.length ? Math.round(entries.reduce((a, e) => a + e.card.level, 0) / entries.length) : topLevel;
     const bots = Math.min(this.bots, MAX_PLAYERS - entries.length);
-    entries.push(...wildEntries(avg, bots, 100, Math.random, this.botSkill));
+    const bout = this.bout;
+    if (bout)
+      bout.foes.forEach(([species, level], i) => {
+        const giant = i === bout.foes.length - 1 ? bout.giant : undefined;
+        const name = giant?.name ?? `${['Big', 'Old', 'Mad', 'Quick', 'Tough', 'Sly'][i % 6]} ${SPECIES[species].name.split(' ').pop()}`;
+        entries.push({ id: 100 + i, name, color: COLORS[(i + 1) % COLORS.length], card: { name: '', species, level }, bot: true, skill: bout.skill, gang: bout.gang, might: bout.might, giant });
+      });
+    else entries.push(...wildEntries(avg, bots, 100, Math.random, this.botSkill));
     if (entries.length < 2) return false;
     const w = newWorld(entries);
     for (const f of w.fighters) {

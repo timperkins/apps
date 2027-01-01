@@ -20,6 +20,8 @@ import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import {
   ARENA, B, BLOCKS, CHIPS, HIT_REACH, HP_MAX, ITEM, ITEMS, ITEM_INDEX, ORES, REACH, SIPS, best, breakTime, type Item,
 } from './data';
@@ -126,6 +128,8 @@ const game: GameModule = {
     const hostTime = () => (host ? host.now() : now() + (clockOffset ?? 0));
 
     let body: Body = { x: LOBBY.spawn[0], y: LOBBY.spawn[1], z: LOBBY.spawn[2], vy: 0, ground: true, fallFrom: LOBBY.spawn[1] };
+    let nearest = ''; // where the closest other miner is
+    const ARROWS = ['⬆️', '↗️', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↖️'];
     let yaw = Math.PI, pitch = 0, kbx = 0, kbz = 0, third = false;
     let selId = 'pick0';
     let snack: { kind: 'soda' | 'chips'; left: number } | null = null;
@@ -182,6 +186,7 @@ const game: GameModule = {
           } else {
             ensureArena(m.m, m.seed);
             if (where === 'arena') {
+              if (was !== 'arena' && takeBoost('cash')) send({ t: 'boost', b: 'cash' });
               view.setStage(arenaStage!);
               yaw = Math.atan2(ARENA / 2 - m.x, ARENA / 2 - m.z); pitch = -0.1;
               selId = 'pick0';
@@ -250,12 +255,14 @@ const game: GameModule = {
           break;
         case 'feed': feed(m.text); break;
         case 'out': {
+          roundOver(false);
           banner('Knocked out!', `${m.by ? `by ${m.by} · ` : ''}you placed #${m.place}`);
           sound('ko');
           break;
         }
         case 'over': {
           const me = m.id === myId;
+          if (me) roundOver(true);
           banner(me ? '🏆 YOU WIN!' : m.winner ? `🏆 ${m.winner} wins!` : 'Nobody wins!', 'Back to the lobby in a few seconds…');
           sound(me ? 'win' : 'lose');
           if (me) recordStat(GAME_ID, 'Wins');
@@ -533,7 +540,7 @@ const game: GameModule = {
       else {
         const size = Math.round(round.border * 2);
         const shrink = Math.max(0, round.shrinkAt - t);
-        html = `👥 ${round.alive} left<small>🟥 ${size} × ${size} · shrinks in ${clock(shrink)}</small>`;
+        html = `👥 ${round.alive} left<small>🟥 ${size} × ${size} · shrinks in ${clock(shrink)}</small>${nearest ? `<small>🧭 ${nearest}</small>` : ''}`;
       }
       if (topEl.innerHTML !== html) topEl.innerHTML = html;
     }
@@ -1094,6 +1101,20 @@ const game: GameModule = {
         }
         list.push({ id: myId, me: true, name: savedName, look: roster.get(myId)?.look ?? getCharacter(), x: body.x, y: body.y, z: body.z, yaw, pitch, hp: myHp, held: heldCode(), swing: 0 });
         st.setPeople(list, dt, !third);
+        // a compass to the closest other miner, because the mine is huge
+        nearest = '';
+        if (where === 'arena') {
+          let bd = Infinity;
+          for (const q of list) {
+            if (q.me || q.hp <= 0) continue;
+            const dx = q.x - body.x, dz = q.z - body.z, d = Math.hypot(dx, dz, q.y - body.y);
+            if (d >= bd) continue;
+            bd = d;
+            const turn = Math.atan2(dx * -Math.cos(yaw) + dz * Math.sin(yaw), dx * Math.sin(yaw) + dz * Math.cos(yaw)); // 0 = straight ahead, + = right
+            const deep = Math.round(q.y - body.y);
+            nearest = `${ARROWS[(Math.round(turn / (Math.PI / 4)) + 8) % 8]} ${esc(q.name)} ${Math.round(d)}${deep < -3 ? ' (below)' : deep > 3 ? ' (above)' : ''}`;
+          }
+        }
         if (where === 'arena' || where === 'room') { arenaStage?.setBorder(round.border); arenaStage?.setArrows(pr); }
         if (where === 'lobby') st.setPads(pads, hostTime());
         // the TV in the room

@@ -19,6 +19,12 @@ import { artifactIcon, gearIcon, monsterIcon, supplyIcon } from './art';
 import { isMuted, setMuted, sfx } from './audio';
 import { gameFinished } from '../../lab';
 
+/** What went wrong, in words a player can use: the online part's own errors mean nothing to them. */
+const plain = (e: unknown) => {
+  const m = (e as Error)?.message || String(e);
+  return /firebase|firestore|permission|network|offline|client|peer/i.test(m) ? 'check the internet and try again.' : m;
+};
+
 const SAVE_KEY = 'dv-save-v1';
 const MUTE_KEY = 'dv-muted';
 const SETTINGS_KEY = 'dv-settings';
@@ -582,7 +588,7 @@ const game: GameModule = {
       playing = true;
       g.enterCamp();
       show('none');
-      banner('Delvers’ Camp', g.save.cleared.length ? 'The mission map is on the table in the middle.' : 'Walk to the table in the middle and press E to pick your first mission.');
+      banner('Delvers’ Camp', g.save.cleared.length ? 'The mission map is on the table in the middle.' : `Walk to the table in the middle and ${matchMedia('(pointer: coarse)').matches ? 'tap ✋' : 'press E'} to pick your first mission.`);
     }
 
     function menu() {
@@ -742,7 +748,7 @@ const game: GameModule = {
         toast(`Your game is open. Up to ${MAX_TEAM - 1} friends can join from their title screen.`);
       } catch (e) {
         host = null;
-        toast(`Couldn’t open your game: ${(e as Error).message || e}`);
+        toast(`Couldn’t open your game: ${plain(e)}`);
       }
       if (overlay === 'team') show('team');
     }
@@ -795,7 +801,7 @@ const game: GameModule = {
         .then((l) => (hostList = l))
         .catch((e) => {
           hostList = [];
-          joinStatus = `Couldn’t look for games: ${(e as Error).message || e}`;
+          joinStatus = `Couldn’t look for games: ${plain(e)}`;
         })
         .finally(() => overlay === 'join' && joinPanel());
     }
@@ -823,7 +829,7 @@ const game: GameModule = {
         banner('Team up!', 'You joined your friend’s game.');
         return true;
       } catch (e) {
-        joinStatus = `Couldn’t join: ${(e as Error).message || e}`;
+        joinStatus = `Couldn’t join: ${plain(e)}`;
         if (overlay === 'join') joinPanel();
         return false;
       }

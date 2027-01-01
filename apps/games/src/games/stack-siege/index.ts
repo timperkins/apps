@@ -1,19 +1,25 @@
 // Castle Wars (first called Stack & Siege): build your castle block by block, then fire cannons, catapults and fire mortars at
 // rival kingdoms until their king falls. Wins pay gold for bigger land and stronger pieces.
 // Real physics (planck.js): walls crumble, towers topple and kings get bonked.
+import { gameEvent, modOn, offerCards, perk, resetPerks } from '../../hub/mods/state';
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { onBoost, pile } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
+import { together } from '../../net/together';
 import { closeAudio, isMuted, play, setMuted, unlockAudio } from './audio';
 import {
   KINGDOMS, LAND, PIECES, PIECE_ORDER, PLAYER_COLOR, PLAYER_DARK, START_GOLD, STARTER, WEAPONS,
   buildBotCastle, canPlace, cellAt, cleanDesign, designCost, isWeapon, loseReward, removeAt, winReward,
   type Design, type PieceKind, type WeaponKind,
 } from './data';
-import { Battle, arcPoints, type Part } from './sim';
+import { CARDS, Battle, arcPoints, type Part } from './sim';
 import { Renderer, toWorld, type Camera } from './render';
+import { DuelGuest, DuelHost, type Snap } from './duel';
 
 const SAVE_KEY = 'stack-siege-save-v1';
+const DUEL_FOE = '#e8344a'; // your friend's castle in a 2 player battle (yours stays blue)
 const DT = 1 / 60;
 
 interface Save {
@@ -22,6 +28,8 @@ interface Save {
   design: Design;
   beaten: number; // how many kingdoms in a row you've beaten
   wins: number;
+  /** Battles lost in a row: each one makes the next loss pay more, so you can catch up. */
+  losses?: number;
   seed: number;
 }
 
@@ -97,6 +105,12 @@ const game: GameModule = {
     let screen: Screen = 'title';
     let level = 0; // kingdom being fought
     let rival: Design = [];
+    let foe: { id: number; name: string; w: number } | null = null; // the friend whose castle you attack, or null for a kingdom
+    // 2 player: a live battle against a friend. The one who asked runs the physics ('host'), the other follows ('guest').
+    let duel: { role: 'host' | 'guest'; id: number; friend: number; name: string; color: string; host?: DuelHost; guest?: DuelGuest; snapT: number } | null = null;
+    let asking: { id: number; to: number; name: string } | null = null; // waiting for a friend to say yes
+    let lastDuelFoe: { id: number; name: string } | null = null; // for Rematch
+    let gaveUp = false;
     let battle: Battle | null = null;
     let demo: Battle | null = null;
     let tool: PieceKind | 'erase' = 'stone';
@@ -175,7 +189,7 @@ const game: GameModule = {
       screenEl.innerHTML = '';
       aiming = null;
       painting = null;
-      if (s !== 'battle') battle = null;
+      if (s !== 'battle') { battle = null; duel = null; }
       if (s === 'title' || s === 'map') startDemo();
       else demo = null;
       cam.s = 0;
@@ -196,15 +210,158 @@ const game: GameModule = {
       demo.autoBoth = true;
     }
 
+    // Friends: attack the castle a friend built. Their real castle is safe, you fight a copy of it.
+    const friends = together<{ w: number; duel?: Snap }>(root, { game: 'stack-siege', unit: ' 🏆', mix: (_a, b) => b, onChange: () => { friends.playing(true); if (screen === 'map') friendRow(); checkDuelFriend(); } });
+    friends.playing(true);
+    friends.score(save.wins);
+    friends.listen<{ to: number }>('look', (from, d) => { if (d?.to === friends.me) friends.send('castle', { to: from.id, land: save.land, d: save.design }); });
+    friends.listen<{ to: number; land: number; d: Design }>('castle', (from, d) => {
+      if (d?.to !== friends.me || screen !== 'map' || !Array.isArray(d.d)) return;
+      const lot = LAND[Math.max(0, Math.min(LAND.length - 1, Math.floor(Number(d.land)) || 0))];
+      const theirs = cleanDesign(d.d.slice(0, 600), lot.w, lot.h);
+      if (!theirs.some((c) => c.k === 'king')) { friends.say(`${from.name}’s castle has no king yet!`); return; }
+      level = Math.min(save.beaten, KINGDOMS.length - 1);
+      save.seed++;
+      rival = theirs;
+      foe = { id: from.id, name: from.name, w: lot.w };
+      setScreen('build');
+    });
+    friends.listen<{ to: number; won: boolean }>('fought', (from, d) => {
+      if (d?.to === friends.me) friends.say(d.won ? `💥 ${from.name} knocked down a copy of your castle! Make it stronger!` : `🛡️ Your castle was too strong for ${from.name}!`);
+    });
+    function friendRow() {
+      const row = screenEl.querySelector<HTMLElement>('.ss-friends');
+      if (!row) return;
+      const others = friends.others();
+      const mk = (text: string, cls: string, f: () => void, color?: string) => {
+        const b = document.createElement('button');
+        b.className = cls;
+        b.textContent = text;
+        if (color) b.style.borderColor = color;
+        b.onclick = () => { play('click'); f(); };
+        return b;
+      };
+      if (!others.length) {
+        row.replaceChildren(mk('👥 2 player: battle a friend', 'ss-go', () => friends.open()));
+        return;
+      }
+      row.replaceChildren(...others.flatMap((f) => [
+        mk(`⚔️ Battle ${f.name} live!`, 'ss-go', () => askDuel(f.id, f.name), f.color),
+        mk(`🏰 Attack a copy of ${f.name}’s castle`, 'ss-small', () => friends.send('look', { to: f.id }), f.color),
+      ]));
+    }
+
+    // ---------- 2 player: a live battle against a friend ----------
+    const ready = () => save.design.some((c) => c.k === 'king') && save.design.some((c) => isWeapon(c.k));
+    function askDuel(to: number, name: string) {
+      if (!ready()) { tip('Put your 👑 King and a weapon in your castle first!', 2.5); if (screen !== 'build') { foe = null; rival = buildBotCastle(level, save.seed); setScreen('build'); } return; }
+      asking = { id: Math.floor(Math.random() * 1e9), to, name };
+      friends.send('duel-ask', { to, id: asking.id });
+      tip(`Asking ${name} to battle… they need to say yes.`, 6);
+    }
+    let askEl: HTMLElement | null = null;
+    let askTimer = 0;
+    function closeAsk() { askEl?.remove(); askEl = null; clearTimeout(askTimer); }
+    function showAsk(fromId: number, name: string, id: number) {
+      closeAsk();
+      askEl = document.createElement('div');
+      askEl.className = 'ss-ask';
+      askEl.innerHTML = `<div class="ss-panel"><div class="ss-big">⚔️</div><p><b></b> wants to battle you live, castle against castle!</p>
+        <div class="ss-row"><button class="ss-go" data-a="yes">⚔️ Battle!</button><button class="ss-small" data-a="no">Not now</button></div></div>`;
+      askEl.querySelector('b')!.textContent = name;
+      askEl.querySelector<HTMLButtonElement>('[data-a="yes"]')!.onclick = () => {
+        unlockAudio();
+        closeAsk();
+        if (!ready()) {
+          friends.send('duel-no', { to: fromId, id, why: 'castle' });
+          tip(`Put your 👑 King and a weapon in your castle, then ask ${name} to battle!`, 4);
+          if (screen !== 'build') { foe = null; rival = buildBotCastle(level, save.seed); setScreen('build'); }
+          return;
+        }
+        friends.send('duel-yes', { to: fromId, id, land: save.land, d: save.design });
+        tip(`Getting the battle ready with ${name}…`, 4);
+      };
+      askEl.querySelector<HTMLButtonElement>('[data-a="no"]')!.onclick = () => { closeAsk(); friends.send('duel-no', { to: fromId, id }); };
+      root.querySelector('.ss')!.appendChild(askEl);
+      askTimer = window.setTimeout(closeAsk, 30000);
+      play('fanfare');
+    }
+    friends.listen<{ to: number; id: number }>('duel-ask', (from, d) => {
+      if (d?.to !== friends.me) return;
+      if (screen === 'battle' && battle && !battle.over) { friends.send('duel-no', { to: from.id, id: d.id, why: 'busy' }); return; }
+      showAsk(from.id, from.name, d.id);
+    });
+    friends.listen<{ to: number; id: number; why?: string }>('duel-no', (from, d) => {
+      if (d?.to !== friends.me || asking?.id !== d.id) return;
+      asking = null;
+      tip(d.why === 'busy' ? `${from.name} is in the middle of a battle. Try again soon!` : d.why === 'castle' ? `${from.name} needs a king and a weapon first. Ask again in a moment!` : `${from.name} said not now.`, 4);
+    });
+    friends.listen<{ to: number; id: number; land: number; d: Design }>('duel-yes', (from, d) => {
+      if (d?.to !== friends.me || asking?.id !== d.id || asking.to !== from.id || !Array.isArray(d.d)) return;
+      asking = null;
+      if (screen === 'battle' && battle && !battle.over) return;
+      const lot = LAND[Math.max(0, Math.min(LAND.length - 1, Math.floor(Number(d.land)) || 0))];
+      const theirs = cleanDesign(d.d.slice(0, 600), lot.w, lot.h);
+      if (!theirs.some((c) => c.k === 'king') || !theirs.some((c) => isWeapon(c.k))) { tip(`${from.name}’s castle needs a king and a weapon first!`, 3); return; }
+      const mine = cleanDesign(save.design, land().w, land().h);
+      save.seed++;
+      const id = d.id;
+      const host = new DuelHost(id, mine, land().w, theirs, lot.w, save.seed);
+      friends.send('duel-go', { to: from.id, id, a: mine, aw: land().w, b: theirs, bw: lot.w, seed: save.seed });
+      duel = { role: 'host', id, friend: from.id, name: from.name, color: DUEL_FOE, host, snapT: 0 };
+      startDuel(host.battle, lot.w);
+    });
+    friends.listen<{ to: number; id: number; a: Design; aw: number; b: Design; bw: number; seed: number }>('duel-go', (from, d) => {
+      if (d?.to !== friends.me || !Array.isArray(d.a) || !Array.isArray(d.b)) return;
+      if (screen === 'battle' && battle && !battle.over) return;
+      const guest = new DuelGuest(d.id, d.b, Number(d.bw), d.a, Number(d.aw), Number(d.seed) || 1);
+      guest.lastSnapAt = performance.now();
+      duel = { role: 'guest', id: d.id, friend: from.id, name: from.name, color: DUEL_FOE, guest, snapT: 0 };
+      startDuel(guest.battle, Number(d.aw));
+    });
+    friends.listen<{ to: number; id: number; i: number; a: number; pw: number }>('duel-fire', (from, d) => {
+      if (d?.to !== friends.me || !duel?.host || duel.id !== d.id || from.id !== duel.friend) return;
+      duel.host.friendFires(Number(d.i), Number(d.a), Number(d.pw)); // its sound plays with the battle's 'fire' event
+    });
+    friends.listen<{ to: number; id: number }>('duel-quit', (from, d) => {
+      if (d?.to !== friends.me || !duel || duel.id !== d.id || from.id !== duel.friend || !battle || battle.over) return;
+      tip(`🏳️ ${from.name} gave up!`, 3);
+      if (duel.host) battle.end(0);
+    });
+    function checkDuelFriend() {
+      if (!duel || !battle || battle.over || screen !== 'battle') return;
+      if (friends.others().some((f) => f.id === duel!.friend)) return;
+      tip(`${duel.name} left the battle, so you win!`, 4);
+      battle.end(0);
+    }
+    function startDuel(b: Battle, foeW: number) {
+      closeAsk();
+      level = 0;
+      foe = { id: duel!.friend, name: duel!.name, w: foeW };
+      lastDuelFoe = { id: duel!.friend, name: duel!.name };
+      battle = b;
+      resultShown = false;
+      gaveUp = false;
+      selected = null;
+      setScreen('battle');
+      kingsEl.querySelector('.foe .ss-kname')!.textContent = `${duel!.name}’s King`;
+      kingsEl.style.setProperty('--foe', duel!.color);
+      buildArms();
+      play('fanfare');
+      tip(`⚔️ Live battle with ${duel!.name}! Drag back and let go to fire.`, 5);
+    }
+
     function showTitle() {
       screenEl.innerHTML = `
         <div class="ss-title">
           <div class="ss-logo"><span>CASTLE</span> <span>WARS</span></div>
           <div class="ss-sub">Build a big castle. Knock theirs down.</div>
           <button class="ss-play">▶ Play</button>
+          <div><button class="ss-small ss-2p">👥 2 player</button></div>
           ${save.wins || save.beaten ? `<div class="ss-note">👑 ${save.beaten} of ${KINGDOMS.length} kingdoms beaten</div>` : ''}
         </div>`;
       screenEl.querySelector<HTMLButtonElement>('.ss-play')!.onclick = () => { unlockAudio(); play('fanfare'); setScreen('map'); };
+      screenEl.querySelector<HTMLButtonElement>('.ss-2p')!.onclick = () => { unlockAudio(); play('click'); setScreen('map'); if (!friends.others().length) friends.open(); };
     }
 
     function showMap() {
@@ -225,11 +382,13 @@ const game: GameModule = {
         <div class="ss-panel ss-map">
           <h2>${all ? '👑 You rule every kingdom! 👑' : 'Pick a kingdom to attack'}</h2>
           <p>${all ? 'Fight any of them again for more gold, and keep making your castle bigger.' : 'Beat a kingdom to unlock the next one. Every battle pays gold, even if you lose.'}</p>
+          <div class="ss-row ss-friends"></div>
           <div class="ss-kgrid">${cards}</div>
           <div class="ss-row"><button class="ss-small" data-a="title">⬅ Back</button><button class="ss-small" data-a="reset">Start over</button></div>
         </div>`;
+      friendRow();
       screenEl.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => {
-        b.onclick = () => { play('click'); level = Number(b.dataset.k); save.seed++; rival = buildBotCastle(level, save.seed); setScreen('build'); };
+        b.onclick = () => { play('click'); level = Number(b.dataset.k); foe = null; save.seed++; rival = buildBotCastle(level, save.seed); setScreen('build'); };
       });
       screenEl.querySelector<HTMLButtonElement>('[data-a="title"]')!.onclick = () => setScreen('title');
       const reset = screenEl.querySelector<HTMLButtonElement>('[data-a="reset"]')!;
@@ -257,7 +416,7 @@ const game: GameModule = {
       if (tool !== 'erase' && save.beaten < PIECES[tool].unlock) tool = 'stone';
       infoEl.innerHTML = '';
       refreshBuild();
-      tip(`${K.ruler} of ${K.name}: "${K.taunt}"`, 5);
+      tip(foe ? `Get your castle ready to attack ${foe.name}!` : `${K.ruler} of ${K.name}: "${K.taunt}"`, 5);
     }
     function refreshBuild() {
       palEl.querySelectorAll<HTMLButtonElement>('[data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === tool));
@@ -337,11 +496,13 @@ const game: GameModule = {
     // ---------- battle ----------
     function startBattle() {
       const K = KINGDOMS[level];
-      battle = new Battle(save.design, land().w, rival, K.w, level, save.seed);
+      const b = battle = new Battle(save.design, land().w, rival, foe?.w ?? K.w, level, save.seed);
+      offerCards(`${foe?.name ?? K.name} awaits!`, CARDS, () => { for (const p of b.parts) p.hp = p.maxHp = PIECES[p.k].hp; b.startLive(); });
+      b.startLive();
       resultShown = false;
       selected = null;
       setScreen('battle');
-      kingsEl.querySelector('.foe .ss-kname')!.textContent = K.ruler;
+      kingsEl.querySelector('.foe .ss-kname')!.textContent = foe?.name ?? K.ruler;
       kingsEl.style.setProperty('--foe', K.color);
       buildArms();
       play('fanfare');
@@ -356,7 +517,13 @@ const game: GameModule = {
       armsEl.querySelectorAll<HTMLButtonElement>('[data-w]').forEach((b) => {
         b.onpointerdown = (e) => {
           e.stopPropagation();
-          if (b.dataset.w === 'give') { if (battle && !battle.over) battle.end(1); return; }
+          if (b.dataset.w === 'give') {
+            if (!battle || battle.over) return;
+            gaveUp = true;
+            if (duel?.role === 'guest') friends.send('duel-quit', { to: duel.friend, id: duel.id });
+            else battle.end(1);
+            return;
+          }
           const p = ws.find((q) => String(q.id) === b.dataset.w);
           if (p && !p.dead) { selected = p; play('click'); }
         };
@@ -400,18 +567,25 @@ const game: GameModule = {
       return { angle, power, len };
     }
 
+    onBoost('cash', () => { save.gold += pile(100, save.gold * 5); persist(); updateGold(); if (screen === 'build') refreshBuild(); });
     function battleOver() {
       if (!battle || resultShown) return;
+      if (duel) return duelOver();
       resultShown = true;
       const won = battle.winner === 0;
       const K = KINGDOMS[level];
+      roundOver(won, foe ? 0 : Math.min(3, Math.floor((level / KINGDOMS.length) * 4)));
       const broke = battle.broken[1];
-      const reward = won ? winReward(level, broke) : loseReward(level, broke);
+      const reward = Math.round((won ? winReward(level, broke) : loseReward(level, broke) * (1 + 0.5 * Math.min(4, save.losses ?? 0))) * (1 + perk('spoils') * 0.5) * (modOn('rich') ? 5 : 1));
+      gameEvent('ko', broke);
       save.gold += reward;
-      const firstWin = won && level === save.beaten;
+      save.losses = won ? 0 : (save.losses ?? 0) + 1;
+      if (foe) friends.send('fought', { to: foe.id, won });
+      const firstWin = won && !foe && level === save.beaten;
       if (firstWin) save.beaten = Math.min(KINGDOMS.length, save.beaten + 1);
       if (won) {
         save.wins++;
+        friends.score(save.wins);
         recordStat('stack-siege', 'Battles won');
         recordBest('stack-siege', 'Kingdoms beaten', save.beaten);
       }
@@ -420,14 +594,14 @@ const game: GameModule = {
       setTimeout(() => {
         if (screen !== 'battle') return;
         play(won ? 'win' : 'lose');
-        const hasNext = won && level + 1 < KINGDOMS.length;
+        const hasNext = won && !foe && level + 1 < KINGDOMS.length;
         screenEl.innerHTML = `
           <div class="ss-panel ss-result ${won ? 'won' : 'lost'}">
             <div class="ss-big">${won ? '🏆 VICTORY!' : '💥 Your king fell!'}</div>
-            <p>${won ? `${K.ruler} has been bonked. ${K.name} is yours!` : `${K.ruler} wins this time. Make your castle stronger and try again!`}</p>
+            <p>${foe ? (won ? `You knocked down ${foe.name}’s castle!` : `${foe.name}’s castle held. Make yours stronger and try again!`) : won ? `${K.ruler} has been bonked. ${K.name} is yours!` : `${K.ruler} wins this time. Make your castle stronger and try again!`}</p>
             <div class="ss-reward">+🪙${reward} <small>(${broke} of their pieces smashed)</small></div>
             ${unlocks.length ? `<div class="ss-unlock">New piece: ${unlocks.join(', ')}!</div>` : ''}
-            ${won && level + 1 === KINGDOMS.length && firstWin ? '<div class="ss-unlock">👑 You beat every kingdom! 👑</div>' : ''}
+            ${won && !foe && level + 1 === KINGDOMS.length && firstWin ? '<div class="ss-unlock">👑 You beat every kingdom! 👑</div>' : ''}
             <div class="ss-row">
               <button class="ss-small" data-a="castle">🏰 Back to my castle</button>
               ${hasNext ? `<button class="ss-go" data-a="next">⚔️ Attack ${KINGDOMS[level + 1].name}</button>` : !won ? '<button class="ss-go" data-a="again">🔁 Try again</button>' : ''}
@@ -439,6 +613,44 @@ const game: GameModule = {
         on('map', () => setScreen('map'));
         on('next', () => { level++; save.seed++; rival = buildBotCastle(level, save.seed); setScreen('build'); });
         on('again', () => setScreen('build'));
+      }, 1400);
+    }
+
+    function duelOver() {
+      if (!battle || !duel) return;
+      resultShown = true;
+      const d = duel;
+      const won = battle.winner === 0;
+      roundOver(won);
+      const broke = battle.broken[1];
+      const reward = won ? 150 + broke * 3 : 60 + broke * 2;
+      save.gold += reward;
+      if (won) {
+        save.wins++;
+        friends.score(save.wins);
+        recordStat('stack-siege', 'Battles won');
+        recordStat('stack-siege', '2 player wins');
+      }
+      persist();
+      setTimeout(() => {
+        if (screen !== 'battle') return;
+        play(won ? 'win' : 'lose');
+        screenEl.innerHTML = `
+          <div class="ss-panel ss-result ${won ? 'won' : 'lost'}">
+            <div class="ss-big">${won ? '🏆 YOU WIN!' : gaveUp ? '🏳️ You gave up' : '💥 Your king fell!'}</div>
+            <p></p>
+            <div class="ss-reward">+🪙${reward} <small>(${broke} of their pieces smashed)</small></div>
+            <div class="ss-row">
+              <button class="ss-go" data-a="again">🔁 Rematch</button>
+              <button class="ss-small" data-a="castle">🏰 Make my castle stronger</button>
+              <button class="ss-small" data-a="map">🗺️ Map</button>
+            </div>
+          </div>`;
+        screenEl.querySelector('p')!.textContent = won ? `You beat ${d.name}!` : gaveUp ? `You gave up. ${d.name} wins this one!` : `${d.name} knocked down your king. Make your castle stronger and ask for a rematch!`;
+        const on = (a: string, f: () => void) => { const b = screenEl.querySelector<HTMLButtonElement>(`[data-a="${a}"]`); if (b) b.onclick = () => { play('click'); f(); }; };
+        on('castle', () => { foe = null; rival = buildBotCastle(level, save.seed); setScreen('build'); });
+        on('map', () => setScreen('map'));
+        on('again', () => { const f = lastDuelFoe; if (f && friends.others().some((o) => o.id === f.id)) askDuel(f.id, f.name); else tip('Your friend isn’t here any more.', 2.5); });
       }, 1400);
     }
 
@@ -499,7 +711,17 @@ const game: GameModule = {
         if (!a || a.len < 14) return; // a tap just picks the weapon
         if (p.dead) return;
         if (!battle.canFire(p)) { tip(p.reload > 0 ? 'Still loading…' : 'That weapon is tipped over!', 1.2); return; }
-        if (battle.fire(p, a.angle, a.power)) {
+        if (duel?.guest) {
+          // the friend's game runs the real battle: tell it, and show the shot leaving right away
+          friends.send('duel-fire', { to: duel.friend, id: duel.id, i: duel.guest.hostIndex(battle.parts.indexOf(p)), a: a.angle, pw: a.power });
+          p.reload = WEAPONS[p.k as WeaponKind].reload;
+          p.aim = a.angle;
+          const m = battle.muzzle(p);
+          R.smoke(m.x, m.y, 0.5);
+          play(p.k as WeaponKind);
+          R.shake = Math.max(R.shake, 0.25);
+          pickNextWeapon();
+        } else if (battle.fire(p, a.angle, a.power)) {
           play(p.k as WeaponKind);
           R.shake = Math.max(R.shake, 0.25);
           pickNextWeapon();
@@ -535,6 +757,7 @@ const game: GameModule = {
         else if (ev.t === 'hit') { R.sparks(ev.x, ev.y, Math.min(10, 2 + ev.power / 4)); if (ev.power > 25) R.shake = Math.max(R.shake, 0.35); if (loud) play(ev.k === 'ground' ? 'thud' : 'thud', Math.min(1, ev.power / 40)); }
         else if (ev.t === 'break') { R.burst(ev.x, ev.y, ev.k); if (loud) play('crack', 0.8); }
         else if (ev.t === 'boom') { R.explosion(ev.x, ev.y, ev.r); if (loud) play('boom'); }
+        else if (ev.t === 'dragon') { if (loud) { play('boom', 0.5); tip(ev.side === 1 ? '🐉 A dragon! It is after your rival!' : '🐉 A dragon! It is after YOUR castle!', 3); } }
         else if (ev.t === 'king') { R.burst(ev.x, ev.y, 'king', 24); R.shake = 1; if (loud) play('king'); }
       }
     }
@@ -544,7 +767,7 @@ const game: GameModule = {
       R.background(cam, t);
       R.world(cam);
       const K = KINGDOMS[Math.min(b.level, KINGDOMS.length - 1)];
-      const colors = live ? [[PLAYER_COLOR, PLAYER_DARK], [K.color, K.dark]] : [['#3a8ae8', '#123a7a'], [K.color, K.dark]];
+      const colors = live ? [[PLAYER_COLOR, PLAYER_DARK], duel ? [duel.color, '#2a2a3a'] : [K.color, K.dark]] : [['#3a8ae8', '#123a7a'], [K.color, K.dark]];
       for (const p of b.parts) {
         if (p.gone) continue;
         const pos = p.body.getPosition();
@@ -554,7 +777,7 @@ const game: GameModule = {
         if (live && aiming && aiming.part === p) { const a = aimFrom(); if (a && a.len > 4) aim = a.angle; }
         R.piece(p.k, pos.x, pos.y, p.body.getAngle(), {
           color, dark, facing: b.facing(p.side), hp: p.hp / p.maxHp, top: p.top, aim,
-          ready: W ? 1 - Math.max(0, p.reload) / (W.reload * (p.side === 1 ? K.reload : 1)) : 1,
+          ready: W ? 1 - Math.max(0, p.reload) / (W.reload * (p.side === 1 && !b.duel ? K.reload : 1)) : 1,
           hurt: p.hurtT, t, selected: live && p === selected,
         });
       }
@@ -568,9 +791,11 @@ const game: GameModule = {
           const m = b.muzzle(aiming.part);
           const W = WEAPONS[aiming.part.k as WeaponKind];
           const speed = W.speed * Math.max(0.15, a.power);
-          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, W.lob ? 0.9 : 0.55));
+          R.aimDots(arcPoints(m.x, m.y, a.angle, speed, modOn('aim') ? 9 : W.lob ? 0.9 : 0.55)); // aim assist shows the whole path
         }
       }
+      b.dragonY = Math.max(6, (cam.groundY - 60) / cam.s - 1.6);
+      if (b.dragon) R.dragon(b.dragon.x, b.dragonY, b.dragon.side === 0 ? -1 : 1, t);
       R.drawParticles();
       R.screen(cam);
       // the power bar while aiming
@@ -624,11 +849,24 @@ const game: GameModule = {
       t += dt;
       if (tipTimer > 0) { tipTimer -= dt; if (tipTimer <= 0) tipEl.hidden = true; }
       const b = screen === 'battle' ? battle : demo;
-      if (b) {
+      if (b && duel?.guest && b === duel.guest.battle) {
+        // 2 player, the friend's side: follow the battle the host is running
+        const g = duel.guest;
+        const view = friends.others().find((f) => f.id === duel!.friend)?.view?.duel;
+        if (view) g.apply(view, now);
+        g.ease(dt);
+        if (!b.over && now - g.lastSnapAt > 8000) { tip(`Lost ${duel.name}. You win!`, 4); b.end(0); }
+        handleEvents(b, true);
+      } else if (b) {
         acc += dt;
         let n = 0;
         while (acc >= DT && n < 4) { b.step(DT); acc -= DT; n++; }
         if (n === 4) acc = 0;
+        if (duel?.host && b === duel.host.battle) {
+          duel.host.remember(b.events);
+          // keep sending for a few seconds after the end so the friend sees it too
+          if (now - duel.snapT > 60) { duel.snapT = now; friends.share({ w: land().w, duel: duel.host.snap() }); }
+        }
         handleEvents(b, screen === 'battle');
       }
       R.particlesStep(dt);
@@ -660,11 +898,16 @@ const game: GameModule = {
         win() { battle?.end(0); },
         lose() { battle?.end(1); },
         go(s: Screen) { setScreen(s); },
+        get duel() { return duel; },
+        friends: () => friends.others().map((f) => ({ id: f.id, name: f.name })),
+        ask(id: number) { const f = friends.others().find((o) => o.id === id) ?? friends.others()[0]; if (f) askDuel(f.id, f.name); },
       };
     }
 
     return () => {
       persist();
+      closeAsk();
+      friends.close();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

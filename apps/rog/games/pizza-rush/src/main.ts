@@ -1,12 +1,15 @@
 import './style.css';
-import { pizzaSvg } from './art';
+import { pizzaPicture } from './art';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import {
-  Kitchen, RECIPES, RUSH_SECONDS, TOPPINGS, UPGRADES, VEHICLES, load, money, newSave, recipe, store,
+  CITIES, Kitchen, RECIPES, RUSH_SECONDS, TOPPINGS, UPGRADES, VEHICLES, load, money, newSave, recipe, store,
   type Event, type Order, type Topping,
 } from './game';
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#a87646'], dark: ['wood', '#5a3420'], marble: ['snow', '#e9e4da'], brick: ['brick', '#a65a42'], steel: ['metal', '#c9ced1'], paper: ['snow', '#f6efdf'], road: ['asphalt'] });
 
 const kitchen = new Kitchen(load());
 
@@ -51,6 +54,7 @@ document.querySelector('#app')!.innerHTML = `
     <button class="sq friends-btn" type="button" aria-label="Play with friends">👥<span id="friend-count"></span></button>
   </header>
   <div class="rush-bar" id="rush-bar" hidden></div>
+  <div class="quest" id="quest"></div>
   <section class="board" id="board" hidden></section>
   <main class="kitchen">
     <section class="orders-wrap">
@@ -72,7 +76,7 @@ document.querySelector('#app')!.innerHTML = `
     </section>
     <section class="road-wrap">
       <h2>Deliveries <small id="road-info"></small></h2>
-      <div class="road" id="road"><span class="house start">🍕</span><span class="house end">🏘️</span></div>
+      <div class="road" id="road"><span class="house start">🍕</span><span class="house end" id="town">🏘️</span></div>
     </section>
   </main>
   <div class="toasts" id="toasts"></div>`;
@@ -122,9 +126,9 @@ function renderOrders() {
       box.innerHTML = kitchen.orders
         .map((o) => {
           const r = recipe(o.recipe);
-          return `<button type="button" class="ticket ${o.state} ${o.id === selected ? 'sel' : ''}" data-id="${o.id}">
-            <span class="who"><span class="face">${o.face}</span><span class="nm">${esc(o.name)}</span><span class="kind">${o.delivery ? '📞' : '🚶'}</span></span>
-            <span class="mini">${pizzaSvg(r.toppings)}</span>
+          return `<button type="button" class="ticket ${o.state} ${o.critic ? 'critic' : ''} ${o.id === selected ? 'sel' : ''}" data-id="${o.id}">
+            <span class="who"><span class="face">${o.face}</span><span class="nm">${o.critic ? '⭐ Food critic' : esc(o.name)}</span><span class="kind">${o.delivery ? '📞' : '🚶'}</span></span>
+            <span class="mini">${pizzaPicture(r.toppings)}</span>
             <span class="rname">${esc(r.name)}</span>
             <span class="pay">${money(kitchen.priceOf(o))}</span>
             ${o.state === 'waiting' ? `<span class="patience"><i></i></span>` : `<span class="status">${STATE_LABEL[o.state]}</span>`}
@@ -182,12 +186,12 @@ function renderToppings() {
 
 const selectedOrder = () => kitchen.orders.find((o) => o.id === selected && o.state === 'waiting') ?? null;
 
-let tableKey = '';
+let tableKey = 'none yet';
 function renderTable() {
   const key = kitchen.table.join();
   if (key !== tableKey) {
     tableKey = key;
-    $('#table-pizza').innerHTML = pizzaSvg(kitchen.table, { bake: 0 });
+    $('#table-pizza').innerHTML = pizzaPicture(kitchen.table, { bake: 0 });
   }
   renderToppings();
   const sel = selectedOrder();
@@ -252,7 +256,7 @@ function renderOvens() {
     const key = !s ? 'empty' : s.burnt ? 'burnt' : `${s.order}${ready ? 'r' : 'b'}`;
     if (b.dataset.key !== key) {
       b.dataset.key = key;
-      $('.pz', b).innerHTML = s ? pizzaSvg(recipe(s.recipe).toppings, { bake: ready ? 1 : 0, burnt: s.burnt }) : '';
+      $('.pz', b).innerHTML = s ? pizzaPicture(recipe(s.recipe).toppings, { bake: ready ? 1 : 0, burnt: s.burnt }) : '';
     }
     const smoking = ready && !kitchen.level.timer && s!.t > kitchen.bakeTime + 4;
     b.className = `slot ${!s ? 'empty' : s.burnt ? 'burnt' : ready ? 'ready' : 'baking'} ${smoking ? 'smoking' : ''}`;
@@ -307,8 +311,27 @@ function renderRoad() {
 // Upgrades
 // ---------------------------------------------------------------------------
 function affordable(): boolean {
+  if (kitchen.nextCity && kitchen.nextCity.move <= kitchen.save.money) return true;
   if (UPGRADES.some((u) => (kitchen.upgradeCost(u.id) ?? Infinity) <= kitchen.save.money)) return true;
-  return RECIPES.some((r) => !kitchen.save.menu.includes(r.id) && r.unlock <= kitchen.save.money);
+  return RECIPES.some((r) => !kitchen.save.menu.includes(r.id) && kitchen.recipeCost(r) <= kitchen.save.money);
+}
+
+/** Takes away the old ovens and cars, before a new kitchen is drawn. */
+function clearRoom() {
+  $('#ovens').replaceChildren();
+  $('#road').querySelectorAll('.car').forEach((c) => c.remove());
+}
+
+let questKey = '';
+function renderQuest() {
+  const q = kitchen.save.quest ?? kitchen.newQuest();
+  const key = `${JSON.stringify(q)}${kitchen.rushing}`;
+  if (key === questKey) return;
+  questKey = key;
+  const what =
+    q.kind === 'recipe' ? `Sell ${q.need} ${recipe(q.recipe!).name} pizzas` : q.kind === 'deliver' ? `Deliver ${q.need} pizzas` : q.kind === 'happy' ? `Serve ${q.need} people before they get grumpy` : `Serve ${q.need} pizzas`;
+  $('#quest').hidden = kitchen.rushing;
+  $('#quest').innerHTML = `<span>🎯 ${esc(what)} <b>${q.have}/${q.need}</b></span><span>+${money(q.pay)}</span><i style="width:${(q.have / q.need) * 100}%"></i>`;
 }
 
 let upCard: { el: HTMLElement; draw: () => void } | null = null;
@@ -331,6 +354,13 @@ function upgradesCard() {
   const draw = () => {
     $('.cash', wrap).textContent = money(kitchen.save.money);
     const rows: string[] = [];
+    const n = kitchen.nextCity;
+    if (n)
+      rows.push(`<button type="button" class="item move" data-move="1" ${n.move > kitchen.save.money ? 'disabled' : ''}>
+        <span class="icon">${n.icon}</span>
+        <span class="text"><b>Open a shop in ${n.name}</b><small>${n.note} You start with an empty kitchen there, but every pizza sells for 4 times as much.</small></span>
+        <span class="price">${money(n.move)}</span>
+      </button>`);
     for (const u of UPGRADES) {
       const lvl = kitchen.level[u.id];
       const cost = kitchen.upgradeCost(u.id);
@@ -344,10 +374,10 @@ function upgradesCard() {
     rows.push(`<h3>New pizzas <small>more toppings, more money</small></h3>`);
     for (const r of RECIPES) {
       if (kitchen.save.menu.includes(r.id)) continue;
-      rows.push(`<button type="button" class="item" data-r="${r.id}" ${r.unlock > kitchen.save.money ? 'disabled' : ''}>
-        <span class="icon">${pizzaSvg(r.toppings)}</span>
+      rows.push(`<button type="button" class="item" data-r="${r.id}" ${kitchen.recipeCost(r) > kitchen.save.money ? 'disabled' : ''}>
+        <span class="icon">${pizzaPicture(r.toppings)}</span>
         <span class="text"><b>${esc(r.name)}</b><small>Sells for ${money(r.price * kitchen.priceBoost)}</small></span>
-        <span class="price">${money(r.unlock)}</span>
+        <span class="price">${money(kitchen.recipeCost(r))}</span>
       </button>`);
     }
     if (kitchen.save.menu.length === RECIPES.length) rows.push(`<p class="small">Every pizza is on your menu! 🎉</p>`);
@@ -361,7 +391,17 @@ function upgradesCard() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.item');
     if (!b || b.disabled) return;
     let ok = false;
-    if (b.dataset.u) {
+    if (b.dataset.move) {
+      const n = kitchen.nextCity!;
+      if (!confirm(`Move to ${n.name}? You leave this kitchen behind and start a bigger business there.`)) return;
+      ok = kitchen.moveOn();
+      if (ok) {
+        selected = null;
+        clearRoom();
+        close();
+        toast(`${n.icon} Welcome to ${n.name}! Shop ${kitchen.save.city + 1} of ${CITIES.length}.`);
+      }
+    } else if (b.dataset.u) {
       const u = UPGRADES.find((x) => x.id === b.dataset.u)!;
       ok = kitchen.buyUpgrade(u.id);
       if (ok) toast(`${u.icon} ${u.name}!`);
@@ -383,8 +423,7 @@ function upgradesCard() {
     kitchen.orders = [];
     kitchen.clearTable();
     kitchen.sync();
-    $('#ovens').replaceChildren();
-    $('#road').querySelectorAll('.car').forEach((c) => c.remove());
+    clearRoom();
     store(kitchen.save);
     close();
     renderAll();
@@ -414,6 +453,9 @@ function handle(events: Event[]) {
       const t = document.querySelector(`.ticket[data-id="${ev.order.id}"]`) ?? $('#money');
       popAt(t, `+${money(ev.coins)}${ev.tip ? ' 😋' : ''}`, 'coin');
       if (ev.order.delivery) popAt($('#road .end'), '😋');
+    } else if (ev.k === 'quest') {
+      sfx.buy();
+      toast(`🎯 Goal reached! +${money(ev.pay)}`);
     } else if (ev.k === 'left') {
       sfx.sad();
       toast(`😢 ${ev.order.name} got tired of waiting and left.`);
@@ -423,15 +465,18 @@ function handle(events: Event[]) {
     } else if (ev.k === 'ready') {
       sfx.ding();
     } else if (ev.k === 'new') {
-      if (kitchen.orders.length === 1) sfx.beep();
+      if (ev.order.critic) toast('⭐ A food critic is here! They pay 5 times as much, so be quick!');
+      if (kitchen.orders.length === 1 || ev.order.critic) sfx.beep();
     }
   }
 }
 
 function renderAll() {
   $('#money').textContent = money(kitchen.save.money);
-  $('#shop-size').textContent = `${kitchen.shopName} · ${kitchen.save.served.toLocaleString('en-US')} pizzas served`;
+  $('#shop-size').textContent = `${kitchen.shopName}, ${kitchen.city.name} · ${kitchen.save.served.toLocaleString('en-US')} pizzas served`;
   ($('#up-btn .dot') as HTMLElement).hidden = !affordable();
+  if ($('#town').textContent !== kitchen.city.icon) $('#town').textContent = kitchen.city.icon;
+  renderQuest();
   renderOrders();
   renderTable();
   renderOvens();
@@ -821,7 +866,7 @@ const title = document.createElement('div');
 title.id = 'title';
 title.className = 'title';
 title.innerHTML = `
-  <div class="logo">${pizzaSvg(['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper'])}<span class="scoot">🛵</span></div>
+  <div class="logo">${pizzaPicture(['sauce', 'cheese', 'pepperoni', 'mushroom', 'pepper'])}<span class="scoot">🛵</span></div>
   <h1>Pizza<br/>Rush</h1>
   <p class="tag">Make pizzas, bake them, deliver them. Get a bigger oven and a fleet of scooters!</p>
   <label class="name">Name your pizza shop <input maxlength="20" autocomplete="off" /></label>
@@ -950,3 +995,6 @@ document.addEventListener('visibilitychange', persist);
 
 // For checking the game from a script.
 (window as unknown as { __kitchen: Kitchen }).__kitchen = kitchen;
+
+// every emoji on the page becomes a painting
+realize();

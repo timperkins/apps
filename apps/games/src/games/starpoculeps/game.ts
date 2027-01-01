@@ -1,6 +1,6 @@
 // Starpoculeps rules: no DOM here, so the numbers can be checked headless.
 import {
-  AWAY_MAX, AWAY_SHARE, BREAK_BONUS, CLICK_UPS, COMET_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
+  AWAY_MAX, AWAY_SHARE, BASE_IDLE, BREAK_BONUS, CLICK_UPS, COMET_UPS, GOLDEN, GROWTH, MACHINES, ROCK_HP, SECTORS, STARDUST_BONUS,
   UP_AT, UP_COST, UP_NAMES, WARP_MIN, stardustFor,
 } from './data';
 
@@ -24,6 +24,10 @@ export interface Save {
   won: boolean;
   golden: boolean;
   hp: number;
+  /** Your Blast Run ship: the level of each part (see PARTS in run.ts), and dragons beaten. Warping keeps them. */
+  parts: number[];
+  dragons: number;
+  bestRun: number;
   /** Date.now() when saved, for money while you were away. */
   at: number;
 }
@@ -59,7 +63,7 @@ export const UPGRADES: Upgrade[] = [
 export function fresh(): Save {
   return {
     v: 1, money: 0, run: 0, ever: 0, taps: 0, rocks: 0, comets: 0, owned: MACHINES.map(() => 0), ups: [], sector: 0,
-    stardust: 0, warps: 0, time: 0, won: false, golden: false, hp: ROCK_HP, at: Date.now(),
+    stardust: 0, warps: 0, time: 0, won: false, golden: false, hp: ROCK_HP, parts: [0, 0, 0, 0, 0], dragons: 0, bestRun: 0, at: Date.now(),
   };
 }
 
@@ -83,15 +87,26 @@ export function clean(d: Partial<Save> | null | undefined): Save {
   s.won = !!d.won;
   s.golden = !!d.golden;
   s.hp = Math.min(ROCK_HP, Math.max(1, Math.floor(num(d.hp, ROCK_HP))));
+  if (Array.isArray(d.parts)) s.parts = s.parts.map((_, i) => Math.min(5, Math.floor(num(d.parts![i]))));
+  s.dragons = Math.floor(num(d.dragons));
+  s.bestRun = Math.floor(num(d.bestRun));
   s.at = num(d.at, Date.now());
   return s;
 }
 
 export const has = (s: Save, id: string) => s.ups.includes(id);
 
-/** Everything-multiplier: sectors, Stardust, the Golden Asteroid, and a comet frenzy. */
+/** Each ship part level adds this much to everything you make. */
+export const PART_BONUS = 0.1;
+export const partLevels = (s: Save) => s.parts.reduce((a, b) => a + b, 0);
+/** What one gem from a Blast Run is worth. */
+export const gemValue = (s: Save) => Math.max(rate(s) * 1.2, tapValue(s) * 2);
+/** The bonus for beating the dragon. */
+export const dragonValue = (s: Save) => Math.max(rate(s) * 300, tapValue(s) * 150);
+
+/** Everything-multiplier: ship parts, sectors, Stardust, the Golden Asteroid, and a comet frenzy. */
 export function globalMult(s: Save, frenzy = 1) {
-  return 2 ** s.sector * (1 + STARDUST_BONUS * s.stardust) * (s.golden ? 3 : 1) * frenzy;
+  return 2 ** s.sector * (1 + STARDUST_BONUS * s.stardust) * (s.golden ? 3 : 1) * (1 + PART_BONUS * partLevels(s)) * frenzy;
 }
 
 /** $ per second one of machine m makes right now. */
@@ -100,11 +115,15 @@ export function machineRate(s: Save, m: number, frenzy = 1) {
   return MACHINES[m].rate * 2 ** doubles * globalMult(s, frenzy);
 }
 
-export function rate(s: Save, frenzy = 1) {
+/** $ per second from your machines. */
+export function fleetRate(s: Save, frenzy = 1) {
   let r = 0;
   for (let m = 0; m < MACHINES.length; m++) if (s.owned[m]) r += s.owned[m] * machineRate(s, m, frenzy);
   return r;
 }
+
+/** All $ per second: the asteroid always sheds a little by itself. */
+export const rate = (s: Save, frenzy = 1) => BASE_IDLE * globalMult(s, frenzy) + fleetRate(s, frenzy);
 
 export function tapValue(s: Save, frenzy = 1, tapBoost = 1) {
   let base = 1, pct = 0;
@@ -238,5 +257,5 @@ export function warp(s: Save) {
 export function awayEarnings(s: Save, now = Date.now()) {
   const secs = Math.min(AWAY_MAX, Math.max(0, (now - s.at) / 1000));
   if (secs < 30) return { secs: 0, amt: 0 };
-  return { secs, amt: rate(s) * secs * AWAY_SHARE };
+  return { secs, amt: fleetRate(s) * secs * AWAY_SHARE };
 }

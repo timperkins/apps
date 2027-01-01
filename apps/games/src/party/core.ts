@@ -10,10 +10,11 @@
 // Games that can host and join by themselves are in PARTY_WIRED (link.ts). Every other game, one-player games
 // included, is played as a **Party Race**: everyone plays their own copy at the same time, sees the others'
 // screens live in little windows, and races on a scoreboard for 5-minute rounds.
-import { joinRoom, openRoom, randomCode, cleanCode, type Host, type Link } from '../games/coop/net';
+import { currentRoom, joinRoom, openRoom, randomCode, cleanCode, type Host, type Link } from '../games/coop/net';
 import { GAMES } from '../games/registry';
 import { DEFAULT_LOOK, avatarArt, backgroundCss, pixelAvatar, pixelBg, type PartyLook } from './avatars';
 import { PARTY_WIRED, registerHooks, setPartyState, setTicket } from './link';
+import { setPresence } from '../hub/presence';
 import './party.css';
 
 export const PREFIX = 'trom-party-';
@@ -22,6 +23,9 @@ const SESSION_KEY = 'party.session';
 const LOOK_KEY = 'party.look';
 const ID_KEY = 'party.id';
 const SESSION_HOURS = 6;
+// Joined from the 32123 list (Tim: "if one person goes in a game it should pull the other people"):
+// nobody is asked, everyone just goes along to whatever game someone opens.
+const PULL_KEY = 'party.pull';
 /** 5-minute race rounds (?partyrace=20 in the address makes them shorter, for testing). */
 export const RACE_SECONDS = Number(new URLSearchParams(location.search).get('partyrace')) || 300;
 const PIXEL_MAX = 250_000;
@@ -48,6 +52,7 @@ type Msg =
   | { t: 'score'; from?: string; game: string; label: string; v: number; best: boolean }
   | { t: 'thumb'; from?: string; game: string; img: string }
   | { t: 'emote'; from?: string; e: string }
+  | { t: 'chat'; from?: string; text: string }
   | { t: 'bye'; from?: string }
   | { t: 'closed' };
 
@@ -68,6 +73,24 @@ let reconnecting = false;
 const members = new Map<string, Member>();
 const pixels = new Map<string, { pa: string; pb: string }>();
 let where: string | null = null;
+let pull = (() => { try { return localStorage.getItem(PULL_KEY) === '1'; } catch { return false; } })();
+
+/** Pull mode: go along to every game someone in the Party opens, without being asked. */
+export function setPull(on: boolean) {
+  pull = on;
+  try { if (on) localStorage.setItem(PULL_KEY, '1'); else localStorage.removeItem(PULL_KEY); } catch { /* private mode */ }
+  drawChat();
+}
+
+/**
+ * Someone just joined me from the 32123 list: if I'm in a game, ask everyone along right now
+ * (Tim: "it pulls you into their game if they are in one"), into my room when the game has one.
+ */
+export function bringToMyGame() {
+  if (!role || !where) return;
+  const r = currentRoom();
+  startMine(where, r?.code);
+}
 const listeners = new Set<() => void>();
 
 const myId = (() => {
@@ -86,7 +109,7 @@ export const hasName = () => !!myLook().name.trim();
 const esc = (t: string) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const title = (id: string | null) => (id ? GAMES.find((g) => g.id === id)?.title ?? id : '');
 const nameOf = (id: string) => members.get(id)?.look.name || 'Someone';
-const changed = () => { for (const l of listeners) l(); drawBar(); };
+const changed = () => { for (const l of listeners) l(); drawBar(); drawChat(); };
 
 export function onChange(cb: () => void) { listeners.add(cb); return () => listeners.delete(cb); }
 export const state = () => ({ role, code, phase, members: [...members.values()], me: myId, connected: role !== null, reconnecting });
@@ -156,6 +179,11 @@ function fromMember(from: string, m: Msg) {
     case 'invite': case 'roundover': case 'end': case 'emote':
       broadcast({ ...m, from });
       break;
+    case 'chat': {
+      const text = String(m.text ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, CHAT_MAX);
+      if (text) broadcast({ t: 'chat', from, text });
+      break;
+    }
     case 'score': case 'thumb': {
       const game = m.game;
       if (m.t === 'thumb' && (typeof m.img !== 'string' || m.img.length > 20000)) return;
@@ -239,6 +267,7 @@ function onMsg(m: Msg) {
     case 'score': gotScore(m.from!, m.game, m.label, m.v, m.best); break;
     case 'thumb': if (m.from !== myId && m.game === where) { thumbs.set(m.from!, m.img); drawRace(); } break;
     case 'emote': showEmote(m.from!, m.e); break;
+    case 'chat': showChat(m.from!, m.text); break;
     // the leader closed the Party: members hear it right away instead of waiting for the link to time out
     case 'closed': if (role === 'member') { toast('The leader ended the Party.'); leave(false); } break;
   }
@@ -257,6 +286,7 @@ function becomeActive(r: 'leader' | 'member', c: string) {
   code = c;
   leaving = false;
   setPartyState(true, myLook().name || null);
+  setPresence({ party: c });
   saveSession();
   startHooks();
   changed();
@@ -354,6 +384,8 @@ export function leave(tell = true) {
   race = null;
   thumbs.clear();
   saveSession();
+  setPull(false);
+  setPresence({ party: '' });
   setPartyState(false, null);
   stopHooks();
   closeInvite();
@@ -405,8 +437,10 @@ function onRoute(game: string | null) {
   const accepted = acceptedGame === where;
   acceptedGame = null;
   // before the leader presses Choose, opening a game is just playing it: no hosting, no invites
-  if (where && !accepted && phase !== 'choose') setTicket(where, null);
-  if (!where || !role || accepted || phase !== 'choose') { drawRace(); return; }
+  // (a Party made from the 32123 list is always choosing)
+  const choosing = phase === 'choose' || pull;
+  if (where && !accepted && !choosing) setTicket(where, null);
+  if (!where || !role || accepted || !choosing) { drawRace(); return; }
   // I picked this game
   if (PARTY_WIRED.has(where)) {
     const g = where;
@@ -483,6 +517,12 @@ function showNext() {
   const inv = queue.shift()!;
   if (inv.game === where && inv.from !== myId && (inv.code ? false : race?.owner === inv.from)) return showNext();
   showing = inv;
+  if (pull) {
+    // pulled along: no question, straight into their game
+    toast(`Going with ${nameOf(inv.from)} to ${title(inv.game)}!`);
+    answer('yes');
+    return;
+  }
   const mem = members.get(inv.from);
   if (document.pointerLockElement) document.exitPointerLock();
   inviteEl = document.createElement('div');
@@ -700,6 +740,48 @@ function drawRace() {
         ${line ? `<small>${line}</small>` : ''}
       </div>`;
     }).join('') : ''}`;
+}
+
+// ---------- the tiny chat bar (Tim: "it adds a text bar (tiny) on top left corner of the screen") ----------
+
+const CHAT_MAX = 80;
+let chatEl: HTMLElement | null = null;
+
+/** Shows the bar while joined up from the 32123 list, on every screen, games included. */
+function drawChat() {
+  const on = !!role && pull;
+  if (!on) { chatEl?.remove(); chatEl = null; return; }
+  if (chatEl) return;
+  chatEl = document.createElement('div');
+  chatEl.className = 'pt-chat';
+  chatEl.innerHTML = `<form><input maxlength="${CHAT_MAX}" placeholder="💬" aria-label="Message your friends" autocomplete="off" enterkeyhint="send"></form><div class="pt-chat-lines"></div>`;
+  const form = chatEl.querySelector('form')!;
+  const input = form.querySelector('input')!;
+  // typing here never reaches the game
+  for (const type of ['keydown', 'keyup', 'keypress'] as const) chatEl.addEventListener(type, (e) => {
+    e.stopPropagation();
+    if (type === 'keydown' && (e as KeyboardEvent).key === 'Escape') input.blur();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (text) send({ t: 'chat', text: text.slice(0, CHAT_MAX) });
+    input.value = '';
+    input.blur();
+  });
+  document.body.appendChild(chatEl);
+}
+
+function showChat(from: string, text: string) {
+  drawChat();
+  const lines = chatEl?.querySelector('.pt-chat-lines');
+  if (!lines) return;
+  const el = document.createElement('div');
+  el.className = 'pt-chat-line';
+  el.innerHTML = `<b>${esc(from === myId ? 'You' : nameOf(from))}</b> ${esc(text)}`;
+  lines.appendChild(el);
+  while (lines.children.length > 4) lines.firstElementChild!.remove();
+  setTimeout(() => el.remove(), 8000);
 }
 
 let toastEl: HTMLElement | null = null;

@@ -1,4 +1,5 @@
 // Made-up Bombots sounds (Web Audio tones and noise), no files needed. Plus a little looping tune.
+import { ownMusic } from '../../hub/ownmusic';
 export type Sound =
   | 'launch'
   | 'wood'
@@ -175,16 +176,18 @@ const LEAD = [523, 0, 659, 784, 0, 659, 587, 0, 523, 0, 440, 523, 0, 587, 494, 0
 export function startMusic() {
   if (musicTimer || !ctx) return;
   musicStep = 0;
+  ownMusic(true);
   musicTimer = window.setInterval(() => {
     if (!ctx || muted) return;
     const i = musicStep++;
-    if (i % 2 === 0) tone(BASS[(i >> 2) % BASS.length], 0.2, 'triangle', 0.05);
+    if (i % 2 === 0) tone(BASS[(i >> 2) % BASS.length], 0.2, 'triangle', 0.17);
     const l = LEAD[i % LEAD.length];
-    if (l && (i >> 4) % 2 === 1) tone(l, 0.12, 'square', 0.018);
-    if (i % 4 === 2) noise(0.05, 0.03, 6000, 0, 'highpass');
+    if (l && (i >> 4) % 2 === 1) tone(l, 0.12, 'square', 0.06);
+    if (i % 4 === 2) noise(0.05, 0.07, 6000, 0, 'highpass');
   }, 160);
 }
 export function stopMusic() {
   if (musicTimer) clearInterval(musicTimer);
+  ownMusic(false);
   musicTimer = 0;
 }

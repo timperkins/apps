@@ -256,6 +256,21 @@ export function rating(score: number) {
   return { stars: 1, name: 'Noisy' };
 }
 
+/** A new tune every time that always sounds good: only notes that fit together, small steps, and it ends at home. */
+export function magicLines(rnd: () => number = Math.random): Line[] {
+  const good = [0, 1, 2, 4, 5, 7, 8, 9, 11]; // C D E G A, in two octaves
+  const phrase = (from: number) => {
+    let i = from;
+    return Array.from({ length: 8 }, (_, n) => {
+      if (n) i = Math.max(0, Math.min(good.length - 1, i + [-2, -1, -1, 0, 1, 1, 2][Math.floor(rnd() * 7)]));
+      return i;
+    });
+  };
+  const a = phrase(3 + Math.floor(rnd() * 3)), b = phrase(4 + Math.floor(rnd() * 3));
+  const tune = [...a, ...b, ...a, ...a.slice(0, 5), 1, 0, 0].map((i) => good[i]);
+  return [{ pts: tune.map((lane, i) => ({ x: BEAT * (2 + i), y: laneY(lane) })) }];
+}
+
 /** A made-up starter tune so there's something to ride on the first visit. */
 export function demoLines(): Line[] {
   // Lanes (0 = low C): two phrases that answer each other and come home to C.

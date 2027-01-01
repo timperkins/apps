@@ -335,3 +335,5 @@
 .pg-invite p { margin: 0 0 6px; max-width: 16em; }
 .pg-qr { border-radius: 8px; }
 .pg-bigcode { font: 900 30px ui-monospace, monospace; letter-spacing: 5px; color: #3a2660; }
+
+.pg-home h2 { text-align: center; }

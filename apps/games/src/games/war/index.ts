@@ -8,11 +8,13 @@ import QRCode from 'qrcode';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import { playerName, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
-  ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
-  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, RANKS, SWORDS, THEMES, TOWERS, UNITS, drillMult, extCost,
-  heroCost, lineUpCost, rankOf, rankXp, repairCost, towerSlots,
+  ACHIEVEMENTS, ARMORS, BANNERS, ARMY_MAX_TEXT, BARRACKS_COST, BARRACKS_MAX, REINFORCE_N, SMITH_STEP, barracksSpeed, reinforceCost, smithCost, CASTLE_COST, CASTLE_MAX, CASTLE_NAMES, CRY_CD, DIFFS, DRILL_COST, DRILL_MAX, EMBLEMS, EXT_INCOME,
+  HERO_MAX, HERO_STATS, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS, OVERTIME, SWORDS, THEMES, TOWERS, UNITS, short, spaceOf, type UnitDef, drillMult, extCost, extPrice, FLAGS,
+  heroCost, kindOf, lineUpCost, BANNER_ROWS, RANK_MAX, rankName, rankOf, rankXp, repairCost, towerSlots,
 } from './data';
 import { Host, baseAngle, basePos, unpackP, type Details, type Fx, type Phase, type Snap, type ToFriend, type ToHost } from './sim';
 import { Renderer, type Cam, type HeroV, type UnitV, type View } from './render';
@@ -23,8 +25,12 @@ const NAME_KEY = 'war-name';
 const SAVE_KEY = 'war-v1';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : String(Math.floor(n)));
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmt = short;
+/** Minis get a small picture. */
+const unitIcon = (d: UnitDef) => (d.mini ? `<span class="war-mini">${d.icon}</span>` : d.icon);
+/** Seconds between soldiers: 2.5, but 0.08 for the really quick ones. */
+const secs = (s: number) => (s < 1 ? s.toFixed(2) : s.toFixed(1));
+const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 interface Save { xp: number; wins: number; games: number; ach: string[]; banner: number; bestWin: number }
 function loadSave(): Save {
@@ -57,6 +63,7 @@ const game: GameModule = {
         <div class="war-side">
           <button data-a="charge" class="war-charge" title="Charge! (C)">⚔️<small></small></button>
           <button data-a="cry" class="war-cry" title="War cry (Q)">📯<small></small></button>
+          <button data-a="raid" class="war-raidbtn" title="Send a raid (R)">🚩<small>R</small></button>
           <button data-a="home" title="Look at your castle (H)">🏰</button>
           <button data-a="follow" title="Follow your hero (Space)">🤴</button>
           <button data-a="zin">＋</button><button data-a="zout">－</button>
@@ -70,6 +77,7 @@ const game: GameModule = {
           <div class="war-body"></div>
         </div>
         <div class="war-lobby"></div>
+        <div class="war-pop war-raid" hidden></div>
         <div class="war-pop war-invite" hidden></div>
         <div class="war-pop war-pause" hidden><div class="war-card"><h2>Menu</h2><p>The war keeps going while this is open.</p>
           <button class="war-go" data-a="resume">Keep playing</button><button class="war-ghost" data-a="leave">Leave the war</button></div></div>
@@ -82,7 +90,7 @@ const game: GameModule = {
     const ctx = canvas.getContext('2d')!;
     const screen = $('.war-screen'), play = $('.war-play');
     const goldEl = $('.war-gold'), midEl = $('.war-mid'), boardEl = $('.war-board'), toastsEl = $('.war-toasts'), bigEl = $('.war-big');
-    const panelEl = $('.war-panel'), bodyEl = $('.war-body'), lobbyEl = $('.war-lobby'), inviteEl = $('.war-invite'), pauseEl = $('.war-pause'), overEl = $('.war-over');
+    const panelEl = $('.war-panel'), bodyEl = $('.war-body'), lobbyEl = $('.war-lobby'), inviteEl = $('.war-invite'), raidEl = $('.war-raid'), pauseEl = $('.war-pause'), overEl = $('.war-over');
     const cryBtn = $<HTMLButtonElement>('.war-cry'), chargeBtn = $<HTMLButtonElement>('.war-charge');
     const touchMode = matchMedia('(pointer: coarse)').matches;
     el.classList.toggle('touch', touchMode);
@@ -91,7 +99,9 @@ const game: GameModule = {
     let save = loadSave();
     const store = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
     const rank = () => rankOf(save.xp);
-    if (BANNERS[save.banner]?.rank > rank()) save.banner = 0;
+    if (!BANNERS[save.banner] || BANNERS[save.banner].rank > rank()) save.banner = 0;
+    /** A locked banner you tapped to read about. */
+    let peek = -1;
 
     // ---------- session ----------
     let host: Host | null = null;
@@ -122,10 +132,11 @@ const game: GameModule = {
     function send(m: ToHost, fast = false) {
       if (host) {
         if (m.t === 'do') { const why = host.act(myId, m.a, m.n ?? 0); if (why && why !== 'Not now') { toast(why); tone(180, 0.12, 'square'); } else if (!why) tone(700, 0.08); }
+        else if (m.t === 'raid') { const why = host.raid(myId, m.to, m.c); if (why) { toast(why); tone(180, 0.12, 'square'); } else tone(520, 0.25, 'square'); }
         else if (m.t === 'mv') host.move(myId, m.x / 100, m.y / 100);
         else if (m.t === 'go') host.goTo(myId, m.x, m.y);
       } else if (friend) {
-        if (m.t === 'do') tone(700, 0.08);
+        if (m.t === 'do' || m.t === 'raid') tone(700, 0.08);
         if (fast) friend.sendFast(m); else friend.send(m);
       }
     }
@@ -147,18 +158,22 @@ const game: GameModule = {
       screen.hidden = false;
       save = loadSave();
       const r = rank(), next = rankXp(r + 1), cur = rankXp(r);
-      const pct = r >= RANKS.length - 1 ? 100 : Math.round(((save.xp - cur) / (next - cur)) * 100);
+      const pct = r >= RANK_MAX ? 100 : Math.round(((save.xp - cur) / (next - cur)) * 100);
+      const shown = BANNERS[peek] ?? BANNERS[save.banner] ?? BANNERS[0];
+      const bannerBtn = (i: number) => {
+        const b = BANNERS[i], locked = b.rank > r;
+        return `<button data-a="banner" data-n="${i}" class="${i === save.banner ? 'on' : ''}${locked ? ' locked' : ''}${b === shown ? ' shown' : ''}" title="${esc(`${b.name}: ${b.blurb}`)}" aria-label="${esc(b.name)}${locked ? ' (locked)' : ''}">${b.icon}</button>`;
+      };
       screen.innerHTML = `<div class="war-card war-menu">
         <button class="war-back" data-a="exit">← Games</button>
         <h1>⚔️ WAR ⚔️</h1>
         <p class="war-sub">Build your castle, buy gold extractors and lines of soldiers, and crush the red castles. Last castle standing wins!</p>
-        <div class="war-rank"><b>🎖️ ${RANKS[r]}</b><span>${save.wins} wins · ${save.games} wars</span><div class="war-xp"><i style="width:${pct}%"></i></div>
-          <small>${r >= RANKS.length - 1 ? 'Top rank!' : `${Math.floor(save.xp - cur)} / ${next - cur} XP to ${RANKS[r + 1]}`}</small></div>
+        <div class="war-rank"><b>🎖️ ${rankName(r)}</b><span>${save.wins} wins · ${save.games} wars</span><div class="war-xp"><i style="width:${pct}%"></i></div>
+          <small>${r >= RANK_MAX ? 'Top rank!' : `${Math.floor(save.xp - cur)} / ${next - cur} XP to ${rankName(r + 1)}`}</small></div>
         <label class="war-name">Your name <input maxlength="14" value="${esc(savedName)}" placeholder="Name" autocomplete="off"></label>
-        <div class="war-banners"><span>Banner</span>${BANNERS.map((b, i) => {
-          const locked = b.rank > r;
-          return `<button data-a="banner" data-n="${i}" class="${i === save.banner ? 'on' : ''}" ${locked ? 'disabled' : ''} title="${esc(`${b.name}: ${b.blurb}${locked ? ` (unlocks at ${RANKS[b.rank]})` : ''}`)}">${locked ? '🔒' : b.icon}</button>`;
-        }).join('')}<small>${BANNERS[save.banner].icon} <b>${BANNERS[save.banner].name}:</b> ${BANNERS[save.banner].blurb}</small></div>
+        <div class="war-banners"><div><span>Banner</span>${bannerBtn(0)}</div>
+          <div class="war-bannerrows">${Array.from({ length: BANNER_ROWS }, (_, row) => `<div><span>${row + 1}${['st', 'nd', 'rd'][row] ?? 'th'}</span>${BANNERS.map((b, i) => (b.row === row + 1 ? bannerBtn(i) : '')).join('')}</div>`).join('')}</div>
+          <small>${shown.icon} <b>${shown.name}:</b> ${shown.blurb}${shown.rank > r ? ` 🔒 Get to ${rankName(shown.rank)} to unlock it.` : ''}</small></div>
         <div class="war-row"><button class="war-go" data-a="bots">Play bots<small>You vs 1 to 4 bots</small></button><button class="war-go blue" data-a="host">Host online<small>Friends join by QR code</small></button></div>
         <label class="war-check"><input type="checkbox" data-a="public" checked> Show my war in the online list</label>
         <form class="war-join"><input class="war-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(cleanCode(urlCode ?? ''))}"><button type="submit">Join</button></form>
@@ -168,9 +183,10 @@ const game: GameModule = {
           <div class="war-achs">${ACHIEVEMENTS.map((a) => `<div class="${save.ach.includes(a.key) ? 'got' : ''}"><span>${save.ach.includes(a.key) ? a.icon : '❔'}</span><b>${a.name}</b><small>${a.blurb}</small></div>`).join('')}</div>
         </details>
         <details class="war-how"><summary>How to play</summary>
-          <p>⛏️ <b>Extractors</b> dig gold. Buy as many as you like (each one costs a little more).</p>
+          <p>⛏️ <b>Extractors</b> dig gold. Buy as many as you like (each one costs 1% more).</p>
           <p>⚔️ <b>Soldier lines</b>: each line sends out a soldier every few seconds, forever. Dwarves come fast, giants take a while. Upgrade a line to make soldiers faster and stronger. Soldiers wait at your flag and ⚔️ <b>charge</b> together; charge early, or hold them home to defend.</p>
-          <p>🏰 Grow your <b>castle</b> to unlock mages, knights, assassins, giants and dragons, more tower spots, and stronger towers: crossbow → ballista → cannon → tesla coil → rail gun.</p>
+          <p>🚩 <b>Raids</b>: pick a castle, pick which soldiers go and how many, and send them. Everyone else stays home.</p>
+          <p>🏰 Grow your <b>castle</b> to unlock mages, 💚 menders, knights, assassins, giants and dragons, more tower spots, and stronger towers: crossbow → ballista → cannon → tesla coil → rail gun.</p>
           <p>🤴 You're the <b>hero</b>. ${touchMode ? 'Tap the ground to walk there' : 'WASD or arrows to walk, or click the ground'}. You fight whatever is near. Buy a horse, armor, a better sword and training. 📯 War cry (Q) makes your soldiers nearby stronger.</p>
           <p>Watch out for 💰 gold rushes, 🎁 treasure chests, ☄️ meteors and the 👹 Ogre King!</p>
         </details>
@@ -194,7 +210,13 @@ const game: GameModule = {
         const a = b?.dataset.a;
         if (a === 'exit') onExit();
         else if (a === 'refresh') void refreshOnline();
-        else if (a === 'banner') { save.banner = Number(b!.dataset.n) || 0; store(); showMenu(); }
+        else if (a === 'banner') {
+          // a locked one just says what it does and when you get it
+          const i = Number(b!.dataset.n) || 0, top = screen.scrollTop, card = screen.querySelector('.war-card')!.scrollTop;
+          if (BANNERS[i].rank <= rank()) { save.banner = i; store(); peek = -1; } else peek = i;
+          showMenu();
+          screen.scrollTop = top; screen.querySelector('.war-card')!.scrollTop = card;
+        }
         else if (a === 'bots' && !busy) void startHost(name(), false, true);
         else if (a === 'host' && !busy) {
           busy = true; say('Making a code…');
@@ -274,6 +296,7 @@ const game: GameModule = {
           if (m.t === 'mv') host.move(id, Number(m.x) / 100 || 0, Number(m.y) / 100 || 0);
           else if (m.t === 'go') host.goTo(id, Number(m.x), Number(m.y));
           else if (m.t === 'do') host.act(id, String(m.a), Number(m.n) || 0);
+          else if (m.t === 'raid') host.raid(id, Number(m.to), Array.isArray(m.c) ? m.c : []);
           else if (m.t === 'hello') host.rename(id, String(m.name ?? ''), Number(m.banner) || 0);
         });
         if (pub) stopListing = listMe(code, `${name}'s war`, () => host?.humans().length ?? 1);
@@ -335,7 +358,7 @@ const game: GameModule = {
     function onPhase(prev: Phase) {
       overEl.hidden = true;
       if (phase === 'count') { renderer.clear(); big('3', 0.9); tone(440, 0.2); follow = true; }
-      if (phase === 'war' && prev === 'count') { big('⚔️ WAR! ⚔️', 1.4); tone(880, 0.35, 'square'); panelKey = ''; }
+      if (phase === 'war' && prev === 'count') { big('⚔️ WAR! ⚔️', 1.4); tone(880, 0.35, 'square'); panelKey = ''; if (takeBoost('cash')) send({ t: 'do', a: 'boost' }); }
       if (phase === 'end' && prev === 'war') warOver();
       if (phase === 'lobby') { lobbyKey = ''; panelKey = ''; }
     }
@@ -357,6 +380,7 @@ const game: GameModule = {
       if (won) save.wins++;
       store();
       recordStat(GAME_ID, 'Wars played');
+      roundOver(won, bots ? det.set.diff : 0);
       if (won) recordStat(GAME_ID, 'Wars won');
       if (p.kills) recordStat(GAME_ID, 'Soldiers defeated', p.kills);
       if (p.castles) recordStat(GAME_ID, 'Castles destroyed', p.castles);
@@ -372,8 +396,8 @@ const game: GameModule = {
       overEl.innerHTML = `<div class="war-card war-end">
         <h2>${won ? '👑 Victory! 👑' : `Defeated · ${place}${['st', 'nd', 'rd'][place - 1] ?? 'th'} place`}</h2>
         <div class="war-places">${order.map((q, i) => `<div class="${q.id === myId ? 'me' : ''}"><b>${i + 1}.</b> ${EMBLEMS[q.emblem]} ${esc(q.name)}<span>💀 ${q.kills} · 🏰 ${q.castles}</span></div>`).join('')}</div>
-        <p class="war-xpgain">+${xp} XP${after > before ? ` · <b>Rank up: ${RANKS[after]}!</b>` : ''}</p>
-        ${after > before && BANNERS.some((b) => b.rank === after) ? `<p>New banner unlocked: ${BANNERS.filter((b) => b.rank === after).map((b) => `${b.icon} ${b.name}`).join(', ')}</p>` : ''}
+        <p class="war-xpgain">+${xp} XP${after > before ? ` · <b>Rank up: ${rankName(after)}!</b>` : ''}</p>
+        ${after > before && BANNERS.some((b) => b.rank > before && b.rank <= after) ? `<p>New banner unlocked: ${BANNERS.filter((b) => b.rank > before && b.rank <= after).map((b) => `${b.icon} ${b.name}`).join(', ')}</p>` : ''}
         <p class="war-wait">${host ? 'Back to the lobby soon…' : 'Waiting for the host…'}</p>
         <button class="war-go" data-a="close-over">OK</button></div>`;
       tone(won ? 660 : 220, 0.6);
@@ -397,7 +421,7 @@ const game: GameModule = {
       if (p.ext >= 20) unlock('ext-20');
       if (p.ext >= 50) unlock('ext-50');
       if (p.towers.includes(4)) unlock('rail');
-      if (p.lines.some(([k]) => UNITS[k].key === 'dragon')) unlock('dragon');
+      if (p.lines.some(([k]) => kindOf(UNITS[k]) === 'dragon')) unlock('dragon');
       if (p.heroLv[2] >= 5) unlock('griffin');
       if (p.lvl >= 5) unlock('citadel');
       if (p.kills >= 500) unlock('kills-500');
@@ -476,6 +500,7 @@ const game: GameModule = {
       }
       lobbyPanel();
       buildPanel();
+      raidPanel();
     }
 
     // ---------- the build panel ----------
@@ -496,14 +521,16 @@ const game: GameModule = {
         let h = '';
         if (tab === 'gold') {
           const per = EXT_INCOME * drillMult(p.drill);
-          h += it('ext', 0, '⛏️', `Extractor <em>×${p.ext}</em>`, `+${per.toFixed(1)} gold a second each`, Math.round(extCost(p.ext) * (p.banner === 2 ? 0.9 : 1)));
-          h += it('drill', 0, '🔩', `Better drills <em>${p.drill}/${DRILL_MAX}</em>`, `Every extractor digs ${Math.round(35)}% more`, p.drill < DRILL_MAX ? DRILL_COST[p.drill] : null);
+          h += it('ext', 0, '⛏️', `Extractor <em>×${p.ext}</em>`, `+${per.toFixed(1)} gold a second each`, extPrice(p.ext, p.banner));
+          h += it('ext', 10, '⛏️', '10 extractors', `+${(per * 10).toFixed(1)} gold a second`, extPrice(p.ext, p.banner, 10));
+          h += it('drill', 0, '🔩', `Better drills <em>${p.drill}/${DRILL_MAX}</em>`, `Every extractor digs 35% more`, p.drill < DRILL_MAX ? DRILL_COST[p.drill] : null);
           h += `<p class="war-note">Gold: ${s.inc.toFixed(1)} a second. Extractors pay for themselves in about ${Math.round(extCost(p.ext) / per)} seconds.</p>`;
         } else if (tab === 'army') {
-          h += `<div class="war-armybar"><span>🪖 Army <b class="war-armycount"></b></span><button data-a="charge">⚔️ Charge now</button><button data-a="hold" class="${p.hold ? 'on' : ''}">${p.hold ? '🛡️ Holding home' : '🛡️ Hold'}</button></div>`;
-          h += `<p class="war-note">Soldiers wait at your flag and charge together ${p.hold ? 'when you press Charge' : 'every 22 seconds'}. Hold keeps them home to defend.</p>`;
+          h += `<div class="war-armysize">🪖 Army <b class="war-armycount"></b></div><div class="war-armybar"><button data-a="charge">⚔️ Charge now</button><button data-a="hold" class="${p.hold ? 'on' : ''}">${p.hold ? '🛡️ Holding home' : '🛡️ Hold'}</button></div>`;
+          h += '<div class="war-armybar"><button data-a="raid" class="war-wide">🚩 Send a raid…</button><button data-a="recall">🏠 Call raiders back</button></div>';
+          h += `<p class="war-note">Soldiers wait at your flag and charge together ${p.hold ? 'when you press Charge' : 'every 22 seconds'}. Hold keeps them home to defend. A raid sends just the soldiers you pick to the castle you pick.</p>`;
           h += '<div class="war-sec">Buy a new line</div>';
-          h += UNITS.map((d, k) => it('line', k, d.icon, d.name, `Every ${d.every}s · ${d.blurb}`, d.cost, '', d.castle > p.lvl ? `Castle ${d.castle}` : '')).join('');
+          h += UNITS.map((d, k) => it('line', k, unitIcon(d), d.name, `Every ${Number(d.every.toFixed(2))}s · ${d.blurb}`, d.cost, '', d.castle > p.lvl ? `Castle ${d.castle}` : '')).join('');
           h += '<div class="war-sec">Make the whole army better</div>';
           h += it('smithW', 0, '⚒️', `Blacksmith: weapons <em>lv ${p.smithW}</em>`, `Every soldier hits ${Math.round(SMITH_STEP * 100)}% harder`, smithCost(p.smithW));
           h += it('smithA', 0, '🛡️', `Blacksmith: armor <em>lv ${p.smithA}</em>`, `New soldiers get ${Math.round(SMITH_STEP * 100)}% more health`, smithCost(p.smithA));
@@ -513,7 +540,7 @@ const game: GameModule = {
             h += `<div class="war-sec">Your lines (${p.lines.length})</div>`;
             h += p.lines.map(([k, l], i) => {
               const d = UNITS[k];
-              return it('lineup', i, d.icon, `${d.name} line <em>${'★'.repeat(l)}${'☆'.repeat(LINE_MAX - l)}</em>`, `One every ${(d.every * LINE_SPEED[l - 1]).toFixed(1)}s${l < LINE_MAX ? ` → ${(d.every * LINE_SPEED[l]).toFixed(1)}s, +20% strength` : ''}`, l < LINE_MAX ? lineUpCost(k, l) : null);
+              return it('lineup', i, unitIcon(d), `${d.name} line <em>${'★'.repeat(l)}${'☆'.repeat(LINE_MAX - l)}</em>`, `One every ${secs(d.every * LINE_SPEED[l - 1])}s${l < LINE_MAX ? ` → ${secs(d.every * LINE_SPEED[l])}s, +20% strength` : ''}`, l < LINE_MAX ? lineUpCost(k, l) : null);
             }).join('');
           }
         } else if (tab === 'castle') {
@@ -542,8 +569,8 @@ const game: GameModule = {
       const ac = bodyEl.querySelector<HTMLElement>('.war-armycount');
       if (ac && snap) {
         let n = 0;
-        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += Math.max(1, snap.U[i + 4] >> 3);
-        ac.textContent = `${n.toLocaleString()} / ${ARMY_MAX.toLocaleString()}`;
+        for (let i = 2; i + 4 < snap.U.length; i += 7) if (snap.U[i] === myId) n += spaceOf(snap.U[i - 1], Math.max(1, Math.floor(snap.U[i + 4] / FLAGS)));
+        ac.textContent = `${Math.ceil(n - 1e-6).toLocaleString()} / ${ARMY_MAX_TEXT}`;
       }
     }
     panelEl.addEventListener('click', (e) => {
@@ -551,7 +578,88 @@ const game: GameModule = {
       if (!b) return;
       if (b.dataset.tab) { tab = b.dataset.tab as Tab; panelKey = ''; panelEl.classList.remove('folded'); return; }
       if (b.dataset.a === 'fold') { panelEl.classList.toggle('folded'); return; }
+      if (b.dataset.a === 'raid') { openRaid(); return; }
       if (b.dataset.a) send({ t: 'do', a: b.dataset.a, n: Number(b.dataset.n) || 0 });
+    });
+
+    // ---------- raids: pick a castle, pick soldiers, send them ----------
+    let raidTo = -1, raidKey = '';
+    const raidPick = new Map<number, number>();
+    /** Soldiers you could send (everyone who isn't on a raid), by kind. */
+    function raidHave() {
+      const have = UNITS.map(() => 0);
+      if (snap) for (let i = 0; i + 6 < snap.U.length; i += 7) if (snap.U[i + 2] === myId && !(snap.U[i + 6] & 8)) have[snap.U[i + 1]] += Math.max(1, Math.floor(snap.U[i + 6] / FLAGS));
+      return have;
+    }
+    function openRaid() {
+      const p = me();
+      if (phase !== 'war' || !p?.alive || p.watching) return;
+      raidPick.clear();
+      raidTo = p.target;
+      raidKey = '';
+      raidEl.hidden = false;
+      raidPanel();
+    }
+    function closeRaid() { raidEl.hidden = true; raidEl.innerHTML = ''; }
+    function raidPanel() {
+      if (raidEl.hidden) return;
+      const p = me();
+      if (phase !== 'war' || !det || !snap || !p?.alive) { closeRaid(); return; }
+      const foes = det.players.filter((q) => q.id !== myId && q.alive && !q.watching);
+      if (!foes.some((q) => q.id === raidTo)) raidTo = foes.length === 1 ? foes[0].id : -1;
+      const have = raidHave(), kinds = UNITS.map((_, k) => k).filter((k) => have[k] > 0 || raidPick.has(k));
+      const key = JSON.stringify([foes.map((q) => [q.id, q.name]), kinds]);
+      if (key !== raidKey) {
+        raidKey = key;
+        const top = raidEl.querySelector('.war-raidrows')?.scrollTop ?? 0;
+        raidEl.innerHTML = `<div class="war-card war-raidcard"><h2>🚩 Send a raid</h2>
+          <div class="war-sec">Which castle?</div>
+          <div class="war-foes">${foes.map((q) => `<button data-foe="${q.id}">${EMBLEMS[q.emblem]} ${esc(q.name)}<i><em></em></i></button>`).join('')}</div>
+          <div class="war-sec">Who goes?</div>
+          <div class="war-raidrows">${kinds.length ? kinds.map((k) => `<div class="war-raidrow" data-k="${k}"><span class="ic">${unitIcon(UNITS[k])}</span><b>${UNITS[k].name}</b><small></small>
+            <button data-step="-1" aria-label="Fewer">−</button><input type="range" min="0" step="1" aria-label="How many ${UNITS[k].name}s"><button data-step="1" aria-label="More">+</button><button data-step="all">All</button></div>`).join('') : '<p>You have no soldiers yet. Buy a line first!</p>'}</div>
+          <button class="war-go" data-raid="send"></button>
+          <p class="war-note">Everyone else stays home on Hold. Raiders come back when that castle falls.</p>
+          <button class="war-ghost" data-raid="close">Cancel</button></div>`;
+        raidEl.querySelector('.war-raidrows')!.scrollTop = top;
+      }
+      for (const b of raidEl.querySelectorAll<HTMLElement>('[data-foe]')) {
+        const id = Number(b.dataset.foe), a = snap.P.find((x) => x[0] === id), q = foes.find((x) => x.id === id);
+        b.classList.toggle('on', id === raidTo);
+        b.querySelector('em')!.style.width = `${a && q ? Math.max(0, Math.min(100, (a[3] / q.max) * 100)) : 0}%`;
+      }
+      let total = 0;
+      for (const r of raidEl.querySelectorAll<HTMLElement>('.war-raidrow')) {
+        const k = Number(r.dataset.k), n = Math.min(raidPick.get(k) ?? 0, have[k]), inp = r.querySelector('input')!;
+        total += n;
+        inp.max = String(have[k]); inp.value = String(n);
+        r.querySelector('small')!.textContent = `${short(n)} of ${short(have[k])}`;
+      }
+      const go = raidEl.querySelector<HTMLButtonElement>('[data-raid="send"]')!, foe = foes.find((q) => q.id === raidTo);
+      go.disabled = !total || !foe;
+      go.textContent = !foe ? 'Pick a castle' : !total ? 'Pick some soldiers' : `Send ${short(total)} to raid ${foe.name}`;
+    }
+    raidEl.addEventListener('input', (e) => {
+      const inp = e.target as HTMLInputElement, k = Number(inp.closest<HTMLElement>('.war-raidrow')?.dataset.k);
+      raidPick.set(k, Number(inp.value));
+      raidPanel();
+    });
+    raidEl.addEventListener('click', (e) => {
+      if (e.target === raidEl) { closeRaid(); return; }
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!b) return;
+      if (b.dataset.foe) raidTo = Number(b.dataset.foe);
+      else if (b.dataset.step) {
+        const k = Number(b.closest<HTMLElement>('.war-raidrow')!.dataset.k), have = raidHave()[k], now = Math.min(raidPick.get(k) ?? 0, have);
+        // tiny dwarfs go by the pack
+        raidPick.set(k, b.dataset.step === 'all' ? have : Math.max(0, Math.min(have, now + Number(b.dataset.step) * (UNITS[k].pack ?? 1))));
+      } else if (b.dataset.raid === 'send') {
+        const have = raidHave();
+        send({ t: 'raid', to: raidTo, c: have.map((h, k) => Math.min(h, raidPick.get(k) ?? 0)) });
+        closeRaid();
+        return;
+      } else if (b.dataset.raid === 'close') { closeRaid(); return; }
+      raidPanel();
     });
 
     // ---------- the lobby ----------
@@ -594,6 +702,7 @@ const game: GameModule = {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
       const a = b?.dataset.a;
       if (!a || b!.closest('.war-panel')) return;
+      if (a === 'raid') { openRaid(); return; }
       if (a === 'invite') void showInvite();
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'close-over') overEl.hidden = true;
@@ -643,10 +752,11 @@ const game: GameModule = {
       if (!playing || typing(e)) return;
       const k = e.key.toLowerCase();
       if (e.type === 'keydown') {
-        if (k === 'escape') { if (!inviteEl.hidden) inviteEl.hidden = true; else pauseEl.hidden = !pauseEl.hidden; return; }
+        if (k === 'escape') { if (!raidEl.hidden) closeRaid(); else if (!inviteEl.hidden) inviteEl.hidden = true; else pauseEl.hidden = !pauseEl.hidden; return; }
         if (!keys.has(k)) {
           if (k === 'q') send({ t: 'do', a: 'cry' });
           else if (k === 'c' && phase === 'war') send({ t: 'do', a: 'charge' });
+          else if (k === 'r') { if (raidEl.hidden) openRaid(); else closeRaid(); }
           else if (k === ' ') follow = true;
           else if (k === 'h') { follow = false; centerHome(false); }
           else if (k === '1') { tab = 'gold'; panelKey = ''; }
@@ -710,7 +820,7 @@ const game: GameModule = {
 
     let lastMv = '', lastMvAt = 0;
     function steer(now: number) {
-      if (!pauseEl.hidden || !inviteEl.hidden) { keys.clear(); }
+      if (!pauseEl.hidden || !inviteEl.hidden || !raidEl.hidden) { keys.clear(); }
       const h = (...ks: string[]) => ks.some((k) => keys.has(k));
       let sx = (h('d', 'arrowright') ? 1 : 0) - (h('a', 'arrowleft') ? 1 : 0), sy = (h('s', 'arrowdown') ? 1 : 0) - (h('w', 'arrowup') ? 1 : 0);
       const l = Math.hypot(sx, sy) || 1;
@@ -730,7 +840,7 @@ const game: GameModule = {
       playing = true;
       screen.hidden = true;
       play.hidden = false;
-      pauseEl.hidden = true; inviteEl.hidden = true; overEl.hidden = true;
+      pauseEl.hidden = true; inviteEl.hidden = true; overEl.hidden = true; closeRaid();
       phase = 'lobby'; det = null; snap = null; detStr = ''; lastDet = 0; topKey = ''; boardKey = ''; lobbyKey = ''; panelKey = '';
       renderer.clear();
       if (host && code) setTimeout(() => void showInvite(), 300);
@@ -850,7 +960,7 @@ const game: GameModule = {
         let x = p.hx, y = p.hy;
         const pv = f < 1 && who === myId ? prevH.get(p.id) : undefined;
         if (pv && Math.hypot(pv[0] - x, pv[1] - y) < 120) { x = pv[0] + (x - pv[0]) * f; y = pv[1] + (y - pv[1]) * f; }
-        return { owner: p.id, x, y, hp: p.hhp, dead: p.alive ? p.dead || (p.hhp <= 0 ? 1 : 0) : 1, cry: p.cry, face: p.face, atk: p.atk };
+        return { owner: p.id, x, y, hp: p.hhp, dead: p.alive ? p.dead || (p.hhp <= 0 ? 1 : 0) : 1, cry: p.cry, face: p.face, atk: p.atk, sick: p.sick };
       });
       return { det: d, me: who, time, cam: c, rot: r, units, heroes, tw: s.TW, boss: s.bo, chest: s.ch, goal: null };
     }

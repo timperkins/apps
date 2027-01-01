@@ -134,3 +134,9 @@
 .jb-evolve p { font-size: 22px; font-weight: 900; text-align: center; padding: 0 16px; }
 .jb-evo-pic { transition: filter .8s; animation: jw-bob 1s infinite; }
 .jb-evo-pic.glow { filter: brightness(8) drop-shadow(0 0 20px #fff); }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 480px) {
+  .jw-hud { flex-wrap: wrap; }
+  .jw-place { order: 9; flex: 0 1 100%; }
+}

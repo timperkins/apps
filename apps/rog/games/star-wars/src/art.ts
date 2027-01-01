@@ -1,6 +1,7 @@
 // The characters, drawn with canvas paths. Everyone stands with their feet at
 // (0, 0), faces right and is about 90 px tall; Derek's ship is centred on (0, 0).
 import type { HeroId } from './sim';
+import { blend, fillOf, glow, heart, person, solid, sphere, tube } from '../../../shared/real';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -29,7 +30,7 @@ export interface Pose {
 export const STAND: Pose = { t: 0, run: 0, moving: false, air: false, attack: -1, slam: '', butt: 0, dizzy: false, dance: false };
 
 const INK = '#17122b';
-const SKIN = '#e8b48a';
+const SKIN = '#d9a47c';
 
 const LOOK: Record<HeroId, { body: string; dark: string; legs: string; boots: string; trim: string }> = {
   roger: { body: '#3a3f55', dark: '#262a3d', legs: '#2b2f42', boots: '#15172a', trim: '#ff3b3b' },
@@ -38,57 +39,50 @@ const LOOK: Record<HeroId, { body: string; dark: string; legs: string; boots: st
   hendrix: { body: '#e9dcc0', dark: '#bfa77c', legs: '#8a6a45', boots: '#4f3a25', trim: '#35d07f' },
 };
 
-function path(c: Ctx, fill: string, draw: () => void, line = 3): void {
-  c.beginPath();
-  draw();
-  c.fillStyle = fill;
-  c.fill();
-  if (line) {
-    c.lineWidth = line;
-    c.strokeStyle = INK;
-    c.stroke();
-  }
+/** Painted metal, on the ship and the robots. */
+const STEEL = new Set(['#f4f6ff', '#ff8a1f', '#8b93ad', '#ff9a2e', '#c96209', '#aab1c7', '#fff']);
+
+/** Fills a shape as something solid and lit; `draw` traces it. */
+function path(c: Ctx, fill: string, draw: (p: Path2D) => void, line = 3): void {
+  const p = new Path2D();
+  draw(p);
+  if (!line) {
+    c.fillStyle = fill;
+    c.fill(p);
+  } else solid(c, p, fill === SKIN ? fill : fillOf(c, STEEL.has(fill) ? 'metal' : 'cloth', 0, 0, 60, fill), 3 + line * 1.4, 0.24);
 }
 
 function limb(c: Ctx, color: string, w: number, pts: number[][]): void {
-  c.beginPath();
-  c.moveTo(pts[0][0], pts[0][1]);
-  for (const p of pts.slice(1)) c.lineTo(p[0], p[1]);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.strokeStyle = INK;
-  c.lineWidth = w + 5;
-  c.stroke();
-  c.strokeStyle = color;
-  c.lineWidth = w;
-  c.stroke();
+  solid(c, tube(pts as [number, number][], pts.map(() => w + 2)), w > 4 ? fillOf(c, 'cloth', 0, 0, 40, color) : color, (w + 2) * 0.4);
 }
 
 /** A laser sword from (0,0) pointing along +x. */
 export function laserSword(c: Ctx, color: string, len: number): void {
+  c.save();
   c.lineCap = 'round';
-  c.globalAlpha = 0.28;
-  c.strokeStyle = color;
-  c.lineWidth = 17;
+  c.globalCompositeOperation = 'lighter';
+  for (const [w, a] of [[30, 0.1], [20, 0.18], [12, 0.4]]) {
+    c.globalAlpha = a;
+    c.strokeStyle = color;
+    c.lineWidth = w;
+    c.beginPath();
+    c.moveTo(12, 0);
+    c.lineTo(len, 0);
+    c.stroke();
+  }
+  c.restore();
+  c.lineCap = 'round';
+  c.strokeStyle = blend(color, '#ffffff', 0.85);
+  c.lineWidth = 5;
   c.beginPath();
-  c.moveTo(12, 0);
+  c.moveTo(11, 0);
   c.lineTo(len, 0);
   c.stroke();
-  c.globalAlpha = 1;
-  c.lineWidth = 9;
-  c.stroke();
-  c.strokeStyle = '#fff';
-  c.lineWidth = 4;
-  c.stroke();
-  c.strokeStyle = INK;
-  c.lineWidth = 9;
-  c.beginPath();
-  c.moveTo(-6, 0);
-  c.lineTo(8, 0);
-  c.stroke();
-  c.strokeStyle = '#b9c0d4';
-  c.lineWidth = 5;
-  c.stroke();
+  const grip = new Path2D();
+  grip.roundRect(-9, -3.4, 20, 6.8, 2);
+  solid(c, grip, fillOf(c, 'metal', 0, 0, 24), 2.4, 0.4);
+  c.fillStyle = '#17181c';
+  for (const x of [-6, -3, 0]) c.fillRect(x, -3.4, 1.4, 6.8);
 }
 
 function face(c: Ctx, id: HeroId, p: Pose): void {
@@ -119,11 +113,11 @@ function face(c: Ctx, id: HeroId, p: Pose): void {
     for (const x of [1, 14]) {
       c.fillStyle = '#fff';
       c.beginPath();
-      c.ellipse(x, 0, 5.5, 6.5, 0, 0, 7);
+      c.ellipse(x, 0, 4.6, 3.1, 0, 0, 7);
       c.fill();
       c.fillStyle = INK;
       c.beginPath();
-      c.arc(x + 1.8, 0.5, 3, 0, 7);
+      c.arc(x + 1, 0, 2.5, 0, 7);
       c.fill();
     }
   }
@@ -143,7 +137,7 @@ function face(c: Ctx, id: HeroId, p: Pose): void {
   }
   c.stroke();
   if (happy || wow) {
-    path(c, '#7a1f2b', () => c.ellipse(8, 12, 6, wow ? 6 : 4.5, 0, 0, 7), 2.5);
+    path(c, '#7a1f2b', (c) => c.ellipse(8, 12, 6, wow ? 6 : 4.5, 0, 0, 7), 2.5);
   } else {
     c.lineWidth = 3;
     c.beginPath();
@@ -160,27 +154,27 @@ function face(c: Ctx, id: HeroId, p: Pose): void {
 function head(c: Ctx, id: HeroId, p: Pose): void {
   const L = LOOK[id];
   if (id === 'kasen') {
-    path(c, L.body, () => {
+    path(c, L.body, (c) => {
       c.moveTo(-26, 20);
       c.quadraticCurveTo(-34, -18, -8, -31);
       c.quadraticCurveTo(6, -36, 20, -20);
       c.quadraticCurveTo(27, -4, 18, 20);
       c.closePath();
     });
-    path(c, '#2a1142', () => c.ellipse(4, 0, 18, 20, 0, 0, 7), 0);
+    path(c, '#2a1142', (c) => c.ellipse(4, 0, 18, 20, 0, 0, 7), 0);
   }
-  path(c, SKIN, () => c.ellipse(id === 'kasen' ? 5 : 1, 1, id === 'kasen' ? 16 : 20, id === 'kasen' ? 17 : 20, 0, 0, 7), id === 'kasen' ? 0 : 3);
+  path(c, SKIN, (c) => c.ellipse(id === 'kasen' ? 5 : 1, 1, id === 'kasen' ? 16 : 20, id === 'kasen' ? 17 : 20, 0, 0, 7), id === 'kasen' ? 0 : 3);
   if (id === 'roger') {
     // Open-faced helmet with horns.
     for (const s of [-1, 1]) {
-      path(c, '#f4ead2', () => {
+      path(c, '#f4ead2', (c) => {
         c.moveTo(s * 13 - 1, -17);
         c.quadraticCurveTo(s * 27, -22, s * 23, -38);
         c.quadraticCurveTo(s * 14, -30, s * 4, -23);
         c.closePath();
       });
     }
-    path(c, L.body, () => {
+    path(c, L.body, (c) => {
       c.moveTo(-23, 14);
       c.quadraticCurveTo(-28, -25, 1, -26);
       c.quadraticCurveTo(26, -25, 23, -9);
@@ -188,9 +182,9 @@ function head(c: Ctx, id: HeroId, p: Pose): void {
       c.lineTo(-10, 16);
       c.closePath();
     });
-    path(c, L.trim, () => c.roundRect(-7, -15, 30, 5, 2), 0);
+    path(c, L.trim, (c) => c.roundRect(-7, -15, 30, 5, 2), 0);
   } else if (id === 'hendrix') {
-    path(c, '#5a3a22', () => {
+    path(c, '#5a3a22', (c) => {
       c.moveTo(-21, 6);
       c.quadraticCurveTo(-29, -12, -17, -20);
       c.quadraticCurveTo(-14, -31, -3, -26);
@@ -200,10 +194,10 @@ function head(c: Ctx, id: HeroId, p: Pose): void {
       c.quadraticCurveTo(-13, -2, -13, 6);
       c.closePath();
     });
-    path(c, L.trim, () => c.roundRect(-22, -13, 44, 7, 3), 2.5);
+    path(c, L.trim, (c) => c.roundRect(-22, -13, 44, 7, 3), 2.5);
     limb(c, L.trim, 4, [[-22, -9], [-32, -5 + Math.sin(p.t * 6) * 3], [-39, -8 + Math.sin(p.t * 6 + 1) * 4]]);
   } else if (id === 'derek') {
-    path(c, '#fff', () => {
+    path(c, '#fff', (c) => {
       c.moveTo(-20, 13);
       c.quadraticCurveTo(-29, -26, 1, -27);
       c.quadraticCurveTo(28, -27, 23, -7);
@@ -211,8 +205,8 @@ function head(c: Ctx, id: HeroId, p: Pose): void {
       c.lineTo(-11, 15);
       c.closePath();
     });
-    path(c, L.body, () => c.rect(-5, -26, 11, 17), 0);
-    path(c, '#59d0ff', () => c.roundRect(-9, -14, 33, 8, 4), 2.5);
+    path(c, L.body, (c) => c.rect(-5, -26, 11, 17), 0);
+    path(c, '#59d0ff', (c) => c.roundRect(-9, -14, 33, 8, 4), 2.5);
   }
   c.save();
   if (id === 'kasen') c.translate(2, 1);
@@ -226,7 +220,7 @@ function butt(c: Ctx, id: HeroId, size: number, squash: number): void {
   c.save();
   c.scale(1 + squash * 0.35, 1 - squash * 0.35);
   const color = id === 'roger' ? '#ff5a5a' : '#ff8ae0';
-  path(c, color, () => {
+  path(c, color, (c) => {
     c.moveTo(0, -r);
     c.bezierCurveTo(-r * 1.7, -r * 1.2, -r * 1.8, r, -r * 0.6, r);
     c.quadraticCurveTo(-r * 0.1, r, 0, r * 0.6);
@@ -265,7 +259,7 @@ function slamming(c: Ctx, id: HeroId, p: Pose): void {
   limb(c, L.legs, 10, [[-8, by - 6], [-26, by - 22], [-24 - Math.sin(p.t * 30) * 3, by - 42]]);
   limb(c, L.boots, 13, [[24, by - 42], [30, by - 43]]);
   limb(c, L.boots, 13, [[-24, by - 42], [-30, by - 43]]);
-  path(c, L.body, () => c.roundRect(-15, by - 38, 30, 34, 11));
+  path(c, L.body, (c) => c.roundRect(-15, by - 38, 30, 34, 11));
   butt2(c, id, size, sit ? 1 : 0, by);
   limb(c, L.dark, 8, [[13, by - 32], [30, by - 52], [36, by - 70]]);
   limb(c, L.dark, 8, [[-13, by - 32], [-30, by - 52], [-36, by - 70]]);
@@ -281,100 +275,81 @@ function butt2(c: Ctx, id: HeroId, size: number, squash: number, y: number): voi
   c.restore();
 }
 
+const TALL = 96;
 function walker(c: Ctx, id: HeroId, p: Pose): void {
   const L = LOOK[id];
-  const stride = p.air ? 0.8 : p.moving ? Math.sin(p.run / 24) : 0;
-  const bob = p.dance ? Math.abs(Math.sin(p.t * 9)) * 9 : p.moving && !p.air ? Math.abs(Math.cos(p.run / 24)) * 4 : Math.sin(p.t * 3) * 1.2;
-  const wide = id === 'roger' ? 1.18 : 1;
+  const bob = p.dance ? Math.abs(Math.sin(p.t * 9)) * 9 : 0;
+  const swing = p.attack >= 0 ? p.attack : -1;
+  // An overhead chop: up behind the head, then down in front.
+  const e = swing >= 0 ? 1 - (1 - swing) ** 3 : 0;
+  const ang = swing >= 0 ? -2.2 + e * 2.8 : p.dance ? -1.4 + Math.sin(p.t * 9) * 0.5 : -0.95;
+  const high = p.dance || (swing >= 0 && e < 0.45);
   c.save();
   if (p.dance) c.rotate(Math.sin(p.t * 9) * 0.14);
-
-  // Cape
-  if (id === 'roger') {
-    const f = p.moving ? 16 : 4;
-    path(c, '#b3132b', () => {
-      c.moveTo(4, -54 - bob);
-      c.lineTo(-16, -52 - bob);
-      c.quadraticCurveTo(-26 - f, -34, -24 - f * 1.4 + Math.sin(p.t * 7) * 4, -9);
-      c.quadraticCurveTo(-14, -6, 2, -12);
-      c.closePath();
-    });
-  }
-  // Legs
-  const foot = (s: number): number[] => [s * 16, -4 - Math.max(0, p.air ? 9 : p.moving ? s * 7 : 0)];
-  const stand = p.moving || p.air ? 0 : 8;
-  const a = foot(-stride);
-  const b = foot(stride);
-  limb(c, L.legs, 11, [[-4, -26 - bob], [a[0] * 0.7 - stand, -14], [a[0] - stand, a[1]]]);
-  limb(c, L.boots, 12, [[a[0] - stand, a[1]], [a[0] - stand + 6, a[1]]]);
+  if (p.dizzy) c.rotate(Math.sin(p.t * 12) * 0.12);
+  c.translate(0, -bob);
   if (p.butt > 0) {
     c.save();
-    c.translate(-13 - p.butt * 3, -27 - bob);
+    c.translate(-11 - p.butt * 3, -44);
     c.rotate(0.5 + Math.sin(p.t * 9) * (p.dance ? 0.3 : 0.05));
     c.scale(0.62, 0.62);
     butt(c, id, p.butt, 0);
     c.restore();
   }
-  limb(c, L.legs, 11, [[5, -26 - bob], [b[0] * 0.7 + stand, -14], [b[0] + stand, b[1]]]);
-  limb(c, L.boots, 12, [[b[0] + stand, b[1]], [b[0] + stand + 6, b[1]]]);
-
-  // Body
-  c.translate(0, -bob);
-  const swing = p.attack >= 0 ? p.attack : -1;
-  const armR = (dx: number, dy: number): number[][] => [[12 * wide, -48], [18 * wide + dx * 0.4, -40 + dy * 0.4], [22 * wide + dx, -36 + dy]];
-  limb(c, L.dark, 9, [[-11 * wide, -47], [-20 * wide, -38 + stride * 3], [-15 * wide + stride * 9, -28]]);
-  path(c, L.body, () => c.roundRect(-16 * wide, -56, 32 * wide, 36, 11));
+  const hand = person(
+    c,
+    0,
+    0,
+    TALL,
+    {
+      shirt: L.body,
+      pants: L.legs,
+      shoes: L.boots,
+      skin: SKIN,
+      hair: '#4a2f1e',
+      hat: id === 'roger' ? 'helmet' : id === 'kasen' ? 'hood' : 'none',
+      hatColor: id === 'roger' ? '#41465c' : L.body,
+      cape: id === 'roger' ? '#8f1424' : id === 'kasen' ? '#3a1a58' : undefined,
+      head: 1.45,
+    },
+    { face: 1, walk: p.run / 24, stride: p.moving ? 0.95 : 0, pose: p.air ? 'air' : high ? 'throw' : swing >= 0 ? 'aim' : 'walk' },
+  );
+  const hx = (hand[0] * TALL) / 100,
+    hy = (hand[1] * TALL) / 100;
   if (id === 'roger') {
-    path(c, '#59607d', () => c.roundRect(-9, -50, 22, 14, 4), 2);
-    c.fillStyle = '#ff3b3b';
-    c.fillRect(-5, -46, 5, 5);
-    c.fillStyle = '#ffd23e';
-    c.fillRect(3, -46, 5, 5);
-  } else if (id === 'kasen') {
-    limb(c, L.trim, 2, [[1, -54], [7, -40], [1, -24]]);
-  } else {
-    path(c, L.dark, () => {
-      c.moveTo(-6, -56);
-      c.lineTo(6, -40);
-      c.lineTo(14, -56);
-      c.closePath();
-    }, 0);
-    // Bomb belt, worn across the chest.
-    limb(c, '#6b4426', 5, [[-13, -52], [13, -26]]);
-    for (const k of [0.25, 0.6]) path(c, '#2a2d3f', () => c.arc(-13 + 26 * k, -52 + 26 * k, 5, 0, 7), 2);
-  }
-  path(c, INK, () => c.rect(-16 * wide, -29, 32 * wide, 5), 0);
-  path(c, '#ffd23e', () => c.rect(-1, -30, 8, 7), 0);
-
-  c.save();
-  c.translate(3, -73);
-  if (p.dizzy) c.rotate(Math.sin(p.t * 12) * 0.2);
-  head(c, id, p);
-  c.restore();
-
-  // Weapon arm in front
-  if (id === 'hendrix') {
-    const up = swing >= 0 ? 1 - swing : 0;
-    const arm = armR(swing >= 0 ? 10 - up * 22 : 3, swing >= 0 ? -34 * (0.4 + up) : 0);
-    limb(c, L.body, 9, arm);
-    const [hx, hy] = arm[2];
+    // horns on the helmet and a lit chest panel
+    for (const s of [-1, 1]) solid(c, tube([[s * 7 + 2, -88], [s * 13 + 2, -95], [s * 12 + 2, -106]], [6, 4.4, 1]), '#d9ccaa', 1.8, 0.3);
+    const plate = new Path2D();
+    plate.roundRect(-6, -70, 15, 13, 2);
+    solid(c, plate, fillOf(c, 'metal', 0, 0, 40), 2.4);
+    for (const [x, col] of [[-3, '#ff3b3b'], [3, '#ffd23e']] as const) {
+      c.fillStyle = col;
+      c.fillRect(x, -66, 3.4, 3.4);
+      glow(c, x + 1.7, -64, 6, col, 0.8);
+    }
+  } else if (id === 'hendrix') {
+    solid(c, tube([[-9, -90], [11, -89]], [5, 5]), fillOf(c, 'cloth', 0, 0, 24, L.trim), 1.8);
+    solid(c, tube([[-9, -90], [-19, -86 + Math.sin(p.t * 6) * 3], [-27, -89 + Math.sin(p.t * 6 + 1) * 4]], [4, 3.6, 2.4]), fillOf(c, 'cloth', 0, 0, 24, L.trim), 1.4);
+    solid(c, tube([[-7, -76], [8, -50]], [4, 4]), fillOf(c, 'leather', 0, 0, 20, '#5a3a22'), 1.4);
+    for (const k of [0.3, 0.7]) {
+      c.fillStyle = '#22242e';
+      c.beginPath();
+      c.arc(-7 + 15 * k, -76 + 26 * k, 4.4, 0, 7);
+      c.fill();
+      sphere(c, -7 + 15 * k, -76 + 26 * k, 4.4, 0.7);
+    }
     if (swing < 0 || swing < 0.4) {
       c.save();
-      c.translate(hx + 2, hy - 7);
+      c.translate(hx + 3, hy - 7);
       bomb(c, 9, p.t);
       c.restore();
     }
-    path(c, SKIN, () => c.arc(hx, hy, 5.5, 0, 7), 2.5);
-  } else {
-    // An overhead chop: up behind the head, then down in front.
-    const e = swing >= 0 ? 1 - (1 - swing) ** 3 : 0;
-    const ang = swing >= 0 ? -2.2 + e * 2.8 : p.dance ? -1.4 + Math.sin(p.t * 9) * 0.5 : -0.95;
-    const arm = armR(Math.cos(ang) * 10, Math.sin(ang) * 14 + 4);
-    limb(c, L.body, 9, arm);
-    const [hx, hy] = arm[2];
+  }
+  if (id !== 'hendrix') {
     if (swing >= 0 && !p.thrown) {
       c.save();
-      c.globalAlpha = 0.35 * (1 - swing);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = 0.3 * (1 - swing);
       c.fillStyle = COLOR[id];
       c.beginPath();
       c.moveTo(hx, hy);
@@ -390,10 +365,9 @@ function walker(c: Ctx, id: HeroId, p: Pose): void {
       laserSword(c, COLOR[id], id === 'roger' ? 72 : 52);
       c.restore();
     }
-    path(c, id === 'roger' ? L.boots : SKIN, () => c.arc(hx, hy, 5.5, 0, 7), 2.5);
   }
   c.restore();
-  if (p.dizzy) stars(c, p.t, -108);
+  if (p.dizzy) stars(c, p.t, -112);
 }
 
 function stars(c: Ctx, t: number, y: number): void {
@@ -404,7 +378,7 @@ function stars(c: Ctx, t: number, y: number): void {
 }
 
 export function star(c: Ctx, x: number, y: number, r: number, color: string): void {
-  path(c, color, () => {
+  path(c, color, (c) => {
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5 - Math.PI / 2;
       const q = i % 2 ? r * 0.45 : r;
@@ -416,14 +390,15 @@ export function star(c: Ctx, x: number, y: number, r: number, color: string): vo
 
 export function bomb(c: Ctx, r: number, t: number): void {
   limb(c, '#c9a36a', 2, [[r * 0.4, -r * 0.8], [r * 0.9, -r * 1.5]]);
-  path(c, '#2f3350', () => c.arc(0, 0, r, 0, 7), 2.5);
+  path(c, '#2f3350', (c) => c.arc(0, 0, r, 0, 7), 2.5);
   c.fillStyle = '#35d07f';
-  c.fillRect(-r + 1, -r * 0.2, r * 2 - 2, r * 0.4);
+  c.fillRect(-r * 0.95, -r * 0.12, r * 1.9, r * 0.24);
+  sphere(c, 0, 0, r, 0.7);
   c.fillStyle = 'rgba(255,255,255,.7)';
   c.beginPath();
   c.arc(-r * 0.35, -r * 0.45, r * 0.22, 0, 7);
   c.fill();
-  star(c, r * 0.95, -r * 1.6, r * (0.55 + Math.sin(t * 30) * 0.15), '#ffb52e');
+  glow(c, r * 0.95, -r * 1.6, r * (1.3 + Math.sin(t * 30) * 0.4), '#ffb52e', 1);
 }
 
 /** Derek in his star ship, nose to the right. */
@@ -433,7 +408,8 @@ function ship(c: Ctx, p: Pose): void {
   // Engine flame
   const f = 26 + Math.sin(p.t * 50) * 7 + (p.moving ? 16 : 0);
   for (const [k, col] of [[1, '#ff7a1a'], [0.6, '#ffe27a']] as const) {
-    path(c, col, () => {
+    glow(c, -50 - f * k * 0.5, 1, f * k * 1.3, col, 0.8);
+    path(c, col, (c) => {
       c.moveTo(-50, -9);
       c.quadraticCurveTo(-50 - f * k * 0.6, -8, -50 - f * k, 1);
       c.quadraticCurveTo(-50 - f * k * 0.6, 10, -50, 11);
@@ -441,7 +417,7 @@ function ship(c: Ctx, p: Pose): void {
     }, 0);
   }
   // Far wing
-  path(c, '#c96209', () => {
+  path(c, '#c96209', (c) => {
     c.moveTo(-14, -8);
     c.lineTo(-40, -36);
     c.lineTo(-20, -36);
@@ -455,7 +431,7 @@ function ship(c: Ctx, p: Pose): void {
   head(c, 'derek', p);
   c.restore();
   // Hull
-  path(c, '#f4f6ff', () => {
+  path(c, '#f4f6ff', (c) => {
     c.moveTo(66, 4);
     c.quadraticCurveTo(44, -14, 24, -11);
     c.lineTo(-22, -11);
@@ -464,14 +440,14 @@ function ship(c: Ctx, p: Pose): void {
     c.quadraticCurveTo(-20, 21, 20, 18);
     c.quadraticCurveTo(48, 15, 66, 4);
   });
-  path(c, '#ff8a1f', () => {
+  path(c, '#ff8a1f', (c) => {
     c.moveTo(66, 4);
     c.quadraticCurveTo(54, -6, 42, -8);
     c.lineTo(42, 14);
     c.quadraticCurveTo(56, 11, 66, 4);
   }, 0);
-  path(c, '#ff8a1f', () => c.rect(-38, -10, 9, 25), 0);
-  path(c, '#8b93ad', () => c.roundRect(-58, -7, 11, 20, 3));
+  path(c, '#ff8a1f', (c) => c.rect(-38, -10, 9, 25), 0);
+  path(c, '#8b93ad', (c) => c.roundRect(-58, -7, 11, 20, 3));
   // Glass over the pilot
   c.beginPath();
   c.moveTo(-24, -11);
@@ -488,7 +464,7 @@ function ship(c: Ctx, p: Pose): void {
   c.stroke();
   // Near wing with its blaster
   limb(c, '#8b93ad', 5, [[-4, 27], [26, 27]]);
-  path(c, '#ff9a2e', () => {
+  path(c, '#ff9a2e', (c) => {
     c.moveTo(-18, 8);
     c.lineTo(-44, 32);
     c.lineTo(-8, 32);
@@ -515,14 +491,14 @@ export function drawBot(c: Ctx, t: number, run: number, hitting: boolean): void 
   const s = Math.sin(run / 7);
   limb(c, '#6d748c', 5, [[-7, -14], [-8 + s * 5, -3]]);
   limb(c, '#6d748c', 5, [[7, -14], [8 - s * 5, -3]]);
-  path(c, '#aab1c7', () => c.roundRect(-17, -44, 34, 32, 8));
-  path(c, '#20243a', () => c.roundRect(-11, -38, 26, 12, 6), 2);
+  path(c, '#aab1c7', (c) => c.roundRect(-17, -44, 34, 32, 8));
+  path(c, '#20243a', (c) => c.roundRect(-11, -38, 26, 12, 6), 2);
   c.fillStyle = '#ff3b3b';
   c.beginPath();
   c.arc(3 + Math.sin(t * 4) * 5, -32, 4, 0, 7);
   c.fill();
   limb(c, '#8e95ad', 2, [[0, -44], [0, -54]]);
-  path(c, '#ff3b3b', () => c.arc(0, -56, 4, 0, 7), 2);
+  path(c, '#ff3b3b', (c) => c.arc(0, -56, 4, 0, 7), 2);
   limb(c, '#d0d5e4', 6, hitting ? [[14, -26], [28, -22]] : [[14, -26], [20, -34], [24, -44]]);
 }
 
@@ -535,7 +511,7 @@ export function drawChute(c: Ctx, color: string): void {
     c.lineTo(0, -70);
   }
   c.stroke();
-  path(c, color, () => {
+  path(c, color, (c) => {
     c.moveTo(-50, -138);
     c.bezierCurveTo(-46, -200, 46, -200, 50, -138);
     c.quadraticCurveTo(33, -150, 17, -138);
@@ -545,13 +521,5 @@ export function drawChute(c: Ctx, color: string): void {
 }
 
 export function drawHeart(c: Ctx, r: number): void {
-  path(c, '#ff4d7a', () => {
-    c.moveTo(0, r);
-    c.bezierCurveTo(-r * 1.6, -r * 0.1, -r * 0.9, -r * 1.3, 0, -r * 0.45);
-    c.bezierCurveTo(r * 0.9, -r * 1.3, r * 1.6, -r * 0.1, 0, r);
-  });
-  c.fillStyle = 'rgba(255,255,255,.75)';
-  c.beginPath();
-  c.arc(-r * 0.4, -r * 0.4, r * 0.18, 0, 7);
-  c.fill();
+  heart(c, 0, 0, r);
 }

@@ -111,6 +111,9 @@ export const ROCK_HP = 15;
 /** Breaking one gives this many taps' worth as a bonus. */
 export const BREAK_BONUS = 10;
 
+/** Tim: every clicker game always gives you idle income, even before you buy anything. $ per second. */
+export const BASE_IDLE = 0.2;
+
 /** Money while you're away: this share of your rate, for up to this long. */
 export const AWAY_SHARE = 2 / 3;
 export const AWAY_MAX = 8 * 3600;

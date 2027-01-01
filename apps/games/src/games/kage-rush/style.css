@@ -82,3 +82,8 @@ kbd { background: #2a1f4a; border: 1px solid #5a4a8a; border-bottom-width: 3px; 
 .kr-swatch em { position: absolute; left: 0; top: 6px; width: 16px; height: 5px; border-radius: 3px; background: var(--s); transform: rotate(-12deg); }
 .kr-rotate { display: none; }
 @media (orientation: portrait) and (pointer: coarse) { .kr-rotate { display: block; background: rgba(255,211,107,.15); color: #ffd36b; border-radius: 12px; padding: 6px 12px; font-weight: 800; font-size: 14px; } }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .kr-hint { top: 170px; }
+}

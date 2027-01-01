@@ -1,7 +1,9 @@
+import { realize, surfaces } from './icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Status } from './game';
-import { SUMMIT } from './level';
+import { SUMMIT, TOWERS, setTower } from './level';
+import { Campaign } from './levels';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -41,9 +43,14 @@ function paintSwatches() {
 paintSwatches();
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Climber';
 
+const campaign = new Campaign('lava-escape', TOWERS, $('solo'));
+campaign.onPick = showBest;
+/** The tower of the race now running (or last run). */
+let level = 0;
+
 function showBest() {
-  const t = Number(localStorage.getItem('lava-best-time') || 0);
-  const h = Number(localStorage.getItem('lava-best-height') || 0);
+  const t = Number(localStorage.getItem(campaign.key('lava-best-time')) || 0);
+  const h = Number(localStorage.getItem(campaign.key('lava-best-height')) || 0);
   $('best').textContent = t ? `Your best solo escape: ${t.toFixed(1)} s` : h ? `Your best solo climb: ${Math.round(h / 10)} m` : '';
 }
 showBest();
@@ -76,7 +83,7 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Racer[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; racers: number[]; level: number }
   | { t: 'me'; s: [number, number, number, Status, number] }
   | { t: 'snap'; p: [number, number, number, number, Status, number][] }
   | { t: 'done'; o: Outcome }
@@ -94,6 +101,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
+  level = campaign.pick;
   beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
 };
 
@@ -211,7 +219,8 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
+  level = campaign.pick;
+  sendAll({ t: 'start', seed, racers: ids, level });
   beginRace(seed, ids);
   sendLobby();
 }
@@ -241,7 +250,10 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) {
+        level = m.level;
+        beginRace(m.seed, m.racers);
+      }
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -256,13 +268,14 @@ function fromHost(m: Msg) {
 
 function beginRace(seed: number, ids: number[]) {
   race?.stop();
+  level = setTower(level);
   racing = true;
   racers = ids.slice();
   outcomes.clear();
   latest.clear();
   const me = roster.find(r => r.id === myId) ?? { id: myId, name: myName(), color: myColor };
   const others = roster.filter(r => ids.includes(r.id) && r.id !== myId);
-  race = new Race({ canvas, seed, me, others, onOutcome: o => onMyOutcome(o) });
+  race = new Race({ canvas, seed, me, others, solo: mode === 'solo', onOutcome: o => onMyOutcome(o) });
   race.start();
   // for automated playtests: ?test puts the race on window
   if (new URLSearchParams(location.search).has('test')) (window as unknown as { race: Race }).race = race;
@@ -277,11 +290,11 @@ function beginRace(seed: number, ids: number[]) {
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
     if (o.escaped) {
-      const prev = Number(localStorage.getItem('lava-best-time') || 0);
-      if (!prev || o.time < prev) localStorage.setItem('lava-best-time', String(o.time));
+      const prev = Number(localStorage.getItem(campaign.key('lava-best-time', level)) || 0);
+      if (!prev || o.time < prev) localStorage.setItem(campaign.key('lava-best-time', level), String(o.time));
     } else {
-      const prev = Number(localStorage.getItem('lava-best-height') || 0);
-      if (o.best > prev) localStorage.setItem('lava-best-height', String(o.best));
+      const prev = Number(localStorage.getItem(campaign.key('lava-best-height', level)) || 0);
+      if (o.best > prev) localStorage.setItem(campaign.key('lava-best-height', level), String(o.best));
     }
     setTimeout(() => finish([[0, o]]), o.escaped ? 2200 : 1400);
   } else if (mode === 'host') {
@@ -345,7 +358,15 @@ function finish(res: [number, Outcome][]) {
   const won = sorted[0]?.[0] === myId && sorted[0][1].escaped;
   $('res-title').textContent =
     mode === 'solo' ? (mine?.escaped ? 'You escaped! 🎈' : 'The lava got you! 🔥') : won ? 'You won! 🏆' : mine?.escaped ? 'You escaped! 🎈' : 'Race over';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next race…' : '', 'res-msg');
+  // escaping opens the next tower, in a race too
+  const more = !!mine?.escaped && campaign.win(level);
+  const next = TOWERS[level + 1];
+  if (mine?.escaped && !more) $('res-title').textContent = 'You climbed every tower! 🏆';
+  msg(
+    mode === 'guest' ? 'Waiting for the host to start the next race…' : more ? `Next: ${next.name}. ${next.note}` : mine?.escaped ? '' : `${TOWERS[level].name} is ${TOWERS[level].metres} m high.`,
+    'res-msg',
+  );
+  $('again').textContent = more ? '🎈 Next tower' : mine?.escaped ? '🔥 Race again' : '🔥 Try again';
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -496,3 +517,6 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+surfaces({ rock: ['rock', '#7a5e54'], paper: ['stone', '#8f7a6c'], steel: ['metal', '#9aa4ac'] });
+realize();

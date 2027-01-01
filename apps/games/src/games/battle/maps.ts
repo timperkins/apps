@@ -567,7 +567,7 @@ export const GRAV = 22, JUMP = 7.6;
 export interface Body { x: number; y: number; z: number; vy: number; ground: boolean }
 
 /** Moves a person: walk (mx, mz is a direction up to length 1), jump, fall, and slide along walls. */
-export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, speed: number, dt: number) {
+export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, speed: number, dt: number, moon = false) {
   const zn = w.zoneAt(b.x, b.z, b.y);
   if (zn?.kind === 'water') speed *= 0.55;
   const dx = mx * speed * dt, dz = mz * speed * dt;
@@ -577,9 +577,9 @@ export function step(w: World, b: Body, mx: number, mz: number, jump: boolean, s
     else if (dz && !w.blocked(b.x, b.z + dz, b.y)) b.z += dz;
   }
   const f = w.floorAt(b.x, b.z, b.y);
-  if (jump && b.ground) { b.vy = JUMP * (w.gravity < 1 ? 0.85 : 1); b.ground = false; }
+  if (jump && b.ground) { b.vy = JUMP * (w.gravity < 1 ? 0.85 : 1) * (moon ? 1.6 : 1); b.ground = false; }
   if (b.ground && b.y - f < STEP_UP && b.y - f > -0.01 && b.vy <= 0) { b.y = f; b.vy = 0; return; }
-  b.vy -= GRAV * w.gravity * dt;
+  b.vy -= GRAV * w.gravity * (moon ? 0.45 : 1) * dt;
   if (b.vy > 0 && w.ceiling(b.x, b.z, b.y)) b.vy = 0;
   b.y += b.vy * dt;
   if (b.y <= f) { b.y = f; b.vy = 0; b.ground = true; } else b.ground = false;

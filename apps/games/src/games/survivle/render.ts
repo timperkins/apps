@@ -1,5 +1,6 @@
 // Isometric drawing for Survivle: terrain with cliffs, trees, the hero, Murks, chests, traders,
 // campfires, the castle, the Dark Beast, the spreading darkness and the HUD.
+import { drawBlocky, stride } from '../../hub/blocky';
 import { CROP_TIME, GOODS, ENEMY_KINDS, jobById, outfitById, swordColor, swordName, bowName, type Outfit } from './data';
 import { WALL_HP, type Game, type Particle, type Wall } from './game';
 import { MINI_KINDS, type Mini } from './minis';
@@ -252,71 +253,18 @@ export function drawHero(x: CanvasRenderingContext2D, o: Outfit, face: number, w
   const s = opts.scale ?? 1;
   x.save();
   x.scale(s, s);
-  const legSwing = Math.sin(walk * 12) * (opts.climbing ? 2 : 3);
   if (opts.hurt) x.globalAlpha *= 0.55;
-  // legs
-  x.fillStyle = o.pants;
-  x.fillRect(-5, -14 + Math.max(0, legSwing) * 0.3, 4, 10);
-  x.fillRect(1, -14 + Math.max(0, -legSwing) * 0.3, 4, 10);
-  x.fillStyle = '#4a2e1a';
-  x.fillRect(-5.5, -4 - legSwing * 0.3, 5, 3.5);
-  x.fillRect(0.5, -4 + legSwing * 0.3, 5, 3.5);
   // bow on back
   if (!front) {
     x.strokeStyle = '#8a5a2b';
     x.lineWidth = 2;
     x.beginPath();
-    x.arc(0, -22, 8, -1.2, 1.2);
+    x.arc(0, -22, 10, -1.2, 1.2);
     x.stroke();
   }
-  // body
-  x.fillStyle = o.shirt;
-  x.beginPath();
-  x.roundRect(-7, -27, 14, 15, 4);
-  x.fill();
-  x.fillStyle = '#5a3a1e';
-  x.fillRect(-7, -16, 14, 2.5);
-  x.fillStyle = '#d9b44a';
-  x.fillRect(-1.5, -16, 3, 2.5);
-  // arms
-  const arm = opts.climbing ? -8 + Math.sin(walk * 12) * 3 : Math.sin(walk * 12) * 2;
-  x.fillStyle = o.shirt;
-  x.fillRect(-10, -26 + arm, 4, 10);
-  x.fillRect(6, -26 - arm, 4, 10);
-  x.fillStyle = '#f0c7a0';
-  x.fillRect(-10, -17 + arm, 4, 3);
-  x.fillRect(6, -17 - arm, 4, 3);
-  // head
-  x.fillStyle = '#f0c7a0';
-  x.beginPath();
-  x.arc(0, -34, 7, 0, 7);
-  x.fill();
-  // hood
-  x.fillStyle = o.hood;
-  x.beginPath();
-  if (front) {
-    x.moveTo(-8, -31);
-    x.quadraticCurveTo(-9, -44, 0, -43);
-    x.quadraticCurveTo(9, -44, 8, -31);
-    x.lineTo(6, -36);
-    x.quadraticCurveTo(0, -40, -6, -36);
-    x.closePath();
-  } else {
-    x.arc(0, -35, 8, 0, 7);
-  }
-  x.fill();
-  // hood tip
-  x.beginPath();
-  x.moveTo(-side * 4, -41);
-  x.quadraticCurveTo(-side * 13, -40, -side * 14, -30);
-  x.quadraticCurveTo(-side * 9, -36, -side * 2, -37);
-  x.fill();
-  if (front) {
-    x.fillStyle = '#1d1d24';
-    const ex = sdx * 2;
-    x.fillRect(-3.5 + ex, -34, 2, 2.5);
-    x.fillRect(1.5 + ex, -34, 2, 2.5);
-  }
+  drawBlocky(x, 0, 0, 42, { skin: '#f0c7a0', hair: '#5a3a1e', shirt: o.shirt, pants: o.pants, shoes: '#4a2e1a', hat: o.hood, hatKind: 'hood' }, {
+    look: sdx, back: !front, step: opts.climbing ? Math.sin(walk * 12) * 0.6 : 0, walk: stride(walk * 12, !opts.climbing && walk !== 0, sdx), arms: opts.climbing ? 0.8 : 0, noShadow: true,
+  });
   // sword
   if (opts.swordD !== undefined && !opts.climbing) {
     const col = swordColor(opts.swordD);

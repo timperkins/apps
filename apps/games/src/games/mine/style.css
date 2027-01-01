@@ -140,3 +140,10 @@
 .mn.touch .mn-map { width: 84px; height: 84px; }
 .mn.touch .mn-remote { bottom: 290px; transform: scale(.85); transform-origin: right bottom; }
 .mn.touch .mn-snack { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 56px); }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+@media (max-width: 640px) {
+  .mn.touch .mn-hint { white-space: normal; width: 46vw; left: 12px; transform: none; bottom: 250px; }
+  .mn.touch .mn-top { top: calc(max(12px, env(safe-area-inset-top)) + 106px); font-size: 17px; padding: 6px 12px; min-width: 0; width: max-content; max-width: 90vw; }
+  .mn.touch .mn-toasts { top: calc(max(12px, env(safe-area-inset-top)) + 172px); }
+}

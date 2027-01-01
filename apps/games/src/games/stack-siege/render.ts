@@ -1,5 +1,6 @@
 // Castle Wars (first called Stack & Siege) drawing: sky, hills, the field, every castle piece, shots, aiming dots and particles.
 // The canvas is set up so 1 unit = 1 metre with y going up, so pieces draw in their own body frame.
+import { drawBlocky } from '../../hub/blocky';
 import { isWeapon, type PieceKind, type WeaponKind } from './data';
 
 export interface Camera {
@@ -189,40 +190,10 @@ export class Renderer {
 
   private king(color: string, dark: string, facing: number, t: number, hp: number) {
     const g = this.ctx;
-    const bob = Math.sin(t * 3) * 0.02;
+    // y goes up here, so turn the page over to draw him standing in his block
     g.save();
-    g.scale(facing, 1);
-    // cape and round body
-    g.fillStyle = dark;
-    g.beginPath(); g.ellipse(-0.04, -0.2, 0.36, 0.26, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = color;
-    g.beginPath(); g.ellipse(0, -0.2 + bob, 0.3, 0.24, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff';
-    g.fillRect(-0.04, -0.42 + bob, 0.08, 0.36);
-    // head
-    g.fillStyle = '#ffd8b0';
-    g.strokeStyle = '#7a4a2a';
-    g.lineWidth = 0.035;
-    g.beginPath(); g.arc(0.02, 0.17 + bob, 0.24, 0, Math.PI * 2); g.fill(); g.stroke();
-    // beard
-    g.fillStyle = '#f2f2f2';
-    g.beginPath(); g.ellipse(0.04, 0.04 + bob, 0.15, 0.09, 0, Math.PI, Math.PI * 2, true); g.fill();
-    // eyes (worried when hurt)
-    g.fillStyle = '#1a1a2a';
-    const ey = 0.2 + bob;
-    g.beginPath(); g.ellipse(-0.05, ey, 0.035, hp < 0.5 ? 0.02 : 0.05, 0, 0, 7); g.fill();
-    g.beginPath(); g.ellipse(0.12, ey, 0.035, hp < 0.5 ? 0.02 : 0.05, 0, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,120,120,.6)';
-    g.beginPath(); g.arc(-0.12, 0.12 + bob, 0.04, 0, 7); g.arc(0.19, 0.12 + bob, 0.04, 0, 7); g.fill();
-    // crown
-    g.fillStyle = '#ffd23a';
-    g.strokeStyle = '#8a5a00';
-    g.beginPath();
-    g.moveTo(-0.17, 0.33 + bob);
-    g.lineTo(-0.19, 0.5 + bob); g.lineTo(-0.09, 0.41 + bob); g.lineTo(0.02, 0.54 + bob); g.lineTo(0.13, 0.41 + bob); g.lineTo(0.23, 0.5 + bob); g.lineTo(0.21, 0.33 + bob);
-    g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#ff4a6a';
-    g.beginPath(); g.arc(0.02, 0.4 + bob, 0.035, 0, 7); g.fill();
+    g.scale(1, -1);
+    drawBlocky(g, 0, 0.5, 0.98 + Math.sin(t * 3) * 0.015, { skin: '#ffd8b0', hair: '#f2f2f2', style: 'curly', shirt: color, trim: '#ffffff', sleeves: 'long', pants: dark, shoes: '#3a2a22', cape: dark, hat: '#ffd23a', hatKind: 'crown', face: hp < 0.5 ? 'calm' : 'happy' }, { look: facing * 0.7 });
     g.restore();
   }
 
@@ -361,6 +332,30 @@ export class Renderer {
       g.fillStyle = Math.sin(t * 40) > 0 ? '#ffe04a' : '#ff6a2a';
       g.beginPath(); g.arc(0.1, r + 0.16, 0.07, 0, 7); g.fill();
     }
+    g.restore();
+  }
+
+  /** The dragon of Advanced mode, made of blocks. */
+  dragon(x: number, y: number, dir: number, t: number) {
+    const g = this.ctx;
+    g.save();
+    g.translate(x, y + Math.sin(t * 5) * 0.25);
+    g.scale(dir, 1);
+    const box = (bx: number, by: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(bx, by, w, h); };
+    const flap = Math.sin(t * 9);
+    // tail, body, neck and head
+    for (let i = 0; i < 4; i++) box(-2 - i * 0.55, -0.1 + Math.sin(t * 4 + i) * 0.12, 0.6, 0.6 - i * 0.11, i % 2 ? '#a8323c' : '#c8404a');
+    box(-1.5, -0.45, 2.7, 1.1, '#c8404a');
+    box(-1.4, -0.45, 2.5, 0.35, '#f0b45a');
+    box(1, 0.1, 0.6, 1, '#c8404a');
+    box(1.2, 0.7, 1.3, 0.8, '#d84e58');
+    box(2.1, 0.7, 0.6, 0.4, '#a8323c');
+    box(1.75, 1.15, 0.22, 0.22, '#ffe066');
+    box(1.2, 1.5, 0.2, 0.4, '#f4e8d0');
+    box(1.6, 1.5, 0.2, 0.3, '#f4e8d0');
+    // a flapping wing
+    g.fillStyle = '#7a2230';
+    g.beginPath(); g.moveTo(-0.9, 0.5); g.lineTo(0.5, 0.5); g.lineTo(-0.1, 0.6 + flap * 1.9); g.lineTo(-2.2, 0.6 + flap * 1.6); g.closePath(); g.fill();
     g.restore();
   }
 

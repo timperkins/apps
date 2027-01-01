@@ -2,13 +2,15 @@
 // that mine for you. Belts, grabbers and payers turn what the robots bring into money on their own.
 import './style.css';
 import type { GameModule } from '../types';
-import { Game, type RobotKind, type SaveData, type Snap } from './game';
+import { offerCards, resetPerks } from '../../hub/mods/state';
+import { CARDS, Game, type RobotKind, type SaveData, type Snap } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { Renderer } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 import { getCoins, getMode, spendCoins } from '../../hub/account';
 import { COIN, CURRENCY } from '../../hub/items';
+import { onBoost, pile } from '../../hub/boosts';
 import {
   AUTO_BUYER, AUTO_MAX_ROBOTS, BAG_COST, BAG_LV, GOLDEN_ROBOT, KINDS, KIND_INFO, ORES, ORE_IDS, SHOPKEEPER_LINE, SPEED_COST, SPEED_LV, ZONES,
   type Kind, type OreId,
@@ -73,13 +75,20 @@ const oreDot = (o: OreId) =>
   `<i class="rp-ore rp-ore-${o}" style="--c:${o === 'stone' ? ORES[o].rock : ORES[o].fleck}"></i>`;
 
 const CONTROLS = `
-  <div class="rp-keys">
+  <div class="rp-keys for-keys">
     <div><b>Arrows / WASD</b> walk</div>
     <div><b>Hold E or Space</b> mine the rock in front of you</div>
     <div><b>E</b> by the shop: shop · by a crate: take what's in it · by boulders: dynamite</div>
     <div><b>1–4</b> pick belt, grabber, payer, crate · <b>6</b> infa grabber · <b>5</b> remove · <b>R</b> turn</div>
     <div><b>Click</b> to place (drag to lay belts) · <b>right-click</b> removes</div>
     <div><b>Esc</b> menu · 💾 saves your game · <b>Play with friends</b> in the menu: up to 4 miners</div>
+  </div>
+  <div class="rp-keys for-touch">
+    <div><b>Stick</b> walk</div>
+    <div><b>Hold ⛏️</b> mine the rock in front of you</div>
+    <div><b>⛏️</b> by the shop: shop · by a crate: take what's in it · by boulders: dynamite</div>
+    <div><b>Tap a machine</b> at the bottom, then tap the ground (drag to lay belts)</div>
+    <div><b>💾</b> saves your game · <b>Play with friends</b> in the menu: up to 4 miners</div>
   </div>`;
 
 const LOGO = `<svg class="rp-logo-bot" viewBox="0 0 120 90" aria-hidden="true">
@@ -322,6 +331,8 @@ const game: GameModule = {
 
     function startGame(save: SaveData | null) {
       g = new Game(save ?? undefined);
+      resetPerks();
+      nextCard = Math.max(100, g.earned * 2.5);
       wire(g);
       gameStarted();
       mode = 'play';
@@ -332,6 +343,14 @@ const game: GameModule = {
       renderBar();
       el.focus();
       if (!save) toast('Hold E (or ⛏️) next to a rock to mine it. The shop is up in the wall.');
+    }
+
+    /** Advanced mode: how much money made in all brings the next power card. */
+    let nextCard = 100;
+    function checkCards() {
+      if (g.earned < nextCard || isFriend() || overlay !== 'none') return;
+      nextCard = Math.max(nextCard, g.earned) * 2.5;
+      offerCards(`${fmt(g.earned)} made!`, CARDS);
     }
 
     function doSave() {
@@ -538,6 +557,7 @@ const game: GameModule = {
     }
 
     // ---------- build bar ----------
+    onBoost('cash', () => { if (mode !== 'play') return false; g.money += pile(100, g.earned); renderBar(); });
     function renderBar() {
       const btn = (t: string, inner: string, n: number | null, on: boolean, label: string) =>
         `<button class="rp-tool ${on ? 'on' : ''}" data-tool="${t}" title="${label}">${inner}${n !== null ? `<b>${n}</b>` : ''}</button>`;
@@ -790,6 +810,7 @@ const game: GameModule = {
       hudT -= dt;
       if (hudT > 0) return;
       hudT = 0.15;
+      checkCards();
       // the auto buyer shops on its own: keep an open shop up to date (not on every $, so taps don't get lost)
       const autoKey = `${g.robots.length}|${g.speed}|${g.bagLv}|${g.tools.dynamite}|${g.autoOwned}|${g.autoOn}`;
       if (autoKey !== shopAutoKey) {

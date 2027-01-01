@@ -1,6 +1,8 @@
 // Draws Bed Wars in 3D with three.js: blocky islands made from little pixel textures, blocky players
 // in team colours, shopkeepers, spinning iron/gold/diamonds/emeralds, arrows, TNT and fire.
 import * as THREE from 'three';
+import { cleanCharacter, randomCharacter, type Character } from '../../../hub/character';
+import { buildBlockAvatar } from '../../zombie-invasion/models';
 import { B, CX, CZ, D, EYE, GROUND, H, NT, TEAMS, W, World, isBed, isPad, isWool } from './world';
 import { FLAG, HELD_IDS, LEATHER, PH_ST, RES, type ItemId, type PlayerView, type Snap } from './sim';
 
@@ -215,6 +217,7 @@ export class Renderer {
   private viewShieldMesh: THREE.Mesh;
   viewShield = false;
   private names = new Map<number, string>();
+  private looks = new Map<number, Character>();
   private bedMarks: THREE.Sprite[] = [];
   private phantoms = new Map<number, PhantomView>();
   private hearts: { s: THREE.Sprite; vy: number; life: number }[] = [];
@@ -386,7 +389,18 @@ export class Renderer {
     }
   }
 
-  setName(slot: number, name: string) { this.names.set(slot, name); }
+  setName(slot: number, name: string, look?: Character) {
+    this.names.set(slot, name);
+    if (!look || this.looks.has(slot)) return;
+    this.looks.set(slot, cleanCharacter(look));
+    const a = this.avatars.get(slot); // they were here before their look came in: build them again
+    if (a) { this.scene.remove(a.g); this.avatars.delete(slot); }
+  }
+  /** Someone's My Character in the colors they play in. Bots get one made up from their slot, the same on every screen. */
+  private lookFor(slot: number, main: string, dark: string): Character {
+    const look = this.looks.get(slot) ?? randomCharacter(rng(9000 + slot * 131));
+    return { ...look, shirtColor: main, pantsColor: dark, capeColor: dark };
+  }
 
   /** Everyone but you, from the host's latest snapshot. */
   syncPlayers(ps: PlayerView[], me: number, mePark: boolean) {
@@ -400,7 +414,7 @@ export class Renderer {
       seen.add(slot);
       let a = this.avatars.get(slot);
       if (a && a.look !== look) { this.scene.remove(a.g); this.avatars.delete(slot); a = undefined; }
-      if (!a) { a = this.makeAvatar(team, leather); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); a.look = look; }
+      if (!a) { a = this.makeAvatar(slot, team, leather); this.avatars.set(slot, a); this.scene.add(a.g); a.g.position.set(x, y, z); a.look = look; }
       a.x = x; a.y = y; a.z = z; a.yaw = yaw; a.pitch = pitch;
       if (a.heldId !== held) { a.heldId = held; heldLook(a.held, HELD_IDS[held] ?? null, Math.max(0, team)); if (a.held.visible) a.held.scale.multiplyScalar(0.7); }
       const armor = (flags & FLAG.armor) !== 0;
@@ -421,43 +435,25 @@ export class Renderer {
     if (!a) return;
     if (a.bubble) a.g.remove(a.bubble);
     a.bubble = textSprite(`💬 ${text}`, '#222', 'rgba(255,255,255,0.92)', 0.38);
-    a.bubble.position.y = 2.75;
+    a.bubble.position.y = 2.55;
     a.g.add(a.bubble);
     a.bubbleT = 3;
   }
 
-  /** A neat, symmetrical blocky person in team colours (or the colour of their leather armor). Faces -z. */
-  private makeAvatar(team: number, leather = -1): Avatar {
+  /** Someone's own character, dressed in team colours (or the colour of their leather armor). Faces -z. */
+  private makeAvatar(slot: number, team: number, leather = -1): Avatar {
     const L = leather >= 0 ? LEATHER[leather] : null;
     const c = L ? L.color : team >= 0 ? TEAMS[team].color : '#cccccc', dark = L ? L.dark : team >= 0 ? TEAMS[team].dark : '#888';
-    const skin = '#e8b98f', hair = '#5a3b20';
     const g = new THREE.Group();
-    const inner = new THREE.Group(); g.add(inner);
-    const head = new THREE.Group(); head.position.y = 1.5; inner.add(head);
-    part(skin, 0.5, 0.5, 0.5, 0, 0.25, 0, head);
-    part(hair, 0.54, 0.12, 0.54, 0, 0.5, 0, head); // top
-    part(hair, 0.54, 0.3, 0.06, 0, 0.36, 0.25, head); // back
-    part(hair, 0.54, 0.07, 0.04, 0, 0.42, -0.26, head); // fringe
-    for (const sx of [-1, 1]) {
-      part(hair, 0.04, 0.2, 0.5, sx * 0.26, 0.38, 0.02, head); // sides
-      part('#ffffff', 0.12, 0.08, 0.02, sx * 0.11, 0.29, -0.255, head); // eyes
-      part('#2a3a7a', 0.06, 0.08, 0.025, sx * 0.08, 0.29, -0.26, head);
-      part('#7a3b2a', 0.03, 0.03, 0.02, sx * 0.09, 0.15, -0.255, head); // smile corners
-    }
-    part('#7a3b2a', 0.15, 0.03, 0.02, 0, 0.13, -0.255, head); // smile
-    part(c, 0.5, 0.75, 0.25, 0, 1.125, 0, inner); // shirt
-    part(skin, 0.18, 0.06, 0.02, 0, 1.47, -0.13, inner); // neck
-    const armL = limb(c, 0.25, 0.75, -0.375, 1.5, inner), armR = limb(c, 0.25, 0.75, 0.375, 1.5, inner);
-    for (const arm of [armL, armR]) part(skin, 0.26, 0.15, 0.26, 0, -0.68, 0, arm); // hands
-    const legL = limb(dark, 0.25, 0.75, -0.125, 0.75, inner), legR = limb(dark, 0.25, 0.75, 0.125, 0.75, inner);
-    for (const leg of [legL, legR]) part('#2a2a2a', 0.27, 0.14, 0.29, 0, -0.69, -0.01, leg); // shoes
-    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, -0.72, -0.18); held.visible = false; armR.add(held);
-    const shield = new THREE.Mesh(boxGeo, mat('#8a6535')); shield.scale.set(0.5, 0.65, 0.06); shield.position.set(0.05, -0.5, -0.2); shield.visible = false; armL.add(shield);
+    const { inner, head, armL, armR, legL, legR, handL, handR, crown } = buildBlockAvatar(this.lookFor(slot, c, dark));
+    g.add(inner);
+    const held = new THREE.Mesh(boxGeo, mat('#ccc')); held.position.set(0, 0, -0.1); held.visible = false; handR.add(held);
+    const shield = new THREE.Mesh(boxGeo, mat('#8a6535')); shield.scale.set(0.5, 0.65, 0.06); shield.position.set(0.05, 0.1, -0.14); shield.visible = false; handL.add(shield);
     part('#c0c0c0', 0.16, 0.16, 0.02, 0, 0, -0.6, shield);
-    const armorMeshes = [part('#5fe0d8', 0.56, 0.8, 0.31, 0, 1.12, 0, inner), part('#5fe0d8', 0.56, 0.16, 0.56, 0, 2.04, 0, inner)];
+    const armorMeshes = [part('#5fe0d8', 0.58, 0.46, 0.42, 0, 0.85, 0, inner), part('#5fe0d8', 0.6, 0.2, 0.6, 0, 0.5, 0, crown)];
     armorMeshes.forEach((m) => m.visible = false);
-    if (L) { part(dark, 0.56, 0.14, 0.56, 0, 2.02, 0, inner); part('#5a3a1e', 0.52, 0.08, 0.27, 0, 0.8, 0, inner); } // leather cap and belt
-    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.35; g.add(label);
+    if (L) { part(dark, 0.58, 0.14, 0.58, 0, 0.53, 0, crown); part('#5a3a1e', 0.56, 0.08, 0.38, 0, 0.62, 0, inner); } // leather cap and belt
+    const label = textSprite('', c, undefined, 0.32); label.position.y = 2.15; g.add(label);
     return { inner, shield, bubble: null, bubbleT: 0, shieldUp: false, crouch: false, g, head, armL, armR, legL, legR, held, label, team, armor: false, armorMeshes, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, walk: 0, swing: 0, lx: 0, lz: 0, heldId: -1, hp: -1, look: 0 };
   }
 
@@ -681,7 +677,7 @@ export class Renderer {
       g.position.z += (a.z - g.position.z) * k;
       let dy = a.yaw - g.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       g.rotation.y += dy * k;
-      a.head.rotation.x = a.pitch;
+      a.head.rotation.x = -a.pitch;
       const sp = Math.hypot(g.position.x - a.lx, g.position.z - a.lz) / Math.max(dt, 1e-3);
       a.lx = g.position.x; a.lz = g.position.z;
       a.walk += dt * Math.min(sp, 6) * 2.2;
@@ -693,7 +689,7 @@ export class Renderer {
       // holding something: the arm comes forward a little
       a.armR.rotation.x = s * 0.5 - Math.sin(a.swing * Math.PI) * 1.6 - (a.heldId > 0 ? 0.35 : 0);
       // crouching: lean forward and bend down a bit
-      a.inner.rotation.x = a.crouch ? 0.35 : 0;
+      a.inner.rotation.x = a.crouch ? -0.35 : 0;
       a.inner.position.y = a.crouch ? -0.15 : 0;
       if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) { a.g.remove(a.bubble); a.bubble = null; } }
     }

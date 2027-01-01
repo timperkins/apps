@@ -4,7 +4,9 @@
 // What makes it different: before each book the team fills in the story's blanks (what you ride, what everyone is
 // like, what the sky rains, what the villain is scared of), and the book becomes what you wrote. While you play,
 // new blanks pop up ("Then, all of a sudden, ___!") every time you free someone and when the boss is half beaten,
-// and the whole team picks what happens next. Quill reads your story back when the book is saved. Peace in Hearthpage (flowers, rescued friends, the
+// and the whole team picks what happens next. Quill reads your story back when the book is saved. You write your own
+// spells too ("A Flaming Whale!", words.ts and magic.ts), bosses hide behind their own words until you spell a better
+// one, and the Unwritten Book (pages.ts) goes on for as many pages as you can write. Peace in Hearthpage (flowers, rescued friends, the
 // Bookbinder's shop), a party in Story Night (vote on a twist, then race or grab pages, no clocks), and a sad
 // backstory: the Blank is the first story ever written, the one Quill never finished.
 //
@@ -20,13 +22,15 @@ import { getCharacter, type Character } from '../../hub/character';
 import { autoJoinOn, takeForceHost } from '../../hub/joinmode';
 import {
   AREAS, BURST, CHAPTER_END, ENDING, ENEMIES, FOLK, GROW_MS, HP_LEVELS, INTRO, MAX_PLAYERS, PARTY, PLAYER_SPEED, RESPAWN, SHOP_AT, BLANKS, FEAR_ABOUT, SUDDEN,
-  SPLASHES, STEED_SPEED, SWORDS, TWISTS, checkpoint, hpCost, maxHp, plotPos, quillHint, type AreaId, type Line,
+  SPLASHES, STEED_SPEED, SWORDS, TWISTS, checkpoint, hpCost, maxHp, plotPos, quillHint, ALL_CHAPTERS, CH, chaptersDone, type AreaId, type Line,
 } from './data';
 import { COCOON, ES, Host, PS, emptyWorld, type Save, type State, type ToFriend, type ToHost, type WorldSave } from './sim';
 import { View, type ShownP } from './render';
 import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, type HostLink } from './net';
 import { heightAt, isBook, step, type Body } from './world';
 import { sound } from './audio';
+import { CART, LETTER, TH, WELL } from './magic';
+import { ADJS, ELITE_ABOUT, FOLK_WORD, MARKS, NOUNS, PLACES, QUESTS, START_VOCAB, WEAK, adjBit, markBit, nounBit, spellName, vocabFor, wordName } from './words';
 
 const GAME_ID = 'endless-library';
 const TITLE = 'The Endless Library';
@@ -35,12 +39,18 @@ const SAVE_KEY = 'endless-library-v1';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n: number) => Math.floor(n).toLocaleString('en-US');
 
-interface MySave extends Save { chapters: number; intro: boolean; world: WorldSave; bestWave: number }
+interface MySave extends Save { chapters: number; intro: boolean; world: WorldSave; bestWave: number; tipWord?: boolean }
+const countWords = (v: number) => v.toString(2).replace(/0/g, '').length - 1; // the full stop doesn't count
 function loadSave(): MySave {
-  const d: MySave = { ink: 0, sword: 0, splash: 0, hpLv: 0, steed: false, chapters: 0, intro: false, world: emptyWorld(), bestWave: 0 };
+  const d: MySave = { ink: 0, sword: 0, splash: 0, hpLv: 0, steed: false, vocab: START_VOCAB, adj: 0, noun: 0, mark: 0, chapters: 0, intro: false, world: emptyWorld(), bestWave: 0 };
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-    if (s && typeof s === 'object') return { ...d, ...s, world: { ...emptyWorld(), ...(s.world ?? {}) } };
+    if (s && typeof s === 'object') {
+      const m: MySave = { ...d, ...s, world: { ...emptyWorld(), ...(s.world ?? {}) } };
+      // a save from before word spells: you already know what your story friends would have taught you
+      if (typeof s.vocab !== 'number') m.vocab = vocabFor(m.chapters | m.world.chapters, m.world.folk);
+      return m;
+    }
   } catch { /* start fresh */ }
   return d;
 }
@@ -58,7 +68,8 @@ const game: GameModule = {
         <div class="el-box el-hp"><span></span><div class="el-bar"><i></i></div><div class="el-burst"><i></i></div><small class="el-bt"></small></div>
         <div class="el-box el-goal"></div>
         <div class="el-boss" hidden><span></span><div class="el-bar"><i></i></div></div>
-        <div class="el-right"><div class="el-box el-ink"></div><div class="el-btns"><button data-a="ride" title="Ride (R)" hidden>🐴</button><button data-a="shop" title="Bookbinder (B)">📖</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div></div>
+        <div class="el-letters" hidden></div>
+        <div class="el-right"><div class="el-box el-ink"></div><div class="el-btns"><button data-a="ride" title="Ride (R)" hidden>🐴</button><button data-a="words" title="My words (T)">🔤</button><button data-a="shop" title="Bookbinder (B)">📖</button><button data-a="invite" title="Invite friends">📱</button><button data-a="menu" title="Menu">☰</button></div></div>
         <div class="el-box el-team"></div>
         <div class="el-box el-scores" hidden></div>
         <div class="el-cross"></div>
@@ -70,11 +81,12 @@ const game: GameModule = {
         <div class="el-vote" hidden></div>
         <div class="el-sudden" hidden></div>
         <div class="el-slots"></div>
-        <div class="el-touch"><div class="el-stick"><i></i></div><button class="el-t el-tjump">⤒</button><button class="el-t el-tswap">🔁</button><button class="el-t el-tatk">✒️</button><button class="el-t el-tburst">🌈</button><button class="el-t el-tuse">✋</button><button class="el-t el-tride">🐴</button></div>
+        <div class="el-touch"><div class="el-stick"><i></i></div><button class="el-t el-tjump">⤒</button><button class="el-t el-tswap">🔁</button><button class="el-t el-tatk">✒️</button><button class="el-t el-tspell"><span>🎹</span><i></i></button><button class="el-t el-tburst">🌈</button><button class="el-t el-tuse">✋</button><button class="el-t el-tride">🐴</button></div>
         <div class="el-hint"></div>
       </div>
       <div class="el-talk" hidden><div class="face"></div><div class="who"></div><div class="say"></div><div class="more">Click, Space or Enter ▶</div><button class="skip" data-a="skip-talk">Skip ⏭</button></div>
       <div class="el-pop el-shop" hidden></div>
+      <div class="el-pop el-words" hidden></div>
       <div class="el-pop el-invite" hidden></div>
       <div class="el-pop el-menu" hidden></div>
       <div class="el-screen"></div>
@@ -84,6 +96,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.el-canvas');
     const hud = $('.el-hud'), screen = $('.el-screen'), hpEl = $('.el-hp'), goalEl = $('.el-goal'), inkEl = $('.el-ink'), teamEl = $('.el-team');
     const toastsEl = $('.el-toasts'), bannerEl = $('.el-banner'), koEl = $('.el-ko'), slotsEl = $('.el-slots'), hintEl = $('.el-hint'), hurtEl = $('.el-hurt');
+    const wordsEl = $('.el-words'), lettersEl = $('.el-letters'), castBtn = $('.el-tspell');
     const shopEl = $('.el-shop'), inviteEl = $('.el-invite'), menuEl = $('.el-menu'), talkEl = $('.el-talk'), promptEl = $('.el-prompt'), voteEl = $('.el-vote'), suddenEl = $('.el-sudden');
     const bossEl = $('.el-boss'), arrowEl = $('.el-arrow'), scoresEl = $('.el-scores'), rideBtn = $<HTMLButtonElement>('[data-a="ride"]');
     const touchMode = matchMedia('(pointer: coarse)').matches;
@@ -109,6 +122,7 @@ const game: GameModule = {
     let st: State | null = null;
     const save = loadSave();
     let ink = save.ink, sword = save.sword, splash = save.splash, hpLv = save.hpLv, steed = save.steed, burstV = 0;
+    let vocab = save.vocab, adj = save.adj, noun = save.noun, mark = save.mark, stolen = -1, spellAt = 0, spellLen = 1, ths: number[] = [];
     let score = 0, lap = 0, cp = 1, done = 0;
     let myHp = maxHp(hpLv), myMax = maxHp(hpLv), myDead = false, deadUntil = 0;
     let clockOffset: number | null = null;
@@ -120,8 +134,8 @@ const game: GameModule = {
     let myVote = -1;
 
     const writeSave = () => {
-      if (host) save.world = { chapters: host.world.chapters, folk: [...host.world.folk], plots: host.world.plots.map((p) => [p[0], p[1]] as [number, number]) };
-      Object.assign(save, { ink, sword, splash, hpLv, steed });
+      if (host) save.world = { chapters: host.world.chapters, folk: [...host.world.folk], plots: host.world.plots.map((p) => [p[0], p[1]] as [number, number]), page: host.world.page };
+      Object.assign(save, { ink, sword, splash, hpLv, steed, vocab, adj, noun, mark });
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* full */ }
     };
     addEventListener('games:save', writeSave);
@@ -131,7 +145,7 @@ const game: GameModule = {
       if (host) host.handle(myId, m);
       else if (friend) (fast ? friend.sendFast(m) : friend.send(m));
     }
-    const mySave = (): Save => ({ ink, sword, splash, hpLv, steed });
+    const mySave = (): Save => ({ ink, sword, splash, hpLv, steed, vocab, adj, noun, mark });
 
     let savedName = partyName() || localStorage.getItem(NAME_KEY) || playerName() || `Inkwarden ${Math.floor(Math.random() * 900 + 100)}`;
 
@@ -171,7 +185,7 @@ const game: GameModule = {
           if (st.area !== shownArea) { arrived(st.area); drawInk(); }
           view.update(st);
           if (was && was.phase !== st.phase) phaseChanged(was, st);
-          if ((st.phase === 'vote' && was?.phase !== 'vote') || (st.phase === 'words' && (was?.phase !== 'words' || was.wordI !== st.wordI))) myVote = -1;
+          if ((st.phase === 'vote' && was?.phase !== 'vote') || (st.phase === 'words' && (was?.phase !== 'words' || was.wordI !== st.wordI)) || (st.phase === 'cards' && was?.phase !== 'cards')) myVote = -1;
           drawGoal(); drawVote();
           break;
         }
@@ -187,6 +201,8 @@ const game: GameModule = {
           view.setProjectiles(m.pr);
           view.setPickups(m.pk);
           view.setWarns(m.ws);
+          ths = m.th;
+          view.things.set(ths);
           for (let i = 0; i < m.ps.length; i += PS) {
             if (m.ps[i] !== myId) continue;
             const hp = m.ps[i + 5];
@@ -203,15 +219,30 @@ const game: GameModule = {
           ink = m.ink; sword = m.sword; splash = m.splash; hpLv = m.hpLv; burstV = m.burst; score = m.score; lap = m.lap; cp = m.cp;
           if (m.steed && !steed) { toast('🐴 You have a clockwork steed! Press R (or 🐴) to ride.'); }
           steed = m.steed;
+          vocab = m.vocab; adj = m.adj; noun = m.noun; mark = m.mark; stolen = m.stolen; spellAt = m.spellAt; spellLen = m.spellCd;
           if (m.done && !done) sound('win');
           done = m.done;
           writeSave();
-          drawSlots(); drawShop(); drawInk();
+          drawSlots(); drawShop(); drawWords(); drawInk();
           view.nextGate(cp);
           break;
         }
         case 'tp': body = { x: m.x, y: m.y, z: m.z, vy: 0, ground: true }; area = m.area; yaw = m.yaw; break;
         case 'fx': fx(m); break;
+        case 'learn': {
+          sound('free');
+          const first = !save.tipWord;
+          save.tipWord = true;
+          toast(`🔤 New word: ${wordName(m.bit)}! ${touchMode ? 'Tap 🔤' : 'Press T'} to write it into your spell.`);
+          if (first) writeSave();
+          recordBest(GAME_ID, 'Words you know', countWords(vocab | m.bit));
+          break;
+        }
+        case 'page':
+          sound('win');
+          banner(`Page ${m.ch} is written!`, `+${m.ink} ink`);
+          recordBest(GAME_ID, 'Pages of the Unwritten Book', m.ch);
+          break;
         case 'msg': if (m.big) banner(m.text.split('! ')[0] + (m.text.includes('! ') ? '!' : ''), m.text.includes('! ') ? m.text.slice(m.text.indexOf('! ') + 2) : ''); else toast(m.text); break;
         case 'story': {
           const told = st && st.story.length && m.key !== 'ending' ? [{ who: 'Professor Quill', text: `What a story! ${st.story.join(' ')}` }] : [];
@@ -223,7 +254,7 @@ const game: GameModule = {
         }
         case 'chapter':
           if (!(save.chapters & m.bit)) { save.chapters |= m.bit; writeSave(); }
-          recordBest(GAME_ID, 'Chapters saved', [1, 2, 4, 8].filter((b) => save.chapters & b).length);
+          recordBest(GAME_ID, 'Chapters saved', chaptersDone(save.chapters));
           break;
       }
     }
@@ -239,10 +270,10 @@ const game: GameModule = {
           break;
         case 'boom': {
           const kind = m.s ?? 'slam';
-          const c = kind === 'ink' ? '#5a3aa0' : kind === 'ice' ? '#7ad8ff' : kind === 'erase' ? '#ffffff' : kind === 'rain' ? '#ffd23a' : '#ff7a3a';
+          const c = kind === 'whale' ? '#5ac8ff' : kind === 'duck' ? '#ffd23a' : kind === 'ink' ? '#5a3aa0' : kind === 'ice' ? '#7ad8ff' : kind === 'erase' ? '#ffffff' : kind === 'rain' ? '#ffd23a' : '#ff7a3a';
           view.ring(m.x, m.y, m.z, m.r ?? 3, c);
           view.puff(m.x, m.y + 0.2, m.z, kind === 'ice' ? '#e8fcff' : kind === 'ink' ? '#14141e' : '#c8a878', 8, 5, 0.2);
-          if (near) sound(kind === 'ice' ? 'ice' : 'boom');
+          if (near) sound(kind === 'ice' ? 'ice' : kind === 'duck' ? 'quack' : kind === 'piano' ? 'piano' : 'boom');
           break;
         }
         case 'free': view.pages(m.x, m.y, m.z, 24); view.rise(m.x, m.y, m.z, '#ffd23a'); view.rise(m.x, m.y, m.z, '#ff6fb4'); sound('free'); recordStat(GAME_ID, 'Story friends freed'); break;
@@ -256,6 +287,11 @@ const game: GameModule = {
         case 'bossdown': view.pages(m.x, m.y, m.z, 40); view.burst(m.x, m.y - 2, m.z, 10); sound('win'); recordStat(GAME_ID, 'Bosses beaten'); break;
         case 'grow': view.rise(m.x, m.y, m.z, '#5ad88a'); sound('plant'); break;
         case 'cp': sound('cp'); break;
+        case 'spell': view.text(m.x, m.y + 0.4, m.z, m.s ?? '', '#ffe066'); if (near) sound('spell'); if (m.c === myId) recordStat(GAME_ID, 'Word spells written'); break;
+        case 'word': view.text(m.x, m.y + 0.3, m.z, m.s ?? '', m.r !== undefined ? ADJS[m.r].color : '#ff8a5a'); if (m.r !== undefined) { sound('cp'); view.rise(m.x, m.y, m.z, ADJS[m.r].color); } break;
+        case 'letter': view.rise(m.x, m.y, m.z, '#ffd23a'); view.text(m.x, m.y + 0.6, m.z, m.s ?? ''); sound('cp'); break;
+        case 'fixed': view.pages(m.x, m.y, m.z, 30); view.burst(m.x, m.y - 1.5, m.z, 9); view.text(m.x, m.y + 2, m.z, m.s ?? ''); sound('chapter'); break;
+        case 'zap': { const from = view.things.at(m.r ?? -1); if (from) view.zap(from, m.x, m.y, m.z, m.s === 'bolt' ? '#ffe66a' : '#5a5a6a'); view.puff(m.x, m.y, m.z, m.s === 'bolt' ? '#fff4a0' : '#8a8a98', 4, 4); if (near) sound(m.s === 'bolt' ? 'zap' : 'pop'); break; }
       }
     }
     function yawOf(id: number) {
@@ -278,14 +314,14 @@ const game: GameModule = {
 
     function phaseChanged(was: State, s: State) {
       if (s.phase === 'boss') sound('boss');
-      if (was.phase === 'words' && s.phase === 'explore' && s.words.every((w) => w >= 0)) {
+      if (was.phase === 'words' && s.phase === 'explore' && !s.un && s.words.every((w) => w >= 0)) {
         sound('chapter');
         talk([
           { who: 'Professor Quill', text: `Here is the story you wrote: ${storyText(s)}` },
           { who: 'Professor Quill', text: `Now go and live it! Watch out: stories have surprises, and new blanks will pop up while you play. ${s.fear ? `And remember: ${FEAR_ABOUT[s.fear]}.` : ''}` },
         ]);
       }
-      if (s.phase === 'cleared' || s.phase === 'end') recordStat(GAME_ID, 'Stories written');
+      if ((s.phase === 'cleared' && !s.un) || s.phase === 'end') recordStat(GAME_ID, 'Stories written');
       if (s.phase === 'results') {
         const top = s.scores[0];
         if (top && top[0] === myId && s.scores.length > 1) recordStat(GAME_ID, 'Story Night wins');
@@ -309,6 +345,7 @@ const game: GameModule = {
     async function startHosting() {
       leaveSession();
       host = new Host({ ...save.world, chapters: save.chapters | (save.world.chapters ?? 0) });
+      stolen = -1; spellAt = 0;
       myId = host.join(savedName, getCharacter(), mySave());
       flush();
       let last = now();
@@ -402,9 +439,9 @@ const game: GameModule = {
       leaveSession();
       hud.hidden = true;
       screen.hidden = false;
-      const ch = [1, 2, 4, 8].filter((b) => save.chapters & b).length;
+      const ch = chaptersDone(save.chapters);
       screen.innerHTML = `<div class="el-card el-lobby">${title}
-        <p class="el-small" style="text-align:center">Chapters saved: ${ch} / 4 · Ink: ${num(ink)}</p>
+        <p class="el-small" style="text-align:center">Chapters saved: ${ch} / ${chaptersDone(ALL_CHAPTERS)} · Ink: ${num(ink)}</p>
         <label class="el-name">Your name <input maxlength="14" value="${esc(savedName)}"></label>
         <button class="el-go" data-l="host">Open the Library<small>Host a game. Friends join with the QR code or room code</small></button>
         <button class="el-ghost" data-l="auto">Join any game</button>
@@ -473,7 +510,7 @@ const game: GameModule = {
       screen.innerHTML = '';
       hud.hidden = false;
       drawSlots(); drawInk(); drawTeam();
-      hintEl.textContent = touchMode ? 'Left: move · drag right: look · ✒️ attack · 🔁 sword / ink · 🌈 Color Burst · ✋ use' : 'Click to look · click attack · 1 / 2 or Q sword and ink · F Color Burst · E use / talk · R ride · B Bookbinder';
+      hintEl.textContent = touchMode ? 'Left side: move. Right side: look. ✒️ attacks, the round picture casts your spell, 🔤 changes its words.' : 'Click attacks · 1 sword, 2 ink · V or 3 casts your spell, T changes its words · F Color Burst · E use · R ride · B Bookbinder';
       setTimeout(() => { hintEl.textContent = ''; }, 16000);
     }
 
@@ -489,6 +526,7 @@ const game: GameModule = {
     let bannerTimer = 0;
     function banner(big: string, small = '') {
       bannerEl.hidden = false;
+      bannerEl.classList.toggle('long', big.length > 24);
       bannerEl.innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ''}`;
       bannerEl.classList.remove('pop'); void bannerEl.offsetWidth; bannerEl.classList.add('pop');
       clearTimeout(bannerTimer);
@@ -505,6 +543,16 @@ const game: GameModule = {
       return null;
     }
 
+    const thingData = (k: number) => { const out: number[] = []; for (let i = 0; i < ths.length; i += TH) if (ths[i + 1] === k) out.push(ths[i + 8]); return out; };
+
+    /** The word being spelled, letter by letter. */
+    function drawLetters() {
+      const w = st?.letters ?? '';
+      lettersEl.hidden = !w;
+      const html = [...w].map((c) => `<b class="${c === '_' ? '' : 'on'}">${c === '_' ? '?' : c}</b>`).join('') + '<small>Collect the letters</small>';
+      if (w && lettersEl.innerHTML !== html) lettersEl.innerHTML = html;
+    }
+
     function drawGoal() {
       if (!st) return;
       const s = st;
@@ -516,8 +564,20 @@ const game: GameModule = {
         big = `📖 ${s.travel.label} in ${left}…`;
         small = roster.size > 1 ? 'The whole party jumps in together!' : 'Step off the circle to stay here';
         if (host) small += '<br><button data-a="skip">Go now</button>';
+      } else if (s.un && s.phase !== 'words') {
+        const p = PLACES.find((q) => q.id === s.area);
+        if (s.phase === 'cards') { big = '📖 What happens next?'; small = `Pick the next page · ${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} picked${host && roster.size > 1 ? ' <button data-a="skip">Pick now</button>' : ''}`; }
+        else if (s.phase === 'cleared' || !s.quest) { big = `📖 Page ${s.un} is written!`; small = 'Turning the page…'; }
+        else {
+          big = `${p?.icon ?? '📖'} Page ${s.un}`;
+          let more = '';
+          if (s.quest === 'rescue') more = `${s.cocoons.filter((c) => c === 3).length} / ${s.cocoons.length}`;
+          else if (s.quest === 'color') more = thingData(WELL).map((v) => (v >= 100 ? '✅' : `${v}%`)).join(' ');
+          else if (s.quest === 'cart') more = `${thingData(CART)[0] ?? 0}%`;
+          small = `${QUESTS[s.quest].icon} ${QUESTS[s.quest].goal} ${more}<br>${ADJS[s.trouble].icon} ${ADJS[s.trouble].name} monsters: each ${ELITE_ABOUT[s.trouble]}`;
+        }
       } else if (s.area === 'stacks') {
-        small = s.chapters & 8 ? 'Story finished! Paint any book again with new words, or try Story Night (left)' : 'Talk to Professor Quill (E), then step on a glowing book';
+        small = s.chapters & 8 ? 'Story finished! Try the Unwritten Book (by the door), or write any book again with new words' : 'Talk to Professor Quill (E), then step on a glowing book';
       } else if (s.area === 'hearth') {
         if (s.party) {
           const end = host ? ' <button data-a="skip">End round</button>' : '';
@@ -574,7 +634,19 @@ const game: GameModule = {
     function sudden(i: number) { if (!st?.sudden.length) return; mySudden = i; send({ t: 'sudden', i }); sound('cp'); drawSudden(); }
 
     function drawVote() {
-      drawSudden();
+      drawSudden(); drawLetters();
+      el.classList.toggle('picking', st?.phase === 'cards' || st?.phase === 'words' || st?.phase === 'vote');
+      if (st && st.phase === 'cards') {
+        const s = st;
+        voteEl.hidden = false;
+        const starting = new Set(s.cards.map((c) => c.ch)).size > 1;
+        const html = `<h2>${starting ? 'Where does the story start?' : `✏️ Write page ${s.cards[0].ch}!`}<small>${s.votes.reduce((x, y) => x + y, 0)} / ${roster.size} picked · ${touchMode ? 'tap one' : 'press 1, 2 or 3'}</small></h2><div class="opts pages">${s.cards.map((c, i) => {
+          const p = PLACES.find((q) => q.id === c.place)!, q = QUESTS[c.quest], a = ADJS[c.trouble];
+          return `<button data-vote="${i}" class="${myVote === i ? 'mine' : ''}"><span>${p.icon}${q.icon}</span><b>${starting ? `Page ${c.ch}: ` : ''}${p.says[0].toUpperCase()}${p.says.slice(1)}, our heroes ${q.says}…</b><small>…but the monsters were ${a.icon} <u>${a.name}</u>. (Each ${ELITE_ABOUT[c.trouble]})</small><em>${s.votes[i] ?? 0}</em></button>`;
+        }).join('')}</div>`;
+        if (voteEl.innerHTML !== html) voteEl.innerHTML = html;
+        return;
+      }
       if (st && st.phase === 'words') {
         const s = st;
         voteEl.hidden = false;
@@ -601,7 +673,57 @@ const game: GameModule = {
 
     function drawSlots() {
       const slot = (n: number, icon: string, label: string, on: boolean) => `<button class="el-slot${on ? ' on' : ''}" data-slot="${n}"><b>${n}</b>${icon}<small>${esc(label)}</small></button>`;
-      slotsEl.innerHTML = slot(1, '✒️', SWORDS[sword].name, held === 0) + slot(2, '💧', SPLASHES[splash].name, held === 1);
+      slotsEl.innerHTML = slot(1, '✒️', SWORDS[sword].name, held === 0) + slot(2, '💧', SPLASHES[splash].name, held === 1)
+        + `<button class="el-slot el-spell" data-a="words"><b>3</b><span>${ADJS[adj].icon}${NOUNS[noun].icon}</span><small>${esc(spellName(adj, noun, mark, stolen))}</small><i></i></button>`;
+      castBtn.querySelector('span')!.textContent = NOUNS[noun].icon;
+      castBtn.style.borderColor = ADJS[stolen >= 0 ? stolen : adj].color;
+      castBtn.classList.toggle('plus', stolen >= 0);
+    }
+    /** How long until your spell is ready, on both of its buttons. */
+    function drawCooldown() {
+      const left = Math.max(0, Math.min(1, (spellAt - hostTime()) / Math.max(0.1, spellLen)));
+      for (const i of [slotsEl.querySelector<HTMLElement>('.el-spell i'), castBtn.querySelector<HTMLElement>('i')]) if (i) i.style.height = `${left * 100}%`;
+      castBtn.classList.toggle('ready', left <= 0);
+      slotsEl.querySelector('.el-spell')?.classList.toggle('ready', left <= 0);
+    }
+
+    // ---------- writing a spell ----------
+    function drawWords() {
+      if (wordsEl.hidden) return;
+      const from = (bit: number) => { const who = Object.keys(FOLK_WORD).find((w) => FOLK_WORD[w] === bit); return who ? `Free ${FOLK[who].name}` : 'Hidden somewhere'; };
+      const btn = (kind: string, i: number, bit: number, on: boolean, icon: string, name: string, about: string, how: string) => (vocab & bit
+        ? `<button data-write="${kind}:${i}" class="${on ? 'on' : ''}"><span>${icon}</span><b>${esc(name)}</b><small>${esc(about)}</small></button>`
+        : `<button disabled><span>🔒</span><b>? ? ?</b><small>${esc(how)}</small></button>`);
+      const foes = Object.entries(WEAK).filter(([, a]) => a === adj).map(([k]) => ENEMIES[Number(k)].name.split(',')[0]);
+      const top = wordsEl.querySelector('.el-card')?.scrollTop ?? 0;
+      wordsEl.innerHTML = `<div class="el-card el-wordcard"><h2>🔤 Write your spell <span class="el-cash">${countWords(vocab)} / 21 words</span></h2>
+        <p class="el-line">A <b style="color:${ADJS[adj].color}">${ADJS[adj].name}</b> <b>${NOUNS[noun].name}</b><b class="mk">${MARKS[mark].sign.trim()}</b></p>
+        <p class="el-small">${NOUNS[noun].about}. ${ADJS[adj].about}.${mark ? ` ${MARKS[mark].about}.` : ''} ${foes.length ? `Does double to: ${foes.join(', ')}.` : ''}</p>
+        <h3>Describing word</h3><div class="el-wg">${ADJS.map((a, i) => btn('adj', i, adjBit(i), adj === i, a.icon, a.name, a.about, from(adjBit(i)))).join('')}</div>
+        <h3>Thing</h3><div class="el-wg">${NOUNS.map((n, i) => btn('noun', i, nounBit(i), noun === i, n.icon, n.name, n.about, from(nounBit(i)))).join('')}</div>
+        <h3>Mark</h3><div class="el-wg">${MARKS.map((m, i) => btn('mark', i, markBit(i), mark === i, m.sign.trim(), m.name, m.about, m.from)).join('')}</div>
+        <p class="el-small">Monsters with a glowing ring have a describing word too. Beat one, and your next spell is ready at once and gets that word on top!</p>
+        <button class="el-go" data-a="close-words">Done</button></div>`;
+      wordsEl.querySelector('.el-card')!.scrollTop = top;
+    }
+    function openWords() { wordsEl.hidden = false; document.exitPointerLock?.(); drawWords(); }
+    function write(what: string) {
+      const [k, i] = what.split(':');
+      if (k === 'adj') adj = Number(i); else if (k === 'noun') noun = Number(i); else mark = Number(i);
+      send({ t: 'write', adj, noun, mark });
+      sound('page');
+      writeSave(); drawWords(); drawSlots();
+    }
+    let castWait = 0;
+    function cast() {
+      if (!st || myDead || myId < 0 || talking()) return;
+      if (riding) { toast('Get off your steed to say a spell'); return; }
+      if (st.phase !== 'explore' && st.phase !== 'boss') return;
+      if (!isBook(st.area)) { toast('Spells only work inside a book'); return; }
+      if (hostTime() < spellAt - 0.05 || now() < castWait) return;
+      castWait = now() + 0.3;
+      swing++;
+      send({ t: 'spell', dx: Math.sin(yaw), dz: Math.cos(yaw) });
     }
 
     function drawShop() {
@@ -649,15 +771,18 @@ const game: GameModule = {
     // ---------- clicks ----------
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
-      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-slot],[data-vote],[data-sudden]');
+      const b = t.closest<HTMLElement>('[data-a],[data-buy],[data-slot],[data-vote],[data-sudden],[data-write]');
       if (!b) return;
       if (b.dataset.buy) { send({ t: 'buy', what: b.dataset.buy as 'sword' | 'splash' | 'hp' }); sound('buy'); return; }
+      if (b.dataset.write) { write(b.dataset.write); return; }
       if (b.dataset.slot) { setHeld(Number(b.dataset.slot) - 1); return; }
       if (b.dataset.vote !== undefined) { vote(Number(b.dataset.vote)); return; }
       if (b.dataset.sudden !== undefined) { sudden(Number(b.dataset.sudden)); return; }
       const a = b.dataset.a;
       if (a === 'shop') openShop();
       else if (a === 'close-shop') shopEl.hidden = true;
+      else if (a === 'words') openWords();
+      else if (a === 'close-words') wordsEl.hidden = true;
       else if (a === 'invite') { menuEl.hidden = true; void showInvite(); }
       else if (a === 'close-invite') inviteEl.hidden = true;
       else if (a === 'menu') showMenu();
@@ -679,7 +804,7 @@ const game: GameModule = {
     const keys = new Set<string>();
     let atkHeld = false, useHeld = false;
     const typing = (e: Event) => (e.target as HTMLElement)?.tagName === 'INPUT';
-    const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden;
+    const popOpen = () => !shopEl.hidden || !wordsEl.hidden || !inviteEl.hidden || !menuEl.hidden;
     const talking = () => !talkEl.hidden;
     const onKey = (e: KeyboardEvent) => {
       if (typing(e)) return;
@@ -689,6 +814,7 @@ const game: GameModule = {
       if (talking()) { if (k === ' ' || k === 'enter' || k === 'e') { e.preventDefault(); nextLine(); } else if (k === 'escape') { talkQueue = []; nextLine(); } return; }
       if (k === 'escape') {
         if (!shopEl.hidden) shopEl.hidden = true;
+        else if (!wordsEl.hidden) wordsEl.hidden = true;
         else if (!inviteEl.hidden) inviteEl.hidden = true;
         else if (!menuEl.hidden) menuEl.hidden = true;
         else showMenu();
@@ -696,10 +822,12 @@ const game: GameModule = {
       }
       keys.add(k);
       if (k === 'b') { if (shopEl.hidden) openShop(); else shopEl.hidden = true; }
-      else if ((st?.phase === 'vote' || st?.phase === 'words') && (k === '1' || k === '2' || k === '3')) vote(Number(k) - 1);
+      else if (k === 't') { if (wordsEl.hidden) openWords(); else wordsEl.hidden = true; }
+      else if ((st?.phase === 'vote' || st?.phase === 'words' || st?.phase === 'cards') && (k === '1' || k === '2' || k === '3')) vote(Number(k) - 1);
       else if (st?.sudden.length && (k === 'z' || k === 'x' || k === 'c')) sudden('zxc'.indexOf(k));
       else if (k === 'q') setHeld(held ? 0 : 1);
       else if (k === '1' || k === '2') setHeld(Number(k) - 1);
+      else if (k === 'v' || k === '3') cast();
       else if (k === 'f') burst();
       else if (k === 'r') toggleRide();
       else if (k === 'e' && !e.repeat) setUse(true);
@@ -766,13 +894,14 @@ const game: GameModule = {
     hold('.el-tatk', () => { atkHeld = true; }, () => { atkHeld = false; });
     hold('.el-tjump', () => { touchJump = true; }, () => { touchJump = false; });
     hold('.el-tswap', () => setHeld(held ? 0 : 1), () => {});
+    hold('.el-tspell', () => cast(), () => {});
     hold('.el-tburst', () => burst(), () => {});
     hold('.el-tuse', () => setUse(true), () => setUse(false));
     hold('.el-tride', () => toggleRide(), () => {});
 
     // ---------- actions ----------
     function setHeld(h: number) { if (held !== h) { held = h; drawSlots(); } }
-    function vote(i: number) { if (st?.phase !== 'vote' && st?.phase !== 'words') return; myVote = i; send({ t: 'vote', i }); sound('cp'); drawVote(); }
+    function vote(i: number) { if (st?.phase !== 'vote' && st?.phase !== 'words' && st?.phase !== 'cards') return; myVote = i; send({ t: 'vote', i }); sound('cp'); drawVote(); }
     function burst() {
       if (myDead || burstV < BURST.fill) { if (!myDead) toast('🌈 Color Burst fills up as you hit monsters'); return; }
       send({ t: 'burst' });
@@ -868,7 +997,7 @@ const game: GameModule = {
         let speed = riding ? STEED_SPEED : PLAYER_SPEED * (sprint ? 1.35 : 1);
         if (tw === 'fast') speed *= 1.6;
         if (tw === 'tiny') speed *= 0.85;
-        if (!myDead) step(area, body, mx, mz, jump, speed, dt, tw === 'low' ? 8 : 22, tw === 'low' ? 10 : 8);
+        if (!myDead) step(area, body, mx, mz, jump, speed, dt, tw === 'low' || area === 'moon' ? 8 : 22, tw === 'low' ? 10 : 8);
         if (!blocked && atkHeld) attack();
         if (t - lastSend > 0.05) {
           lastSend = t;
@@ -891,9 +1020,10 @@ const game: GameModule = {
         view.setEnemies(es, dt);
         view.frame(dt, { x: body.x, y: body.y, z: body.z, yaw, pitch, dist: riding ? 6.5 : 5.4 }, { x: body.x, z: body.z });
         // the HUD
+        drawCooldown();
         if (t - lastHud > 0.2) {
           lastHud = t;
-          drawGoal(); drawTeam(); drawArrow();
+          drawGoal(); drawLetters(); drawTeam(); drawArrow();
           const it = nearThing();
           promptEl.hidden = !it || blocked;
           if (it) promptEl.textContent = it.label;
@@ -907,7 +1037,7 @@ const game: GameModule = {
         hpEl.querySelector('span')!.textContent = `❤️ ${Math.ceil(myHp)} / ${myMax}`;
         hpEl.querySelector<HTMLElement>('.el-burst i')!.style.width = `${(burstV / BURST.fill) * 100}%`;
         hpEl.querySelector<HTMLElement>('.el-burst')!.classList.toggle('full', burstV >= BURST.fill);
-        hpEl.querySelector('.el-bt')!.textContent = burstV >= BURST.fill ? '🌈 Color Burst ready! Press F' : '🌈 Color Burst';
+        hpEl.querySelector('.el-bt')!.textContent = burstV >= BURST.fill ? (touchMode ? '🌈 Ready! Tap 🌈' : '🌈 Color Burst ready! Press F') : '🌈 Color Burst';
         hpEl.classList.toggle('low', myHp < myMax * 0.3);
         koEl.hidden = !myDead;
         if (myDead) koEl.textContent = `📄 You turned into paper! Back in ${Math.max(1, Math.ceil(deadUntil - t))}…`;
@@ -923,14 +1053,24 @@ const game: GameModule = {
     }
     raf = requestAnimationFrame(frame);
     // testing on a computer: window.__el in the console (only in dev)
-    if (import.meta.env.DEV) (window as unknown as { __el: unknown }).__el = { get host() { return host; }, get body() { return body; }, setYaw: (y: number, p: number) => { yaw = y; pitch = p; }, view };
+    if (import.meta.env.DEV) (window as unknown as { __el: unknown }).__el = { get host() { return host; }, get body() { return body; }, set body(b: Body) { body = b; }, apply, openWords, cast, setYaw: (y: number, p: number) => { yaw = y; pitch = p; }, view };
 
     /** An arrow at the top of the screen pointing to where to go next. */
     function drawArrow() {
       if (!st) return;
       let tx: number | null = null, tz = 0, label = '';
       const a = AREAS[st.area];
+      const near = (k: number, name: string, ok: (v: number) => boolean = () => true) => {
+        let best = Infinity;
+        for (let i = 0; i < ths.length; i += TH) {
+          if (ths[i + 1] !== k || !ok(ths[i + 8])) continue;
+          const x = ths[i + 2] / 100, z = ths[i + 4] / 100, d = Math.hypot(x - body.x, z - body.z);
+          if (d < best) { best = d; tx = x; tz = z; label = name; }
+        }
+        return best < Infinity;
+      };
       if (st.travel) tx = null;
+      else if (near(LETTER, 'Letter') || near(WELL, 'Grey circle', (v) => v < 100) || near(CART, 'Story cart')) { /* the arrow is set */ }
       else if (a.rescues.length && st.phase === 'explore') {
         let best = Infinity;
         for (let i = 0; i < es.length; i += ES) {
@@ -938,15 +1078,16 @@ const game: GameModule = {
           const x = es[i + 2] / 100, z = es[i + 4] / 100, d = Math.hypot(x - body.x, z - body.z);
           if (d < best) { best = d; tx = x; tz = z; label = 'Trapped friend'; }
         }
-      } else if (st.phase === 'cleared' || st.phase === 'end') { const p = a.pads[0]; tx = p.x; tz = p.z; label = 'Way home'; }
+      } else if (st.un && st.phase === 'cleared') tx = null;
+      else if (st.phase === 'cleared' || st.phase === 'end') { const p = a.pads[0]; tx = p.x; tz = p.z; label = 'Way home'; }
       else if (st.phase === 'boss' || (st.area === 'margin' && st.phase === 'explore')) {
         for (let i = 0; i < es.length; i += ES) if (es[i + 1] >= 20 && es[i + 1] < 30) { tx = es[i + 2] / 100; tz = es[i + 4] / 100; label = 'Boss'; }
       } else if (st.area === 'margin' && st.phase === 'read') { tx = a.bossAt![0]; tz = a.bossAt![1] + 8; label = 'Reading circle'; }
-      else if (st.area === 'stacks' && st.phase === 'explore' && !(st.chapters & 8)) {
-        const next = a.pads.find((p) => p.kind === 'book' && (!p.need || (st!.chapters & p.need) === p.need) && !(st!.chapters & ({ gulch: 1, frost: 2, jungle: 4, margin: 8 } as Record<string, number>)[p.to]));
+      else if (st.area === 'stacks' && st.phase === 'explore' && (st.chapters & ALL_CHAPTERS) !== ALL_CHAPTERS) {
+        const next = a.pads.find((p) => p.kind === 'book' && (!p.need || (st!.chapters & p.need) === p.need) && !(st!.chapters & (CH as Record<string, number>)[p.to]));
         if (next) { tx = next.x; tz = next.z; label = next.label; }
       } else if (st.phase === 'race') { const [x, z] = checkpoint(cp % PARTY.checkpoints); tx = x; tz = z; label = 'Next gate'; }
-      if (tx === null) { arrowEl.hidden = true; return; }
+      if (tx === null || !bannerEl.hidden || !voteEl.hidden) { arrowEl.hidden = true; return; }
       const d = Math.hypot(tx - body.x, tz - body.z);
       if (d < 4) { arrowEl.hidden = true; return; }
       arrowEl.hidden = false;

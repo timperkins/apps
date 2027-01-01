@@ -21,6 +21,9 @@
 kbd { display: inline-block; background: #fff; color: #1a0b3a; border-radius: 6px; padding: 1px 7px; margin: 0 2px; font-weight: 900; box-shadow: 0 2px 0 #9a8ac0; }
 .bb-diffs { display: inline-flex; background: rgba(0,0,0,.35); border-radius: 99px; padding: 4px; margin: 6px 0 12px; }
 .bb-diffs button { font: inherit; font-weight: 800; text-transform: capitalize; border: 0; background: none; color: #fff; padding: 8px 18px; border-radius: 99px; cursor: pointer; }
+.bb-late { margin: 0 0 12px; font-size: 14px; opacity: .9; }
+.bb-late button { font: inherit; font-weight: 900; font-size: 18px; width: 40px; height: 36px; border: 0; border-radius: 10px; background: rgba(255,255,255,.18); color: #fff; cursor: pointer; }
+.bb-late b { display: inline-block; min-width: 62px; }
 .bb-diffs button.on { background: #fff; color: #1a0b3a; }
 .bb-songs { display: flex; flex-direction: column; gap: 8px; }
 .bb-songbtn { font: inherit; color: #fff; text-align: left; border: 0; border-left: 8px solid var(--c); border-radius: 14px; padding: 10px 14px; cursor: pointer;

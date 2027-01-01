@@ -76,7 +76,7 @@ export const HEROES: Hero[] = [
   },
 ];
 
-export type EnemyKind = 'glitchling' | 'golem' | 'wisp' | 'bat' | 'warden' | 'heart' | 'crawler';
+export type EnemyKind = 'glitchling' | 'golem' | 'wisp' | 'bat' | 'warden' | 'heart' | 'crawler' | 'bomber' | 'guard' | 'blob' | 'prism' | 'rex';
 
 export interface EnemyDef {
   name: string;
@@ -96,7 +96,12 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wisp: { name: 'Static Wisp', hp: 30, speed: 70, dmg: 10, r: 13, loot: 2, ranged: true },
   bat: { name: 'Bit Bat', hp: 16, speed: 140, dmg: 6, r: 10, loot: 1 },
   crawler: { name: 'Tide Crawler', hp: 40, speed: 62, dmg: 12, r: 15, loot: 1 },
-  warden: { name: 'The Cube Warden', hp: 900, speed: 50, dmg: 25, r: 46, loot: 40, boss: true },
+  bomber: { name: 'Fuse Bug', hp: 22, speed: 118, dmg: 26, r: 12, loot: 2 },
+  guard: { name: 'Mirror Guard', hp: 70, speed: 60, dmg: 15, r: 16, loot: 3 },
+  blob: { name: 'Split Blob', hp: 60, speed: 58, dmg: 12, r: 18, loot: 2 },
+  prism: { name: 'The Prism Queen', hp: 1700, speed: 62, dmg: 16, r: 34, loot: 50, boss: true },
+  rex: { name: 'Rust Rex', hp: 2200, speed: 58, dmg: 26, r: 44, loot: 60, boss: true },
+  warden: { name: 'The Cube Warden', hp: 1150, speed: 50, dmg: 25, r: 46, loot: 40, boss: true },
   heart: { name: 'The Glitch Heart', hp: 1600, speed: 40, dmg: 22, r: 54, loot: 60, boss: true },
 };
 
@@ -253,10 +258,14 @@ export interface Progress {
   seen: string[];
   /** Saved the Glitch Heart (the end of Chapter 1). */
   finale: boolean;
+  /** Deepest Blockdeep floor beaten. */
+  deep: number;
+  /** How many times each cabinet was beaten (the next game is one level up). */
+  lv: { tower: number; snake: number; breaker: number };
 }
 
 export const newProgress = (): Progress => ({
-  shards: 0, tickets: 0, cubes: 0, prizes: [], up: { power: 0, heart: 0, speed: 0, board: 0, walls: 0 }, seen: [], finale: false,
+  shards: 0, tickets: 0, cubes: 0, prizes: [], up: { power: 0, heart: 0, speed: 0, board: 0, walls: 0 }, seen: [], finale: false, deep: 0, lv: { tower: 0, snake: 0, breaker: 0 },
 });
 
 export function upgradeCost(u: Upgrade, level: number) {

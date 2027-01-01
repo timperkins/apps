@@ -4,10 +4,11 @@ import './style.css';
 import type { GameModule } from '../types';
 import {
   BEAT, LANES, LANE_H, NOTE_NAMES, Ride, TEMPOS, TOP, WORLD_H, WORLD_W,
-  demoLines, finalBonuses, laneOf, laneY, noteName, rating, scoreNote, segAt, springSpots, yOn,
+  demoLines, finalBonuses, magicLines, laneOf, laneY, noteName, rating, scoreNote, segAt, springSpots, yOn,
   type Award, type Line, type Played, type Pt, type RideEvent, type Tempo,
 } from './game';
-import { INSTRUMENTS, boing, fanfare, isMuted, playNote, setMuted, thump, unlockAudio, type Instrument } from './audio';
+import { nameTag, together } from '../../net/together';
+import { INSTRUMENTS, boing, fanfare, farNote, isMuted, playNote, setMuted, thump, unlockAudio, type Instrument } from './audio';
 import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'musitions-song-v1';
@@ -28,9 +29,9 @@ const HELP = `
     <li>🌀 If your line goes <b>steeply up</b>, a spring pops up and jumps the sled onto the high part.</li>
     <li>🤫 While the sled is in the air, it's quiet: that's a rest. Leave gaps between lines for rests too.</li>
     <li>▶ <b>Ride</b> to hear your song. <b>The more it sounds like a normal song, the more points</b>: small steps up and down, tunes that come back, and ending on <b>C</b> all score big. Too many of the same note or huge jumps don't.</li>
-    <li>✋ <b>Move</b> slides along the song (or use two fingers, the mouse wheel or the arrow keys). 🧽 <b>Erase</b> rubs lines out. ↶ undoes.</li>
+    <li>✋ <b>Move</b> slides along the song <span class="for-keys">(or use the mouse wheel or the arrow keys)</span><span class="for-touch">(or use two fingers)</span>. 🧽 <b>Erase</b> rubs lines out. ↶ undoes.</li>
   </ul>
-  <p><kbd>Space</kbd> ride/stop · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>D</kbd> draw · <kbd>M</kbd> move · <kbd>E</kbd> erase · arrows scroll</p>`;
+  <p class="for-keys"><kbd>Space</kbd> ride/stop · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>D</kbd> draw · <kbd>M</kbd> move · <kbd>E</kbd> erase · arrows scroll</p>`;
 
 interface Floater { x: number; y: number; text: string; color: string; t: number }
 interface Spark { x: number; y: number; vx: number; vy: number; t: number; color: string }
@@ -68,6 +69,7 @@ const game: GameModule = {
         <button data-b="snap" title="Snap taps to notes and beats">🧲</button>
         <button data-b="inst" title="Instrument"></button>
         <button data-b="tempo" title="Speed"></button>
+        <button data-b="magic" title="Make me a tune that sounds good">🪄</button>
         <button data-b="demo" title="Load the starter song">🎼</button>
         <button data-b="mute" title="Sound"></button>
         <button data-b="help" title="How to play">❓</button>
@@ -181,6 +183,7 @@ const game: GameModule = {
           break;
         }
         case 'tempo': settings.tempo = TEMPO_ORDER[(TEMPO_ORDER.indexOf(settings.tempo) + 1) % 3]; saveSettings(); if (ride) ride.speed = TEMPOS[settings.tempo]; break;
+        case 'magic': pushUndo(); lines = magicLines(); tapLine = null; save(); camX = -GUTTER / scale - 20; break;
         case 'demo': pushUndo(); lines = demoLines(); tapLine = null; save(); camX = -GUTTER / scale - 20; break;
         case 'mute': setMuted(!isMuted()); break;
         case 'help': helpEl.classList.remove('hidden'); break;
@@ -192,11 +195,47 @@ const game: GameModule = {
     }
 
     // ---- riding ----
+    // Friends: their sleds and songs glide along behind yours, and you softly hear their notes.
+    const songs = new Map<number, Line[]>();
+    let lastScore = 0;
+    const friends = together<{ x: number; y: number; a: number; r: number }>(root, {
+      game: 'musitions', unit: ' ⭐', onChange: () => friends.playing(true),
+      mix: (a, b, f) => (b.x < a.x || !a.r ? b : { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.playing(true);
+    friends.listen<number[][]>('song', (from, d) => {
+      if (!Array.isArray(d)) return;
+      songs.set(from.id, d.slice(0, 80).filter((l) => Array.isArray(l) && l.every((n) => Number.isFinite(n))).map((l) => {
+        const pts: Pt[] = [];
+        for (let i = 0; i + 1 < l.length && i < 1200; i += 2) pts.push({ x: l[i], y: l[i + 1] });
+        return { pts };
+      }));
+    });
+    friends.listen<number>('note', (_from, lane) => { if (Number.isInteger(lane) && lane >= 0 && lane < LANES) { farNote(lane); laneFlash[lane] = Math.max(laneFlash[lane], 0.35); } });
+    friends.listen<number>('done', (from, n) => { if (Number.isFinite(n)) friends.say(`🎵 ${from.name}’s song got ${n} points!`); });
+    function drawFriends() {
+      friends.score(ride ? score : lastScore);
+      friends.share(ride ? { x: Math.round(ride.x), y: Math.round(ride.y), a: Math.round(ride.angle * 100) / 100, r: 1 } : { x: 0, y: 0, a: 0, r: 0 });
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.r < 1) continue;
+        ctx.save();
+        ctx.globalAlpha = 0.4; ctx.strokeStyle = o.color; ctx.lineWidth = 4;
+        for (const l of songs.get(o.id) ?? []) if (l.pts.length > 1) { ctx.beginPath(); l.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke(); }
+        ctx.globalAlpha = 0.75;
+        drawSled(v.x, v.y, v.a, false);
+        ctx.globalAlpha = 1;
+        nameTag(ctx, o, v.x, v.y - 86, Math.max(12, 12 / scale));
+        ctx.restore();
+      }
+    }
+
     function startRide() {
       if (!Ride.canRide(lines)) { hintEl.textContent = 'Draw a line first!'; hintEl.classList.remove('hidden'); return; }
       resEl.classList.add('hidden');
       helpEl.classList.add('hidden');
       ride = new Ride(lines, TEMPOS[settings.tempo]);
+      friends.send('song', lines.slice(0, 80).map((l) => l.pts.flatMap((p) => [Math.round(p.x), Math.round(p.y)])));
       gameStarted();
       played = []; score = 0; floaters = []; trailEl.innerHTML = '';
       camX = ride.x - viewW() * 0.25;
@@ -216,6 +255,7 @@ const game: GameModule = {
       if (ev.t === 'note') {
         playNote(ev.lane, settings.inst, (BEAT / ride.speed) * 0.9);
         laneFlash[ev.lane] = 1;
+        friends.send('note', ev.lane);
         const cur = { lane: ev.lane, beat: ev.beat };
         award(scoreNote(played, cur), ride.x, ride.y);
         played.push(cur);
@@ -244,6 +284,8 @@ const game: GameModule = {
       for (const b of bonuses) score += b.pts;
       score = Math.max(0, score);
       gameFinished(undefined, score);
+      lastScore = score;
+      friends.send('done', score);
       const r = rating(score);
       const best = Number(localStorage.getItem(BEST_KEY) || 0);
       const newBest = score > best;
@@ -510,6 +552,7 @@ const game: GameModule = {
         ctx.beginPath(); ctx.arc(hover.x, hover.y, 7, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
       }
+      drawFriends();
       // The sled: riding, or parked at the start.
       if (ride) drawSled(ride.x, ride.y, ride.angle, true);
       else {
@@ -672,6 +715,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);
       root.innerHTML = '';

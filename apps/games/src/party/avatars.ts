@@ -3,6 +3,8 @@
 // All drawn here in SVG, our own versions of characters from the site's games. A Pixel Art drawing can be an
 // avatar or a background too: Pixel Art saves them as small PNGs in localStorage (party.pixelAvatar, party.pixelBg).
 
+import { DEFAULT_CHARACTER, characterSvg, type Character } from '../hub/character';
+
 export interface PartyLook {
   name: string;
   /** Avatar kind id from AVATARS, or 'pixel'. */
@@ -19,6 +21,9 @@ export const PIXEL_BG_KEY = 'party.pixelBg';
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 export const pixelAvatar = () => read(PIXEL_AVATAR_KEY);
 export const pixelBg = () => read(PIXEL_BG_KEY);
+
+/** Someone from the games as a party avatar: the same drawing My Character uses. */
+const person = (look: Partial<Character>, extra = '') => `<svg x="7" y="0" width="50" height="64" viewBox="0 -8 100 128">${characterSvg({ ...DEFAULT_CHARACTER, ...look }, { bg: false })}${extra}</svg>`;
 
 interface AvatarKind {
   id: string;
@@ -62,23 +67,11 @@ export const AVATARS: AvatarKind[] = [
   },
   {
     id: 'owen', name: 'Owen', group: 'People', from: 'Booty Man', color: '#3d7be0',
-    draw: (c) => `<ellipse cx="32" cy="61" rx="13" ry="2.5" fill="rgba(0,0,0,.18)"/>
-      <rect x="25" y="50" width="5" height="10" rx="2" fill="#f1c9a5"/><rect x="34" y="50" width="5" height="10" rx="2" fill="#f1c9a5"/>
-      <rect x="23" y="44" width="18" height="9" rx="2" fill="#6b4a2b"/>
-      <rect x="22" y="30" width="20" height="16" rx="4" fill="${c}"/><rect x="16" y="31" width="6" height="12" rx="3" fill="${c}"/><rect x="42" y="31" width="6" height="12" rx="3" fill="${c}"/>
-      <circle cx="32" cy="20" r="11" fill="#f1c9a5"/>
-      <g fill="#6b3d1e"><circle cx="23" cy="13" r="4"/><circle cx="28" cy="10" r="4"/><circle cx="34" cy="9.5" r="4"/><circle cx="40" cy="12" r="4"/><circle cx="42" cy="17" r="3"/><circle cx="22" cy="18" r="3"/></g>
-      ${eyes(28, 36, 21, 1.7)}<path d="M28 26q4 3 8 0" stroke="#8a3a2a" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+    draw: (c) => person({ hair: 'wavy', hairColor: '#6b3d1e', skin: '#f1c9a5', shirtColor: c, pants: 'shorts', pantsColor: '#6b4a2b' }),
   },
   {
     id: 'remy', name: 'Remy', group: 'People', from: 'Booty Man', color: '#2fa66b',
-    draw: (c) => `<ellipse cx="32" cy="61" rx="13" ry="2.5" fill="rgba(0,0,0,.18)"/>
-      <rect x="25" y="46" width="6" height="14" rx="2" fill="#2b3a5a"/><rect x="33" y="46" width="6" height="14" rx="2" fill="#2b3a5a"/>
-      <rect x="22" y="28" width="20" height="20" rx="4" fill="${c}"/><rect x="16" y="29" width="6" height="14" rx="3" fill="${c}"/><rect x="42" y="29" width="6" height="14" rx="3" fill="${c}"/>
-      <circle cx="32" cy="17" r="10.5" fill="#f1c9a5"/>
-      <path d="M21 15q0-10 11-10t11 10l-2-3h-18z" fill="#2a1d14"/><rect x="21" y="9" width="22" height="5" fill="#2a1d14"/>
-      <rect x="23.5" y="15" width="7" height="5.5" rx="1.5" fill="#cfe8ff" stroke="#111" stroke-width="1.8"/><rect x="33.5" y="15" width="7" height="5.5" rx="1.5" fill="#cfe8ff" stroke="#111" stroke-width="1.8"/><path d="M30.5 17h3" stroke="#111" stroke-width="1.8"/>
-      <circle cx="27" cy="18" r="1.3" fill="#111"/><circle cx="37" cy="18" r="1.3" fill="#111"/><path d="M28.5 23.5q3.5 2.5 7 0" stroke="#8a3a2a" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+    draw: (c) => person({ hair: 'short', hairColor: '#2a1d14', skin: '#f1c9a5', shirtColor: c, pants: 'pants', pantsColor: '#2b3a5a', glasses: 'round', face: 'calm' }),
   },
   {
     id: 'stickman', name: 'Stick man', group: 'People', from: 'Stick Man Wars', color: '#e64545',
@@ -89,11 +82,7 @@ export const AVATARS: AvatarKind[] = [
   },
   {
     id: 'baker', name: 'Baker', group: 'People', from: 'Cook', color: '#e0453a',
-    draw: (c) => `<ellipse cx="32" cy="61" rx="13" ry="2.5" fill="rgba(0,0,0,.18)"/>
-      <rect x="24" y="48" width="7" height="12" fill="#3a3f66"/><rect x="33" y="48" width="7" height="12" fill="#3a3f66"/>
-      <rect x="22" y="30" width="20" height="19" fill="${c}"/><rect x="26" y="32" width="12" height="17" fill="#fff"/><rect x="15" y="30" width="7" height="16" fill="${c}"/><rect x="42" y="30" width="7" height="16" fill="${c}"/>
-      <rect x="22" y="12" width="20" height="18" fill="#f1c9a5"/><rect x="25" y="19" width="4" height="3" fill="#2b2b55"/><rect x="35" y="19" width="4" height="3" fill="#2b2b55"/><rect x="28" y="25" width="8" height="2" fill="#a8664a"/>
-      <rect x="21" y="8" width="22" height="6" fill="#fff"/><circle cx="25" cy="5" r="5" fill="#fff"/><circle cx="32" cy="3.5" r="5.5" fill="#fff"/><circle cx="39" cy="5" r="5" fill="#fff"/>`,
+    draw: (c) => person({ hair: 'short', skin: '#f1c9a5', shirtColor: c, pants: 'pants', pantsColor: '#3a3f66', face: 'grin' }, '<rect x="36" y="58" width="28" height="24" rx="3" fill="#fff"/><rect x="27" y="-1" width="46" height="11" rx="3" fill="#fff"/><rect x="23" y="-8" width="54" height="10" rx="5" fill="#f4f4f4"/>'),
   },
   {
     id: 'slime', name: 'Slime', group: 'Monsters', from: 'Booty Man', color: '#5fd35f',

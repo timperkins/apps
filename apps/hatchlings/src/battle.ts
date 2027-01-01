@@ -1,8 +1,8 @@
 // Turn-based battles between two monsters. Both sides pick a move, then the turn plays out.
 // Pure functions, so the same rules run for solo battles and on the device hosting a park.
-import { BIG_MOVE_LEVEL, ELEMENT_INFO, elementMult, type Card, type Element, type Look, type Rng } from './monster';
+import { BIG_MOVE_LEVEL, DOUBLE_LEVEL, SLURP_LEVEL, ELEMENT_INFO, elementMult, type Card, type Element, type Look, type Rng } from './monster';
 
-export type MoveId = 'tackle' | 'special' | 'guard' | 'big' | 'snack';
+export type MoveId = 'tackle' | 'special' | 'guard' | 'big' | 'snack' | 'double' | 'slurp';
 export type Side = 'a' | 'b';
 
 export interface Fighter {
@@ -50,12 +50,16 @@ export function moveInfo(f: Pick<Fighter, 'element'>, id: MoveId): MoveInfo {
       return { id, name: 'Curl Up', emoji: '🛡️', power: 0, hint: 'Take half damage, heal a little' };
     case 'big':
       return { id, name: 'Mega Stomp', emoji: '💥', power: 26, hint: 'Huge, but misses sometimes' };
+    case 'double':
+      return { id, name: 'Double Whack', emoji: '💫', power: 8, hint: 'Hits twice, if both land' };
+    case 'slurp':
+      return { id, name: 'Big Slurp', emoji: '🥤', power: 12, hint: 'Hits and heals you. Rests 2 turns' };
     case 'snack':
       return { id, name: 'Snack', emoji: '🍪', power: 0, hint: 'Heal a lot, once per battle' };
   }
 }
 
-export const ALL_MOVES: MoveId[] = ['tackle', 'special', 'guard', 'big', 'snack'];
+export const ALL_MOVES: MoveId[] = ['tackle', 'special', 'guard', 'big', 'snack', 'double', 'slurp'];
 
 export function fighterFromCard(c: Card): Fighter {
   return {
@@ -76,6 +80,8 @@ export function fighterFromCard(c: Card): Fighter {
 /** Whether a move can be picked right now. */
 export function canUse(f: Fighter, id: MoveId): boolean {
   if (id === 'special') return f.cooldown === 0;
+  if (id === 'slurp') return f.level >= SLURP_LEVEL && f.cooldown === 0;
+  if (id === 'double') return f.level >= DOUBLE_LEVEL;
   if (id === 'big') return f.level >= BIG_MOVE_LEVEL;
   if (id === 'snack') return !f.snackUsed;
   return true;
@@ -86,7 +92,7 @@ export function cleanMove(f: Fighter, m: unknown): MoveId {
 }
 
 const other = (s: Side): Side => (s === 'a' ? 'b' : 'a');
-const PRIORITY: Record<MoveId, number> = { guard: 2, snack: 1, tackle: 0, special: 0, big: 0 };
+const PRIORITY: Record<MoveId, number> = { guard: 2, snack: 1, tackle: 0, special: 0, big: 0, double: 0, slurp: 0 };
 
 /** Plays one turn. Changes the fighters in place and returns what happened, in order. */
 export function playTurn(fs: Record<Side, Fighter>, moves: Record<Side, MoveId>, r: Rng): TurnEvent[] {
@@ -126,19 +132,31 @@ export function playTurn(fs: Record<Side, Fighter>, moves: Record<Side, MoveId>,
     }
     const mult = id === 'special' ? elementMult(me.element, foe.element) : 1;
     const crit = r() < 0.07;
+    let hits = 1;
+    if (id === 'double') hits = (r() < 0.9 ? 1 : 0) + (r() < 0.9 ? 1 : 0);
+    if (!hits) {
+      push({ by: side, move: id, text: `${me.name} used ${info.name}... and missed twice!`, miss: true });
+      continue;
+    }
     const scale = 0.6 + me.level * 0.12;
-    let dmg = info.power * scale * (2 * me.atk) / (me.atk + foe.def) * mult * (0.85 + r() * 0.15);
+    let dmg = info.power * hits * scale * (2 * me.atk) / (me.atk + foe.def) * mult * (0.85 + r() * 0.15);
     if (crit) dmg *= 1.5;
     if (guarding[other(side)]) dmg *= 0.5;
     const d = Math.max(1, Math.round(dmg));
     foe.hp = Math.max(0, foe.hp - d);
-    if (id === 'special') me.cooldown = 3; // counts down once this turn, so 2 turns of rest
+    if (id === 'special' || id === 'slurp') me.cooldown = 3; // counts down once this turn, so 2 turns of rest
     const eff = mult > 1 ? 'strong' : mult < 1 ? 'weak' : undefined;
     let text = `${me.name} used ${info.name}!`;
     if (crit) text += ' A great hit!';
     if (eff === 'strong') text += " It's super strong!";
     if (eff === 'weak') text += " It's not very strong...";
-    push({ by: side, move: id, text, dmg: d, crit, eff });
+    if (id === 'double' && hits === 1) text += ' Only one landed.';
+    let heal: number | undefined;
+    if (id === 'slurp') {
+      heal = Math.min(me.maxHp - me.hp, Math.ceil(d * 0.6));
+      me.hp += heal;
+    }
+    push({ by: side, move: id, text, dmg: d, crit, eff, heal });
     if (foe.hp <= 0) push({ by: other(side), move: 'tackle', text: `${foe.name} is out of puff!` });
   }
   for (const s of order) if (fs[s].cooldown > 0) fs[s].cooldown--;
@@ -155,6 +173,8 @@ export function winner(fs: Record<Side, Fighter>): Side | null {
 export function aiMove(me: Fighter, foe: Fighter, r: Rng): MoveId {
   if (!me.snackUsed && me.hp < me.maxHp * 0.35 && r() < 0.7) return 'snack';
   if (canUse(me, 'special') && elementMult(me.element, foe.element) >= 1 && r() < 0.6) return 'special';
+  if (canUse(me, 'slurp') && me.hp < me.maxHp * 0.7 && r() < 0.5) return 'slurp';
+  if (canUse(me, 'double') && r() < 0.35) return 'double';
   if (canUse(me, 'big') && r() < 0.3) return 'big';
   if (r() < 0.12) return 'guard';
   return 'tackle';

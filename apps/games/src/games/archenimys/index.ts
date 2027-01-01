@@ -4,7 +4,8 @@
 // archer or a monster.
 import './style.css';
 import type { GameModule } from '../types';
-import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
+import { autoJoinOn, autoJoinOrHost, hostAsked } from '../../hub/joinmode';
+import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import {
   ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
   isBossStage, upValue, xpNeed, type MonsterKind, type Offer,
@@ -15,6 +16,9 @@ import { listHosts, type HostInfo } from './net';
 import { Renderer, archerPicture, monsterPicture } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 
+const KEEP_ID = 'archenimys';
+/** A climb to come back to, and which player in it was you. */
+interface Kept { s: State; me: string }
 const NAME_KEY = 'archenimys-name';
 const BEST_KEY = 'archenimys-best';
 const MUTE_KEY = 'archenimys-muted';
@@ -38,8 +42,9 @@ const write = (k: string, v: string) => {
 const HELP = `
   <h3>How to play</h3>
   <p>You're an archer climbing to the top of a tower: 50 stages. Beat every monster on a stage and the stairs at the top open. Walk onto them to go up.</p>
-  <p><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
-  <p>Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
+  <p class="for-touch"><b>Stick</b> on the left: move · <b>Buttons</b> on the right: shoot or swing, shield (blocks 95% of damage while its bar lasts), and bow or sword. You aim at the closest monster by yourself. <b>⏸</b> pauses and has the zoom.</p>
+  <p class="for-keys"><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
+  <p class="for-keys">Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
   <p>Every 10 stages a <b>Mythical chest</b> shows up: 3 Mythical upgrades that nothing else can roll. At stage 50 every boss comes at once, then the Archenemy. Beat it and a new map opens: <b>World 2</b>, 50 more stages with twice the monsters, tougher bosses and even crazier upgrades.</p>
   <p>Every 5 stages there's a boss. Before each boss you'll find a <b>loot chest</b> (a lucky upgrade) and a <b>health chest</b> (heal to full, or +½ health and +25 max health).</p>
   <p>Beating monsters levels you up. Pick 1 of 3 upgrades: Common, Uncommon, Rare, Epic, Legendary or Mythical. They last the whole climb and stack. You can't be hurt while you choose.</p>
@@ -171,14 +176,16 @@ const game: GameModule = {
 
     function titleScreen() {
       const best = Number(read(BEST_KEY, '0'));
+      const kept = keptNote(KEEP_ID);
       ui.innerHTML = `<div class="ar-panel ar-title">
         <h1>Archenimys</h1>
         <p class="ar-sub">Climb the tower. 50 stages. Don't get pinched.</p>
         <div class="ar-pics">${['pot', 'cactus'].map((k) => `<img src="${monsterPicture(k as MonsterKind, 80)}" alt="">`).join('')}<img src="${archerPicture(PLAYER_COLORS[0], 96)}" alt="" class="ar-big">${['stew', 'crab'].map((k) => `<img src="${monsterPicture(k as MonsterKind, 80)}" alt="">`).join('')}</div>
         <label class="ar-name">Your name <input maxlength="16" value="${esc(myName)}"></label>
         <div class="ar-col">
-          <button class="ar-btn ar-go" data-b="solo">▶ Play</button>
-          <button class="ar-btn" data-b="host">👥 Host a game <small>Shift+Esc</small></button>
+          ${kept ? `<button class="ar-btn ar-go" data-b="keep">▶ Keep climbing <small>${kept}</small></button>` : ''}
+          <button class="ar-btn${kept ? '' : ' ar-go'}" data-b="solo">${kept ? 'New climb' : '▶ Play'}</button>
+          <button class="ar-btn" data-b="host">👥 Host a game <small class="for-keys">Shift+Esc</small></button>
           <button class="ar-btn" data-b="join">🔍 Join a game</button>
           <button class="ar-btn" data-b="help">❓ How to play</button>
           <button class="ar-btn ar-dim" data-b="exit">← Back to games</button>
@@ -199,6 +206,7 @@ const game: GameModule = {
           sfx('click');
           const w = b.dataset.b;
           if (w === 'solo') startSolo();
+          else if (w === 'keep') keepClimbing();
           else if (w === 'host') void startHost();
           else if (w === 'join') show('join');
           else if (w === 'help') show('help');
@@ -230,7 +238,7 @@ const game: GameModule = {
         status.innerHTML = `<span class="ar-spin"></span> Searching for hosts… ${hosts.length ? `found ${hosts.length}` : ''}`;
         list.innerHTML = hosts.length
           ? hosts.map((h) => `<button class="ar-host" data-id="${esc(h.id)}" ${h.players >= 4 ? 'disabled' : ''}><b>${esc(h.name)}</b><span>${esc(h.world)} · ${h.players}/4 players</span></button>`).join('')
-          : `<p class="ar-dimtext">No games yet. Ask a friend to press Host a game (or Shift+Esc).</p>`;
+          : `<p class="ar-dimtext">No games yet. Ask a friend to press Host a game<span class="for-keys"> (or Shift+Esc)</span>.</p>`;
         list.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((b) => b.addEventListener('click', () => void joinGame(b.dataset.id!)));
       };
       void refresh();
@@ -311,6 +319,21 @@ const game: GameModule = {
       gm.act(myId, { t: 'role', role: 'archer' });
       gm.start();
       show('play');
+    }
+
+    /** Remembers the climb you're running (friends in it can join again later), or forgets it when it's over. */
+    function remember() {
+      if (!g || guest || g.s.phase === 'lobby') return;
+      if (g.s.phase !== 'play') dropRun(KEEP_ID);
+      else keepRun(KEEP_ID, `${g.s.world > 1 ? `world ${g.s.world}, ` : ''}stage ${g.s.stage}`, { s: g.s, me: myId } satisfies Kept);
+    }
+    function keepClimbing() {
+      const k = keptRun<Kept>(KEEP_ID);
+      if (!k?.s.players.some((p) => p.id === k.me && p.role)) { dropRun(KEEP_ID); return show('title'); }
+      const gm = freshGame();
+      gm.restore(k.s, k.me, myId);
+      show('play');
+      openMenu(); // paused, so nobody bites you while you look around
     }
 
     async function startHost() {
@@ -402,6 +425,7 @@ const game: GameModule = {
     }
 
     async function leave() {
+      remember();
       closeMenu();
       paused = false;
       if (host) {
@@ -440,7 +464,7 @@ const game: GameModule = {
           <button class="ar-btn ar-go" data-b="resume">Resume</button>
           <button class="ar-btn" data-b="zoom">${zoomed ? '🔍 Zoom out' : '🔍 Zoom in'}${touchMode ? '' : ' <small>X</small>'}</button>
           ${paused ? '' : '<p class="ar-dimtext">The game keeps going while friends are playing.</p>'}
-          ${!guest && !host ? `<button class="ar-btn" data-b="host">👥 Let friends join <small>Shift+Esc</small></button>` : ''}
+          ${!guest && !host ? `<button class="ar-btn" data-b="host">👥 Let friends join <small class="for-keys">Shift+Esc</small></button>` : ''}
           ${host ? `<p class="ar-dimtext">Your game is open: friends find it under Join a game (${host.count}/4 players).</p>` : ''}
           ${me()?.role === 'monster' || (s && s.players.length > 1) ? `<button class="ar-btn" data-b="role">Change archer / monster</button>` : ''}
           <button class="ar-btn" data-b="help">How to play</button>
@@ -535,9 +559,11 @@ const game: GameModule = {
           <div class="ar-endstats">${archers.map((a) => `<div style="--c:${PLAYER_COLORS[a.slot]}"><b>${esc(a.name)}</b><span>Level ${a.level} · ${a.kills} monsters</span></div>`).join('')}</div>
           <p class="ar-best">Best climb: ${bestText(best)}</p>
           <div class="ar-row">
+            ${!guest && !won && !s.retried && archers.length ? '<button class="ar-btn ar-go" data-b="chance">Try this stage again (once)</button>' : ''}
             ${guest ? '<p class="ar-dimtext">Waiting for the host…</p>' : `<button class="ar-btn ar-go" data-b="again">Climb again</button>`}
             <button class="ar-btn ar-dim" data-b="quit">${guest ? 'Leave' : 'Title'}</button>
           </div></div>`;
+        ui.querySelector('[data-b="chance"]')?.addEventListener('click', () => g?.secondChance());
         ui.querySelector('[data-b="again"]')?.addEventListener('click', () => backToLobby());
         ui.querySelector('[data-b="quit"]')!.addEventListener('click', () => void leave());
       }
@@ -1029,11 +1055,14 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     show('title');
-    if (autoJoinOn()) void autoStart();
+    const stopKeep = autoKeep(remember);
+    // a kept climb waits for you on the title page, so don't jump into an online game over it
+    if (autoJoinOn() && (hostAsked(KEEP_ID) || !keptNote(KEEP_ID))) void autoStart();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (import.meta.env.DEV) (window as any).__ar = { game: () => g, act };
 
     return () => {
+      stopKeep();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);

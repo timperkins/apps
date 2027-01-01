@@ -1,5 +1,7 @@
 // O-coins: a hub currency (Tim's page: "a visible thing for getting O-coins" on the hub).
 // A later page says O-coins should not come from Booty Man, so it now uses its own Boot Sparkles instead.
+// Then: "In all games once you play and finish you get O-coins". ocoinpay.ts pays them, boosts.ts and packs.ts are what
+// you can buy, and shop.ts is the shop.
 // They live in localStorage under a game key, so they work for guests and, like every game save, ride along
 // with a signed-in profile's cloud saves. O-Bucks (the profile currency) stay separate.
 
@@ -40,4 +42,29 @@ export function spendOcoins(n: number): boolean {
 export function onOcoins(f: (n: number) => void) {
   listeners.add(f);
   return () => listeners.delete(f);
+}
+
+// ---------- what a round pays ----------
+
+/** How a round ended. `level` is how good the bots were: 0 easy (or no bots), 1 medium, 2 hard, 3 super hard. */
+export interface Over { won?: boolean; level?: number }
+
+/** For games: a round just ended. Call it once, from the player's own screen. */
+export function roundOver(won?: boolean, level?: number) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<Over>('games:over', { detail: { won: !!won, level } }));
+}
+
+const PER_MINUTE = 3, MAX_MINUTES = 40;
+const BOTS = [1, 1.25, 1.6, 2];
+
+/** O-coins for `secs` of play. `over` is null when you left before the end: then there's no prize, just the time. */
+export function payFor({ secs, wins = 0, over }: { secs: number; wins?: number; over: Over | null }): number {
+  const mins = Math.min(MAX_MINUTES, secs / 60);
+  if (!over) {
+    // small wins on the way (a boss, a level) in games that never end; at most one a minute counts
+    return Math.floor(secs < 30 ? 0 : mins * PER_MINUTE + Math.min(wins, Math.ceil(mins)) * 3);
+  }
+  if (secs < 3) return 0;
+  const prize = Math.min(1, secs / 20) * (over.won ? 12 : 5); // a round of a few seconds pays less
+  return Math.max(1, Math.round((prize + mins * PER_MINUTE) * (over.won ? 1.5 : 1) * BOTS[Math.max(0, Math.min(3, over.level ?? 0))]));
 }

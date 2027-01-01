@@ -1,4 +1,6 @@
 // Kage Rush rules: the run, the ninja's moves, the world builder and collisions. No DOM here.
+import { seeded } from '../../net/together';
+import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { play, setMusicMood } from './audio';
 import { dashCooldown, feverTime, goldChance, kiGain, magnetTime, ZONE_LEN, ZONES, type UpgradeId } from './data';
 
@@ -40,6 +42,10 @@ export interface Foe {
   hp: number;
   dead: boolean;
   reflected?: boolean;
+  /** The Oni King, who jumps in every 1,000 m in Advanced mode. */
+  king?: boolean;
+  /** Worth a pile of gold (Advanced mode). */
+  golden?: boolean;
   w: number;
   h: number;
 }
@@ -132,8 +138,21 @@ export interface Events {
   onOver?: () => void;
 }
 
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
-const chance = (p: number) => Math.random() < p;
+/** The cards Advanced mode offers every 500 m. */
+const CARDS: Card[] = [
+  { id: 'blade', icon: '🗡️', name: 'Longer sword', note: 'Your slash reaches much farther.', max: 3 },
+  { id: 'stars', icon: '✴️', name: 'Throwing stars', note: 'Every slash throws a star too.', max: 3 },
+  { id: 'jump', icon: '🪽', name: 'Extra jump', note: 'One more jump in the air.', max: 3 },
+  { id: 'gold', icon: '🪙', name: 'Golden touch', note: 'Coins are worth one more each.', max: 4 },
+  { id: 'ki', icon: '🔮', name: 'Shadow heart', note: 'Your shadow power fills half as fast again.', max: 4 },
+  { id: 'dash', icon: '💨', name: 'Quick feet', note: 'Dash again a third sooner.', max: 3 },
+  { id: 'heal', icon: '❤️', name: 'Heart feast', note: 'All your hearts back, and one more.', max: 3 },
+  { id: 'bubble', icon: '🛡️', name: 'Shield charm', note: 'A new shield every 12 seconds.', max: 1 },
+];
+/** While a rooftop is being built this is the run's own dice, so friends with the same seed get the same city. */
+let dice: () => number = Math.random;
+const rand = (a: number, b: number) => a + dice() * (b - a);
+const chance = (p: number) => dice() < p;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export class Run {
@@ -170,10 +189,17 @@ export class Run {
   wantHints: boolean;
   lv: Record<UpgradeId, number>;
   ev: Events;
+  /** A real run, not the one behind the title. */
+  live = false;
+  /** One second wind each run: the first knockout leaves you with 1 heart. */
+  private windUsed = false;
+  private nextCard = 500;
+  private nextKing = 1000;
+  private bubbleT = 12;
   private ghostT = 0;
   private platCount = 0;
 
-  constructor(lv: Record<UpgradeId, number>, wantHints: boolean, ev: Events) {
+  constructor(lv: Record<UpgradeId, number>, wantHints: boolean, ev: Events, private seed = Math.floor(Math.random() * 2 ** 31)) {
     this.lv = lv;
     this.ev = ev;
     this.wantHints = wantHints;
@@ -220,13 +246,15 @@ export class Run {
   }
 
   maxJumps() {
-    return this.lv.jump ? 3 : 2;
+    if (this.live && modOn('airjumps')) return 99;
+    return (this.lv.jump ? 3 : 2) + (this.live ? perk('jump') : 0);
   }
   get meters() {
     return Math.max(0, Math.floor((this.p.x - this.startX) / PX_PER_M));
   }
   get dashMax() {
-    return dashCooldown(this.lv.dash);
+    if (this.live && modOn('dashes')) return 0.05;
+    return dashCooldown(this.lv.dash) * Math.pow(0.67, this.live ? perk('dash') : 0);
   }
   get playerH() {
     return this.p.slideT > 0 ? PH_SLIDE : PH;
@@ -297,6 +325,13 @@ export class Run {
     play('slash');
     // instant hit check so fast taps feel snappy
     this.slashHits();
+    const stars = this.live ? perk('stars') + (modOn('stars') ? 2 : 0) : 0;
+    for (let i = 0; i < stars; i++) {
+      const s = this.foe('star', p.x + 30, p.y - 30 + (i - (stars - 1) / 2) * 16, 16, 16);
+      s.reflected = true;
+      s.vx = 1300;
+      s.vy = (i - (stars - 1) / 2) * 60;
+    }
   }
 
   fever() {
@@ -314,7 +349,11 @@ export class Run {
 
   // ---------- world building ----------
   private gen() {
-    while (this.genX < this.camX + this.W * 2.5) this.genPlatform();
+    while (this.genX < this.camX + this.W * 2.5) {
+      dice = seeded(this.seed, this.platCount);
+      this.genPlatform();
+      dice = Math.random;
+    }
   }
 
   private genPlatform() {
@@ -325,7 +364,7 @@ export class Run {
     const x = this.genX + gap;
     const y = clamp(this.genY + rand(-90, 80), 230, 370);
     const w = rand(700, 1300) * (sp / 430) * (1 - d * 0.25);
-    const seed = Math.floor(Math.random() * 1e9);
+    const seed = Math.floor(dice() * 1e9);
     this.solids.push({ kind: 'plat', x, w, y, h: Infinity, seed });
     this.genX = x + w;
     this.genY = y;
@@ -344,12 +383,12 @@ export class Run {
     const spacing = Math.max(300, sp * 0.8);
     let wallDone = false;
     while (cx < x + w - 200) {
-      const r = Math.random();
+      const r = dice();
       if (!wallDone && chance(0.18 + d * 0.1) && cx < x + w - 500) {
         // a tall wall to wall-run up, with coins up its face and a reward on top
         const wh = rand(110, 220);
         const ww = rand(70, 140);
-        this.solids.push({ kind: 'wall', x: cx, w: ww, y: y - wh, h: wh, seed: Math.floor(Math.random() * 1e9) });
+        this.solids.push({ kind: 'wall', x: cx, w: ww, y: y - wh, h: wh, seed: Math.floor(dice() * 1e9) });
         for (let i = 1; i <= 4; i++) this.addCoin(cx - 18, y - (wh * i) / 4 - 10);
         for (let i = 0; i < 3; i++) this.addCoin(cx + 20 + i * 30, y - wh - 34);
         if (chance(0.4)) this.addPower(cx + ww / 2, y - wh - 120);
@@ -386,17 +425,17 @@ export class Run {
   }
 
   private addCoin(x: number, y: number) {
-    this.coins.push({ x, y, gold: chance(goldChance(this.lv.luck)), taken: false, t: Math.random() * 6 });
+    this.coins.push({ x, y, gold: chance(goldChance(this.lv.luck)), taken: false, t: dice() * 6 });
   }
   private addCoinLine(x: number, y: number) {
-    const n = 5 + Math.floor(Math.random() * 4);
+    const n = 5 + Math.floor(dice() * 4);
     const wave = chance(0.5);
     for (let i = 0; i < n; i++) this.addCoin(x + i * 38, y - 30 - (wave ? Math.sin((i / (n - 1)) * Math.PI) * 50 : 0));
     return n * 38;
   }
   private addPower(x: number, y: number) {
     const kinds: PowerKind[] = ['magnet', 'shield', 'double', 'magnet', 'shield', 'heart'];
-    this.powers.push({ kind: kinds[Math.floor(Math.random() * kinds.length)], x, y, taken: false });
+    this.powers.push({ kind: kinds[Math.floor(dice() * kinds.length)], x, y, taken: false });
   }
   private addCrate(x: number, y: number) {
     const stack = chance(0.3);
@@ -411,7 +450,7 @@ export class Run {
     return stack ? 92 : 46;
   }
   private foe(kind: FoeKind, x: number, y: number, w: number, h: number, hp = 1): Foe {
-    const f: Foe = { kind, x, y, baseY: y, vx: 0, vy: 0, t: Math.random() * 6, cd: rand(0.4, 1.2), hp, dead: false, w, h };
+    const f: Foe = { kind, x, y, baseY: y, vx: 0, vy: 0, t: dice() * 6, cd: rand(0.4, 1.2), hp, dead: false, w, h };
     this.foes.push(f);
     return f;
   }
@@ -426,7 +465,8 @@ export class Run {
     return 20;
   }
   private addNinja(x: number, y: number) {
-    this.foe('ninja', x, y, 28, 52);
+    const f = this.foe('ninja', x, y, 28, 52);
+    if (this.live && advanced() && chance(0.14)) f.golden = true;
     return 30;
   }
   private addDrone(x: number, y: number) {
@@ -469,9 +509,10 @@ export class Run {
   // ---------- hits ----------
   private killFoe(f: Foe, how: 'slash' | 'dash' | 'stomp' | 'fever' | 'star' | 'slam') {
     if (f.kind === 'spikes' || f.kind === 'laser') return;
-    if (f.kind === 'oni' && how !== 'fever' && how !== 'slam') {
-      f.hp--;
+    if (f.kind === 'oni' && ((how !== 'fever' && how !== 'slam') || f.king)) {
+      f.hp -= this.live && modOn('mega') ? 9 : 1;
       f.vx = 120;
+      if (f.king && f.hp > 0) f.x = Math.max(f.x, this.p.x) + 260; // he jumps back for more
       this.burst(f.x, f.y - 40, 10, '#ffd36b', 'spark');
       this.hitstop = 0.05;
       this.shake = Math.max(this.shake, 6);
@@ -480,6 +521,11 @@ export class Run {
     }
     f.dead = true;
     this.kills++;
+    if (this.live && f.kind !== 'star') gameEvent('ko', 1);
+    if (f.king || f.golden) {
+      for (let i = 0; i < (f.king ? 30 : 8); i++) this.coins.push({ x: f.x + rand(-60, 260), y: f.y - rand(20, 160), gold: true, taken: false, t: 0 });
+      this.text(f.x, f.y - 120, f.king ? '👑 KING BEATEN!' : 'GOLDEN NINJA!', '#ffd36b', f.king ? 34 : 22);
+    }
     this.combo++;
     this.comboT = 2.2;
     const cy = f.kind === 'drone' || f.kind === 'star' ? f.y : f.y - f.h / 2;
@@ -505,7 +551,7 @@ export class Run {
     const p = this.p;
     if (p.feverT > 0) return;
     const before = p.ki;
-    p.ki = Math.min(1, p.ki + n * kiGain(this.lv.ki));
+    p.ki = Math.min(1, p.ki + n * kiGain(this.lv.ki) * (this.live ? (1 + perk('ki') * 0.5) * (modOn('ki') ? 6 : 1) : 1));
     if (before < 1 && p.ki >= 1) {
       this.text(p.x, p.y - 90, 'KI FULL! Press E', '#e0c8ff', 20);
       this.hint('fever');
@@ -514,7 +560,7 @@ export class Run {
 
   private hurt(what: string) {
     const p = this.p;
-    if (p.inv > 0 || p.dashT > 0 || p.feverT > 0 || this.over) return false;
+    if (p.inv > 0 || p.dashT > 0 || p.feverT > 0 || this.over || (this.live && modOn('god'))) return false;
     if (p.shield) {
       p.shield = false;
       p.inv = 1;
@@ -535,7 +581,7 @@ export class Run {
     this.burst(p.x, p.y - 27, 14, '#ff4a5a', 'spark');
     this.text(p.x, p.y - 70, what, '#ff8a8a');
     play('hurt');
-    if (p.hearts <= 0) this.die();
+    if (p.hearts <= 0 && !this.secondWind()) this.die();
     return true;
   }
 
@@ -549,14 +595,25 @@ export class Run {
     this.ev.onOver?.();
   }
 
+  private secondWind() {
+    if (!this.live || this.windUsed) return false;
+    const p = this.p;
+    this.windUsed = true;
+    p.hearts = 1;
+    p.inv = 2.5;
+    this.ring(p.x, p.y - 27, '#7dff8a');
+    this.text(p.x, p.y - 100, 'SECOND WIND!', '#7dff8a', 22);
+    return true;
+  }
+
   private rescue() {
     const p = this.p;
     if (p.feverT > 0) {
       // Shadow Mode never falls; shouldn't happen, but just in case
     }
-    p.hearts--;
+    if (!(this.live && modOn('god'))) p.hearts--;
     this.combo = 0;
-    if (p.hearts <= 0) {
+    if (p.hearts <= 0 && !this.secondWind()) {
       this.die();
       return;
     }
@@ -576,7 +633,7 @@ export class Run {
         this.parts.push({ x: fromX + (p.x - fromX) * f, y: fromY + (p.y - 30 - fromY) * f, vx: 0, vy: 0, life: 0.5, max: 0.5, r: 3, color: '#d8c8a8', g: 0, kind: 'dot' });
       }
     }
-    p.inv = 2;
+    p.inv = Math.max(p.inv, 2);
     this.flash = 0.3;
     this.flashColor = '#ffffff';
     this.shake = 10;
@@ -599,7 +656,7 @@ export class Run {
   private slashHits() {
     const p = this.p;
     const l = p.x - 20;
-    const r = p.x + 115;
+    const r = p.x + 115 + (this.live ? perk('blade') * 45 + (modOn('blade') ? 130 : 0) : 0);
     const t = p.y - this.playerH - 40;
     const b = p.y + 12;
     let hit = false;
@@ -678,7 +735,8 @@ export class Run {
 
   private step(dt: number) {
     const p = this.p;
-    this.speed = this.speedAt(p.x);
+    this.speed = this.speedAt(p.x) * (this.live && modOn('sleepy') ? 0.7 : 1);
+    if (this.live && advanced()) this.stepAdvanced(dt);
     const fever = p.feverT > 0;
 
     // timers
@@ -770,7 +828,7 @@ export class Run {
       }
     } else {
       if (dashing) p.vy = 0;
-      else p.vy += G * dt * (p.vy < 0 ? 1 : 1.15);
+      else p.vy += G * dt * (p.vy < 0 ? 1 : 1.15) * (this.live && modOn('moon') ? 0.55 : 1);
       if (p.slamming) p.vy = Math.max(p.vy, 1500);
       const ny = p.y + p.vy * dt;
       let landY = Infinity;
@@ -825,7 +883,7 @@ export class Run {
     this.updateFoes(dt);
 
     // coins
-    const magnet = p.magnetT > 0 || fever;
+    const magnet = p.magnetT > 0 || fever || (this.live && modOn('magnet'));
     const pcY = p.y - this.playerH / 2;
     for (const c of this.coins) {
       if (c.taken) continue;
@@ -841,7 +899,8 @@ export class Run {
       }
       if (Math.abs(dx) < 26 && Math.abs(dy) < this.playerH / 2 + 14) {
         c.taken = true;
-        const v = (c.gold ? 5 : 1) * (p.doubleT > 0 ? 2 : 1);
+        const v = ((c.gold ? 5 : 1) + (this.live ? perk('gold') : 0)) * (p.doubleT > 0 ? 2 : 1) * (this.live && modOn('rich') ? 5 : 1);
+        if (this.live) gameEvent('coin', v);
         this.coinsGot += v;
         this.coinStreak++;
         this.coinStreakT = 0.6;
@@ -909,6 +968,33 @@ export class Run {
     this.camY += (ty - this.camY) * Math.min(1, dt * 6);
   }
 
+  /** Cards every 500 m, the Oni King every 1,000 m, and the shield charm. */
+  private stepAdvanced(dt: number) {
+    const p = this.p;
+    if (this.meters >= this.nextCard && p.onGround) {
+      this.nextCard += 500;
+      offerCards(`${this.meters.toLocaleString()} m!`, CARDS, (id) => {
+        if (id === 'heal') { p.maxHearts++; p.hearts = p.maxHearts; }
+        if (id === 'bubble') p.shield = true;
+      });
+    }
+    if (this.meters >= this.nextKing && p.onGround) {
+      const s = this.solids.find((q) => q.kind === 'plat' && p.x + 520 > q.x + 60 && p.x + 520 < q.x + q.w - 420);
+      if (s) {
+        this.nextKing += 1000;
+        const k = this.foe('oni', p.x + 520, s.y, 74, 118, 4 + Math.floor(this.meters / 2000));
+        k.king = true;
+        this.text(k.x, k.y - 150, '👑 ONI KING!', '#ff6a5a', 34);
+        this.shake = 14;
+        play('zone');
+      }
+    }
+    if (perk('bubble') && !p.shield) {
+      this.bubbleT -= dt;
+      if (this.bubbleT <= 0) { this.bubbleT = 12; p.shield = true; this.ring(p.x, p.y - 27, '#7ae8ff'); }
+    }
+  }
+
   private slam() {
     const p = this.p;
     p.slamming = false;
@@ -945,6 +1031,18 @@ export class Run {
         if (sx < 500 && sx > 0) this.hint('slash');
       } else if (f.kind === 'oni') {
         // the big oni stomps toward you
+        if (f.king) {
+          f.cd -= dt;
+          const s = this.solids.find((q) => q.kind === 'plat' && f.x > q.x - 10 && f.x < q.x + q.w + 10);
+          f.y += ((s ? s.y : f.baseY) - f.y) * Math.min(1, dt * 10);
+          if (s) f.baseY = s.y;
+          if (f.cd <= 0 && sx > 160) {
+            f.cd = 1.1;
+            const st = this.foe('star', f.x - 40, f.y - (chance(0.5) ? 40 : 14), 16, 16);
+            st.vx = -300;
+            play('click');
+          }
+        }
         if (sx < 600) f.x -= 60 * dt;
         f.x += f.vx * dt;
         f.vx *= 0.9;

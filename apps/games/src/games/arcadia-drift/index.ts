@@ -9,11 +9,12 @@ import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
 import * as account from '../../hub/account';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
 import { ENEMIES, HEROES, MAX_PLAYERS, PRIZES, SCENES, TILE, UPGRADES, newProgress, upgradeCost, type Progress, type SceneId, type ZoneId } from './data';
+import { CARTS, LINKS, TOWER_TWISTS, cartOf, floorName, hasLink, type Bag, type CartId } from './carts';
 import { HUB_THINGS } from './maps';
 import { drawHero } from './art';
 import { Renderer } from './render';
 import {
-  CAB_NEED, addPlayer, buy, enterZone, newState, noInput, packView, removePlayer, setHero, step, stepMove, toView, unpackView, zoneMap, zoneName,
+  CAB_NEED, addPlayer, buy, enterZone, newState, noInput, packView, pickCart, removePlayer, setHero, step, stepMove, toView, unpackView, zoneMap, zoneName,
   type Ev, type Input, type Mover, type State, type View,
 } from './sim';
 import { jumpSpeed, newBody, stepBody, towerMap, type Body, type TowerMap } from './tower';
@@ -48,7 +49,7 @@ const unpack = (p: Packed): Input => ({
 type Msg =
   | { t: 'hi'; name: string; hero: number }
   | { t: 'in'; l: Stamped<Packed>[] }
-  | { t: 'buy'; what: 'prize' | 'up'; id: string }
+  | { t: 'buy'; what: 'prize' | 'up' | 'cart'; id: string }
   | { t: 'hero'; hero: number }
   | { t: 'snap'; s: ReturnType<typeof packView>; you: number; ack: number }
   | { t: 'ev'; ev: Ev[] }
@@ -61,7 +62,12 @@ const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2
 function loadSave(): Progress {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (raw && typeof raw === 'object') return { ...newProgress(), ...raw, up: { ...newProgress().up, ...(raw.up ?? {}) } };
+    if (raw && typeof raw === 'object') {
+      const p: Progress = { ...newProgress(), ...raw, up: { ...newProgress().up, ...(raw.up ?? {}) } };
+      // saves from before the cabinets had levels: what you've already beaten counts as level 1
+      if (!raw.lv) { p.lv = { tower: p.shards >= 2 ? 1 : 0, snake: p.shards >= 3 ? 1 : 0, breaker: p.finale ? 1 : 0 }; p.deep = p.shards >= 1 ? 1 : 0; }
+      return p;
+    }
   } catch { /* a broken save starts fresh */ }
   return newProgress();
 }
@@ -121,10 +127,11 @@ const game: GameModule = {
         <details class="ad-how"><summary>How to play</summary>
           <ul>
             <li><b>The arcade:</b> walk with WASD or the arrow keys (or drag on the left on a phone). Stand by a cabinet and press Use (E), and the whole team jumps into that game. Every cabinet is a different kind of game, and none of them has a clock.</li>
-            <li><b>Blockdeep Caverns</b> (a digging adventure): Attack with J or the mouse, Special with K or Space, Roll with Shift. Dig blocks, find 3 Pixel Keys and beat the Cube Warden.</li>
+            <li><b>Blockdeep Caverns</b> (a digging adventure): Attack with J or the mouse, Special with K or Space, Roll with Shift. Dig blocks, find 3 Pixel Keys and beat the boss. Every chest has a <b>power cartridge</b>: pick one of three. Some pairs LINK into something wild. After a boss, take your haul home or go one floor deeper, where it's harder and there are new bosses.</li>
             <li><b>The Glitch Tower</b> (jump and climb, seen from the side): Space, W or ↑ jumps (press again in the air to jump twice), Shift dashes, J attacks, and landing on a glitch stomps it. Use zips you up to your team's highest flag.</li>
             <li><b>Pixel Serpents</b> (snakes): steer, eat pixels to grow, hold Attack to zoom. A glitch worm pops when its head bumps into anybody's tail, so wrap around them together. Bumping a worm only costs you half your tail.</li>
             <li><b>Heart Breaker</b> (Milo's brick breaker): slide your paddle, Attack launches your ball, Special makes it a fireball. A lost ball comes right back.</li>
+            <li><b>Beat a cabinet and it levels up:</b> icy, floaty and windy towers, hunter worms, new brick walls, shards around the Heart.</li>
             <li><b>The Prize Counter</b> turns tickets into things for the arcade, and <b>the Workbench</b> turns cubes into upgrades for the whole team.</li>
           </ul>
         </details>
@@ -215,6 +222,7 @@ const game: GameModule = {
             <button class="ad-ico" data-a="mute" title="Sound">${isMuted() ? '🔇' : '🔊'}</button>
             <button class="ad-ico" data-a="leave" title="Leave">✕</button>
           </div>
+          <div class="ad-bag" hidden></div>
           <div class="ad-toasts"></div>
           <div class="ad-say" hidden><b></b><span></span></div>
           <div class="ad-hint" hidden></div>
@@ -261,6 +269,7 @@ const game: GameModule = {
         if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault();
         if (down && !e.repeat) {
           unlock();
+          if (openWhat === 'cart') { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(k); if (i >= 0) modal.querySelectorAll<HTMLButtonElement>('[data-cart]')[i]?.click(); return; }
           if (k === 'KeyE' || k === 'Enter') { if (!modal.hidden) closeModal(); else input.use++; }
           if (k === 'KeyK' || k === 'Space') input.spc++;
           if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'KeyL') input.roll++;
@@ -429,15 +438,38 @@ const game: GameModule = {
       };
 
       // ----- shop, workbench, hero picker -----
-      let doBuy: (what: 'prize' | 'up', id: string) => void = () => {};
+      let doBuy: (what: 'prize' | 'up' | 'cart', id: string) => void = () => {};
       let doHero: (hero: number) => void = () => {};
       let lastView: View | null = null;
-      let openWhat: 'shop' | 'bench' | 'heroes' | 'invite' | null = null;
+      let openWhat: 'shop' | 'bench' | 'heroes' | 'invite' | 'cart' | null = null;
       const closeModal = () => { modal.hidden = true; modal.innerHTML = ''; openWhat = null; };
       const openShop = (what: 'shop' | 'bench') => {
         openWhat = what;
         modal.hidden = false;
         renderShop();
+      };
+      // ----- power cartridges -----
+      const bagEl = el.querySelector<HTMLDivElement>('.ad-bag')!;
+      const bagOf = (arr: number[]): Bag => Object.fromEntries(CARTS.map((c, i) => [c.id, arr[i] || 0]).filter((x) => x[1])) as Bag;
+      const openCarts = (ids: CartId[], bag: Bag, left: number) => {
+        openWhat = 'cart';
+        modal.hidden = false;
+        const at = performance.now();
+        modal.innerHTML = `<div class="ad-sheet carts"><h2>🎮 Pick a power cartridge</h2><p class="ad-small">It lasts until you go home.${left > 1 ? ` ${left - 1} more after this.` : ''}</p>
+          <div class="ad-carts">${ids.map((id, i) => {
+            const c = cartOf(id);
+            if (!c) return '';
+            const has = bag[c.id] ?? 0;
+            const link = LINKS.find((l) => (l.a === id && bag[l.b]) || (l.b === id && bag[l.a]));
+            const maybe = LINKS.find((l) => l.a === id || l.b === id);
+            const mate = maybe && cartOf(maybe.a === id ? maybe.b : maybe.a);
+            const fresh = link && !hasLink(bag, link.id);
+            return `<button class="ad-cart ${fresh ? 'link' : ''}" data-cart="${id}"><i>${c.icon}</i><b>${esc(c.name)}</b><span>${esc(c.desc)}</span><em>${'●'.repeat(has + 1)}${'○'.repeat(Math.max(0, c.max - has - 1))}</em>${fresh ? `<u>${link.icon} LINK: ${esc(link.name)}<br><small>${esc(link.desc)}</small></u>` : mate ? `<small>Links with ${mate.icon}</small>` : ''}${touch ? '' : `<kbd>${i + 1}</kbd>`}</button>`;
+          }).join('')}</div></div>`;
+        modal.querySelectorAll<HTMLButtonElement>('[data-cart]').forEach((b) => {
+          // you may still be tapping from the fight, so the first moment doesn't count
+          b.onclick = () => { if (performance.now() - at < 350) return; sfx.buy(); const id = b.dataset.cart!; closeModal(); doBuy('cart', id); };
+        });
       };
       const renderShop = () => {
         const v = lastView;
@@ -487,13 +519,14 @@ const game: GameModule = {
           lastZone = v.zone;
           music(v.zone === 'hub' && v.prog.prizes.includes('jukebox') ? 'cozy' : v.zone);
           big(zoneName(v.zone).replace(/^the /, 'The '), 2200);
-          if (openWhat === 'shop' || openWhat === 'bench') closeModal();
+          if (openWhat === 'shop' || openWhat === 'bench' || (openWhat === 'cart' && v.zone !== 'blockdeep')) closeModal();
           if (homeBtn) homeBtn.hidden = v.zone === 'hub';
           resultsEl.hidden = true;
           // the buttons mean different things in each cabinet
+          if (v.zone === 'tower' && renderer.tower?.twist) toast(TOWER_TWISTS[renderer.tower.twist]);
           const L: Record<ZoneId, [string, string, string]> = { hub: ['⚔', '★', 'ROLL'], blockdeep: ['⚔', '★', 'ROLL'], tower: ['⚔', 'JUMP', 'DASH'], snake: ['ZOOM', '', ''], breaker: ['GO', '🔥', ''] };
           const [a, b, c] = L[v.zone];
-          const set = (k: string, txt: string) => { const btn = el.querySelector<HTMLButtonElement>(`.ad-act.${k}`)!; btn.hidden = !txt; btn.querySelector('span')!.textContent = txt; };
+          const set = (k: string, txt: string) => { const btn = el.querySelector<HTMLButtonElement>(`.ad-act.${k}`)!; btn.hidden = !txt; btn.querySelector('span')!.textContent = txt; btn.classList.toggle('word', txt.length > 2); };
           set('atk', a); set('spc', b); set('roll', c);
         }
         // warp countdown
@@ -519,6 +552,7 @@ const game: GameModule = {
           coolEl.querySelector('i')!.style.width = `${(1 - Math.max(0, Math.min(1, f))) * 100}%`;
           coolEl.querySelector('span')!.textContent = text;
         }
+        if (openWhat === 'cart' && v.zone !== 'blockdeep') closeModal();
         // boss bar
         const boss = v.enemies.find((e) => ENEMIES[e.kind].boss && e.awake);
         bossEl.hidden = !boss;
@@ -532,6 +566,12 @@ const game: GameModule = {
         resEl.textContent = `🎟 ${v.prog.tickets}  🧊 ${v.prog.cubes}  💎 ${v.prog.shards}/3`;
         // party list
         partyEl.innerHTML = v.players.filter((p) => !p.bot).map((p) => `<li class="${p.id === me ? 'me' : ''} ${p.down ? 'down' : ''}"><i style="background:${HEROES[p.hero].c2}"></i><span>${esc(p.name)}</span><em><s style="width:${Math.max(0, p.hp / p.max) * 100}%"></s></em></li>`).join('');
+        const bag = mine && v.zone === 'blockdeep' ? bagOf(mine.bag) : {};
+        const bits = CARTS.filter((c) => bag[c.id]).map((c) => `<span title="${esc(c.name)}: ${esc(c.desc)}">${c.icon}${(bag[c.id] ?? 0) > 1 ? `<b>${bag[c.id]}</b>` : ''}</span>`);
+        const linked = LINKS.filter((l) => hasLink(bag, l.id)).map((l) => `<span class="link" title="${esc(l.name)}: ${esc(l.desc)}">${l.icon}</span>`);
+        bagEl.hidden = !bits.length;
+        const bagHtml = linked.join('') + bits.join('');
+        if (bagEl.dataset.h !== bagHtml) { bagEl.dataset.h = bagHtml; bagEl.innerHTML = bagHtml; }
         // the goal line
         let goal = '';
         if (v.zone === 'hub') {
@@ -543,16 +583,17 @@ const game: GameModule = {
             '⭐ Chapter 1 complete! Every cabinet is open for fun',
           ][v.prog.finale ? 4 : Math.min(3, v.prog.shards)];
         } else if (v.zone === 'blockdeep') {
-          const warden = v.enemies.find((e) => e.kind === 'warden');
-          goal = v.portal ? '🌀 Step into the portal and press Use to go home' : v.keys < 3 ? `🔑 Find the Pixel Keys: ${v.keys} / 3 (they glow on the map)` : warden ? '⚔️ The gate is open! Beat the Cube Warden (far right)' : '';
+          const boss = v.enemies.find((e) => ENEMIES[e.kind].boss);
+          const fl = `Floor ${v.floor}${v.floor > 1 ? ` · ${'❤️'.repeat(Math.max(0, v.lives))}` : ''} · `;
+          goal = fl + (v.portal ? '🌀 Portal: home with your loot. 🪜 Stairs: one floor deeper' : v.keys < 3 ? `🔑 Pixel Keys: ${v.keys} / 3 (they glow on the map)` : boss ? `⚔️ The gate is open! Beat ${ENEMIES[boss.kind].name.replace(/^The /, 'the ')} (far right)` : '');
         } else if (v.zone === 'tower' && v.tower) {
-          goal = v.tower.top ? '🏆 Milo\'s cabinet reached! Use there to go home' : '🧗 Climb to Milo\'s golden cabinet at the top · Use jumps you to the highest flag';
+          goal = v.tower.top ? '🏆 Milo\'s cabinet reached! Use there to go home' : `Level ${v.tower.lv || 1} · ` + '🧗 Climb to Milo\'s golden cabinet at the top · Use jumps you to the highest flag';
         } else if (v.zone === 'snake' && v.snake) {
           const sv = v.snake;
-          goal = sv.done ? '🏆 Every worm is pixels again! Press Use to go home' : sv.left > 0 ? `🐍 Wave ${sv.wave} of ${WAVE_COUNT} · ${sv.left} worm${sv.left === 1 ? '' : 's'} left: wrap your tails around them` : `🐍 Eat pixels and grow… wave ${sv.wave + 1} is coming`;
+          goal = sv.done ? '🏆 Every worm is pixels again! Press Use to go home' : sv.left > 0 ? `🐍 Level ${sv.lv || 1} · Wave ${sv.wave} of ${WAVE_COUNT} · ${sv.left} worm${sv.left === 1 ? '' : 's'} left: wrap your tails around them` : `🐍 Eat pixels and grow… wave ${sv.wave + 1} is coming`;
         } else if (v.zone === 'breaker' && v.brk) {
           const hz = Array.isArray(v.brk.hz) ? v.brk.hz : [0, 0, 1, 0];
-          goal = v.brk.done ? '💖 The Heart is free! Press Use to go home' : `💖 Bounce your ball off the Glitch Heart · ${Math.max(0, Number(hz[1]) || 0)} left`;
+          goal = v.brk.done ? '💖 The Heart is free! Press Use to go home' : `💖 Level ${v.brk.lv || 1} · Bounce your ball off the Glitch Heart · ${Math.max(0, Number(hz[1]) || 0)} left`;
         }
         goalEl.textContent = goal;
         // what Use would do here
@@ -566,10 +607,11 @@ const game: GameModule = {
           }
           const b = best as (typeof HUB_THINGS)[number] | null;
           if (b) {
-            if (b.kind === 'cab') hint = v.prog.shards < CAB_NEED[b.world] ? `Needs ${CAB_NEED[b.world]} Memory Shard${CAB_NEED[b.world] === 1 ? '' : 's'}` : v.warp?.to === b.world ? 'Use: stop the jump' : `Use: jump into ${zoneName(b.world)}`;
+            if (b.kind === 'cab') hint = v.prog.shards < CAB_NEED[b.world] ? `Needs ${CAB_NEED[b.world]} Memory Shard${CAB_NEED[b.world] === 1 ? '' : 's'}` : v.warp?.to === b.world ? 'Use: stop the jump' : `Use: jump into ${zoneName(b.world)}${b.world === 'blockdeep' ? (v.prog.deep ? ` (best: floor ${v.prog.deep})` : '') : v.prog.lv[b.world] ? ` (level ${v.prog.lv[b.world] + 1})` : ''}`;
             else hint = b.kind === 'tokens' ? 'Use: talk to Tokens' : b.kind === 'shop' ? 'Use: Prize Counter' : 'Use: Workbench';
           }
         } else if (mine && v.portal && Math.hypot(v.portal.x - mine.x, v.portal.y - mine.y) < 70) hint = 'Use: go home to the arcade';
+        else if (mine && v.stairs && Math.hypot(v.stairs.x - mine.x, v.stairs.y - mine.y) < 70) hint = `Use: down to floor ${v.floor + 1} (${floorName(v.floor + 1)})`;
         else if (mine?.down) hint = 'Knocked out! A friend standing next to you picks you up faster';
         if (touch) hint = hint.replace('Use:', 'USE:');
         else hint = hint.replace('Use:', 'E:');
@@ -594,7 +636,7 @@ const game: GameModule = {
               break;
             }
             case 'hit': if (e.d > 0) sfx.hit(); else sfx.block(); break;
-            case 'die': sfx.die(); if (ENEMIES[e.e].boss) { sfx.boom(); account.recordStat(ID, e.e === 'warden' ? 'Cube Wardens beaten' : 'Glitch Hearts saved'); } break;
+            case 'die': sfx.die(); if (ENEMIES[e.e].boss) { sfx.boom(); account.recordStat(ID, e.e === 'heart' ? 'Glitch Hearts saved' : e.e === 'warden' ? 'Cube Wardens beaten' : e.e === 'prism' ? 'Prism Queens beaten' : 'Rust Rexes beaten'); if (e.e !== 'heart') account.recordBest(ID, 'Deepest floor', v.floor); } break;
             case 'boom': if (e.r > 30) sfx.boom(); else sfx.break(); break;
             case 'pick':
               if (e.p === me) { if (e.what === 'ticket') sfx.ticket(); else if (e.what === 'cube') sfx.cube(); else if (e.what === 'heart') sfx.heal(); else if (e.what === 'key') sfx.key(); else sfx.buy(); }
@@ -610,6 +652,14 @@ const game: GameModule = {
             case 'toast': if (e.p === undefined || e.p === me) toast(e.text); break;
             case 'scene': showScene(e.id); account.recordBest(ID, 'Memory Shards', v.prog.shards); break;
             case 'open': if (e.p === me) openShop(e.what); break;
+            case 'floor': if (e.n > 1) big(`Floor ${e.n}: ${floorName(e.n)}`, 2200); break;
+            case 'offer': if (e.p === me) { const mine = v.players.find((x) => x.id === me); openCarts(e.ids, bagOf(mine?.bag ?? []), e.left); } break;
+            case 'cart': {
+              const l = LINKS.find((x) => x.id === e.link);
+              if (e.p === me && openWhat === 'cart') closeModal();
+              if (e.p === me && l) { sfx.win(); big(`${l.icon} LINK! ${l.name}`, 2200); toast(l.desc, 'good'); }
+              break;
+            }
             case 'wave': sfx.wave(); big(e.n === WAVE_COUNT ? 'The Mega Worm!' : `Wave ${e.n}`, 1800); break;
             case 'win': sfx.win(); break;
           }
@@ -643,14 +693,14 @@ const game: GameModule = {
       enterZone(s, 'hub');
       const ui = playScreen(true);
       // test helpers (games.trom.dev/?adtest#arcadia-drift): window.__ad.go('blockdeep') and so on
-      if (import.meta.env.DEV || location.search.includes('adtest')) (window as unknown as { __ad: unknown }).__ad = { s, go: (z: ZoneId) => enterZone(s, z) };
+      if (import.meta.env.DEV || location.search.includes('adtest')) (window as unknown as { __ad: unknown }).__ad = { s, go: (z: ZoneId, floor = 1) => enterZone(s, z, floor) };
       let session: HostSession | null = null;
       let alive = true;
       const inputs = new Map<number, InputQueue<Input>>();
       const zoneMsg = (): Msg => ({ t: 'zone', zone: s.zone, seed: s.seed, rev: s.zoneRev, ch: [...s.changes.entries()] });
       let sentRev = s.zoneRev;
 
-      ui.setBuy((what, id) => { const err = buy(s, 0, what, id); if (err) { ui.toast(err, 'bad'); sfx.nope(); } });
+      ui.setBuy((what, id) => { if (what === 'cart') { pickCart(s, 0, id); return; } const err = buy(s, 0, what, id); if (err) { ui.toast(err, 'bad'); sfx.nope(); } });
       ui.setHero((hero) => setHero(s, 0, hero));
 
       hostWorld(name, 'Arcadia Drift').then((h) => {
@@ -668,7 +718,8 @@ const game: GameModule = {
             let q = inputs.get(slot);
             if (!q) inputs.set(slot, (q = new InputQueue<Input>(noInput(), (i) => ({ ...i, mx: 0, my: 0 }))));
             q.receive(m.l.filter(Array.isArray).map(([seq, p]) => [seq, unpack(p)] as Stamped<Input>));
-          } else if (m?.t === 'buy' && (m.what === 'prize' || m.what === 'up') && typeof m.id === 'string') {
+          } else if (m?.t === 'buy' && m.what === 'cart') pickCart(s, slot, String(m.id));
+          else if (m?.t === 'buy' && (m.what === 'prize' || m.what === 'up') && typeof m.id === 'string') {
             const err = buy(s, slot, m.what, m.id);
             if (err) s.events.push({ k: 'toast', text: err, p: slot });
           } else if (m?.t === 'hero') setHero(s, slot, Number(m.hero) | 0);

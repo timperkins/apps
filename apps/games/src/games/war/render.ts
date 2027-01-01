@@ -1,12 +1,13 @@
 // War: drawing (2D canvas). The map turns so your castle is always at the bottom, in blue; everyone else is red.
-import { EMBLEMS, MOUNTS, THEMES, UNITS } from './data';
-import { CASTLE_R, arenaR, basePos, extPos, squadSize, towerPos, type Details, type Fx } from './sim';
+import { drawBlocky, gait } from '../../hub/blocky';
+import { EMBLEMS, MOUNTS, THEMES, FLAGS, UNITS, kindOf, short, type UnitDef } from './data';
+import { CASTLE_R, arenaR, basePos, extPos, towerPos, unitR, type Details, type Fx } from './sim';
 
 export const BLUE = '#2f7de0';
 const REDS = ['#e0443c', '#c2185b', '#ff7043', '#a12a2a', '#e86a8a'];
 
 export interface UnitV { id: number; k: number; owner: number; x: number; y: number; hp: number; flags: number }
-export interface HeroV { owner: number; x: number; y: number; hp: number; dead: number; cry: boolean; face: number; atk: boolean }
+export interface HeroV { owner: number; x: number; y: number; hp: number; dead: number; cry: boolean; face: number; atk: boolean; sick: boolean }
 export interface Cam { x: number; y: number; z: number }
 export interface View {
   det: Details; me: number; time: number; cam: Cam; rot: number;
@@ -153,6 +154,16 @@ export class Renderer {
     }
     flat();
 
+    // menders' circles, on the ground: friends in one get healed, enemies get poisoned
+    for (const mine of [true, false]) {
+      const on = v.units.filter((u) => UNITS[u.k].heal && (u.owner === me) === mine).slice(0, 60);
+      if (!on.length) continue;
+      ctx.beginPath();
+      for (const u of on) { const [sx, sy] = S(u.x, u.y), r = UNITS[u.k].range * z; if (sx > -r && sx < W + r && sy > -r && sy < H + r) { ctx.moveTo(sx + r, sy); ctx.arc(sx, sy, r, 0, Math.PI * 2); } }
+      ctx.fillStyle = mine ? 'rgba(80,230,120,.13)' : 'rgba(150,60,200,.13)'; ctx.fill();
+      ctx.strokeStyle = mine ? 'rgba(80,230,120,.4)' : 'rgba(150,60,200,.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
     // everything standing up, drawn back to front
     const items: { y: number; f: () => void }[] = [];
     const vis = (sx: number, sy: number, m = 80) => sx > -m && sx < W + m && sy > -m && sy < H + m;
@@ -194,12 +205,15 @@ export class Renderer {
         items.push({ y: sy, f: () => tower(ctx, sx, sy, z, t[2], col, t[3] / 99, t[4] / 20 + rot, time) });
       });
     }
+    // how many are in each squad: written on top, but not over each other when soldiers are crammed together
+    const counts: { t: string; x: number; y: number }[] = [];
     for (const u of v.units) {
       const [sx, sy] = S(u.x, u.y);
       if (!vis(sx, sy)) continue;
       const d = UNITS[u.k], col = this.color(u.owner, me, det);
-      const n = Math.max(1, u.flags >> 3);
-      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { unit(ctx, sx, sy, z, d.key, d.r * squadSize(n), col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (n > 1) label(ctx, `×${n >= 10000 ? `${Math.round(n / 1000)}k` : n}`, sx + d.r * squadSize(n) * z, sy - d.r * squadSize(n) * 3.1 * z - (d.fly ? 36 * z : 0), Math.max(10, 11 * z), '#fff'); } });
+      const n = Math.max(1, Math.floor(u.flags / FLAGS)), r = unitR(u.k, n);
+      items.push({ y: sy + (d.fly ? 40 * z : 0), f: () => { if (d.pack) pack(ctx, sx, sy, z, d, r, Math.min(n, d.pack), col, u.hp / 99, u.flags, time + u.id); else unit(ctx, sx, sy, z, d.key, r, col, u.hp / 99, u.flags, !!d.fly, time + u.id); if (u.flags & 16) poison(ctx, sx, sy - (d.fly ? 34 * z : 0), z, r, time + u.id); } });
+      if (n > (d.pack ?? 1)) counts.push({ t: `×${short(n)}`, x: sx + r * z, y: sy - r * 3.1 * z - (d.fly ? 36 * z : 0) });
     }
     for (const h of v.heroes) {
       if (h.dead) continue;
@@ -208,7 +222,7 @@ export class Renderer {
       const p = det.players.find((q) => q.id === h.owner);
       if (!p) continue;
       const col = this.color(h.owner, me, det);
-      items.push({ y: sy, f: () => hero(ctx, sx, sy, z, col, h, p.heroLv[2], p.name, h.owner === me, time) });
+      items.push({ y: sy, f: () => { hero(ctx, sx, sy, z, col, h, p.heroLv[2], p.name, h.owner === me, time); if (h.sick) poison(ctx, sx, sy, z, 14, time); } });
     }
     if (v.boss) {
       const [sx, sy] = S(v.boss[0], v.boss[1]);
@@ -230,6 +244,12 @@ export class Renderer {
     }
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.f();
+    const size = Math.max(10, 11 * z), shown: typeof counts = [];
+    for (const c of counts) {
+      if (shown.some((o) => Math.abs(o.y - c.y) < size * 1.2 && Math.abs(o.x - c.x) < (o.t.length + c.t.length) * size * 0.34)) continue;
+      shown.push(c);
+      label(ctx, c.t, c.x, c.y, size, '#fff');
+    }
 
     // shots, booms and the rest
     const keep: Anim[] = [];
@@ -434,9 +454,9 @@ function extractor(ctx: CanvasRenderingContext2D, x: number, y: number, z: numbe
   const s = z;
   ctx.fillStyle = '#6b5a48'; ctx.fillRect(x - 11 * s, y - 6 * s, 22 * s, 10 * s);
   ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(x - 6 * s, y + 1 * s, 4 * s, 0, Math.PI * 2); ctx.arc(x + 5 * s, y + 2 * s, 3.5 * s, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = drill >= 3 ? '#c9d2dc' : '#8a7a66'; ctx.lineWidth = 2 * s;
+  ctx.strokeStyle = drill >= 15 ? '#7ff0ff' : drill >= 8 ? '#ffd23f' : drill >= 3 ? '#c9d2dc' : '#8a7a66'; ctx.lineWidth = 2 * s;
   ctx.beginPath(); ctx.moveTo(x - 7 * s, y - 6 * s); ctx.lineTo(x, y - 22 * s); ctx.lineTo(x + 7 * s, y - 6 * s); ctx.stroke();
-  const bob = Math.abs(Math.sin(t * (3 + drill))) * 6 * s;
+  const bob = Math.abs(Math.sin(t * (3 + Math.min(6, drill * 0.5)))) * 6 * s;
   ctx.fillStyle = col; ctx.fillRect(x - 3 * s, y - 20 * s + bob, 6 * s, 8 * s);
   ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(x - 2 * s, y - 12 * s + bob); ctx.lineTo(x + 2 * s, y - 12 * s + bob); ctx.lineTo(x, y - 7 * s + bob); ctx.fill();
 }
@@ -503,6 +523,60 @@ function unit(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, ke
   if (hp < 0.99) bar(ctx, x, y - lift - r * 2.9 * s - 4, Math.max(14, r * 2.4 * s), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
 }
 
+/** Green bubbles rising off someone poisoned. */
+function poison(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, r: number, t: number) {
+  ctx.fillStyle = '#7dff3a'; ctx.strokeStyle = 'rgba(20,60,0,.8)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const f = (t * 0.9 + i / 3) % 1;
+    ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.4 + t * 2) * r * 0.7 * z, y - (6 + f * (12 + r * 1.6)) * z, (2.6 - f * 1.6) * Math.max(0.8, z), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
+/** Where each of the ten soldiers in a pack stands (in pack widths). */
+const PACK_SPOTS = [[0, 0.1], [-0.6, 0.05], [0.6, 0.12], [-0.3, -0.35], [0.3, -0.4], [-0.3, 0.5], [0.32, 0.52], [-0.95, 0.32], [0.95, 0.38], [0, 0.85]];
+/** The same spots for a pack of 1, 2, 3... soldiers, back row first. */
+const SPOTS = PACK_SPOTS.map((_, i) => (i ? PACK_SPOTS.slice(0, i + 1).sort((a, b) => a[1] - b[1]) : [[0, 0]]));
+/** Sprite canvases are this many drawing units wide, enough for a lance or a pair of wings. */
+const SPAN = 62;
+/**
+ * A pack of tiny dwarfs or minis, each one drawn. There can be thousands, so the little figures are drawn once per
+ * soldier, color, step and swing, then stamped.
+ */
+function pack(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, d: UnitDef, r: number, n: number, col: string, hp: number, flags: number, t: number) {
+  const atk = flags & 1, lift = d.fly ? 30 * z : 0, spots = SPOTS[n - 1];
+  // how big one figure is next to a normal "r = 10" soldier
+  const size = (d.mini ? d.r / 8.5 : 0.65) * z, w = SPAN * size, spread = r * z;
+  if (flags & 2) { ctx.fillStyle = 'rgba(255,215,60,.45)'; ctx.beginPath(); ctx.arc(x, y - lift - r * 0.6 * z, r * 1.5 * z, 0, Math.PI * 2); ctx.fill(); }
+  if (d.fly) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, y + 2 * z, spread, spread * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.save();
+  ctx.translate(x, y - lift);
+  if (flags & 4) ctx.scale(-1, 1);
+  for (let i = 0; i < n; i++) {
+    const step = Math.floor(t * 9 + i * 1.7) % 4;
+    ctx.drawImage(miniSprite(d, col, step, atk && (i + step) % 2 ? 1 : 0, w), spots[i][0] * spread - w / 2, spots[i][1] * spread * 0.8 - w * 0.8, w, w);
+  }
+  ctx.restore();
+  if (hp < 0.99) bar(ctx, x, y - lift - 26 * size - spread * 0.5 - 3, Math.max(14, r * 2.2 * z), hp, col === BLUE ? '#7fd0ff' : '#ff9a8a');
+}
+const minis = new Map<string, HTMLCanvasElement>();
+/** How fast each soldier's legs or wings swing in its drawing, so four steps make one full swing. */
+const SWING: Record<string, number> = { knight: 12, dragon: 6 };
+function miniSprite(d: UnitDef, col: string, step: number, atk: number, w: number) {
+  const px = Math.max(16, Math.ceil((w * 2) / 16) * 16), key = `${d.key}|${col}|${step}|${atk}|${px}`;
+  let c = minis.get(key);
+  if (!c) {
+    if (minis.size > 800) minis.clear();
+    c = document.createElement('canvas');
+    c.width = c.height = px;
+    const g = c.getContext('2d')!, k = px / SPAN, kind = kindOf(d);
+    g.translate(px / 2, px * 0.8); g.scale(k, k);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    if (!d.fly) { g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); g.fill(); }
+    SOLDIERS[kind](g, col, (step * Math.PI) / 2 / (SWING[kind] ?? 9), !!atk);
+    minis.set(key, c);
+  }
+  return c;
+}
+
 // ---------- the soldiers: feet at 0, facing right, about 26 tall ----------
 type Draw = (g: CanvasRenderingContext2D, col: string, t: number, atk: boolean) => void;
 const INK = 'rgba(20,14,10,.75)';
@@ -511,6 +585,13 @@ function shape(g: CanvasRenderingContext2D, fill: string, f: () => void, line = 
   g.beginPath(); f(); g.fillStyle = fill; g.fill(); g.strokeStyle = INK; g.lineWidth = line; g.stroke();
 }
 const circ = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => g.arc(x, y, r, 0, Math.PI * 2);
+/** A square block head with an eye looking right. */
+function head(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  shape(g, SKIN, () => g.roundRect(x - r, y - r, r * 2, r * 2, r * 0.3));
+  g.fillStyle = '#241a26';
+  g.fillRect(x + r * 0.05, y - r * 0.25, r * 0.3, r * 0.6);
+  g.fillRect(x + r * 0.55, y - r * 0.25, r * 0.3, r * 0.6);
+}
 function legs(g: CanvasRenderingContext2D, t: number, top: number, len: number, w: number, color: string) {
   const sw = Math.sin(t * 9) * 3;
   g.strokeStyle = INK; g.lineWidth = w + 1.4;
@@ -529,7 +610,7 @@ const SOLDIERS: Record<string, Draw> = {
     g.save(); g.scale(1.15, 0.8);
     legs(g, t, -8, 8, 3, '#5a3e2a');
     shape(g, col, () => g.roundRect(-7, -20, 14, 13, 4));
-    shape(g, SKIN, () => circ(g, 0, -24, 5));
+    head(g, 0, -24, 5);
     shape(g, '#e07a2a', () => { g.moveTo(-4, -23); g.quadraticCurveTo(0, -10, 5, -23); g.closePath(); });
     shape(g, '#9aa3ad', () => { g.moveTo(-5, -26); g.quadraticCurveTo(0, -33, 5, -26); g.closePath(); });
     g.save(); g.translate(6, -16); g.rotate(atk ? 0.9 : -0.3);
@@ -537,11 +618,24 @@ const SOLDIERS: Record<string, Draw> = {
     shape(g, '#cfd6de', () => { g.moveTo(0, -11); g.quadraticCurveTo(7, -11, 6, -4); g.lineTo(0, -6); g.closePath(); });
     g.restore(); g.restore();
   },
+  // tiny: a team-colored miner's helmet that's too big, with a lamp on it, two long blond braids and a giant pickaxe
+  tiny: (g, col, t, atk) => {
+    legs(g, t, -5, 5, 3, '#4a3424');
+    shape(g, '#8a5a34', () => g.roundRect(-5.5, -13, 11, 9, 4));
+    head(g, 0, -16, 5);
+    line(g, '#f6dc7a', 2, [-3, -13, -4, -5]); line(g, '#f6dc7a', 2, [3, -13, 4, -5]);
+    shape(g, col, () => { g.arc(0, -18.5, 7, Math.PI, 0); g.lineTo(9, -17); g.lineTo(-8, -17); g.closePath(); });
+    shape(g, '#ffe95a', () => circ(g, 4.5, -21, 2.4), 0.8);
+    g.save(); g.translate(6, -9); g.rotate(atk ? 1.2 : 0.1);
+    line(g, '#7a5230', 1.8, [0, 3, 0, -15]);
+    shape(g, '#aeb8c4', () => { g.moveTo(-8, -11); g.quadraticCurveTo(0, -20, 8, -11); g.quadraticCurveTo(0, -15, -8, -11); g.closePath(); });
+    g.restore();
+  },
   // the default soldier: helmet, sword and a round shield
   warrior: (g, col, t, atk) => {
     legs(g, t, -9, 9, 3, '#4a4a55');
     shape(g, col, () => g.roundRect(-5, -19, 10, 11, 3));
-    shape(g, SKIN, () => circ(g, 0, -23, 4.5));
+    head(g, 0, -23, 4.5);
     shape(g, '#b8c0c8', () => { g.arc(0, -24, 5, Math.PI, 0); g.lineTo(5, -22); g.lineTo(-5, -22); g.closePath(); });
     g.save(); g.translate(5, -15); g.rotate(atk ? 1.4 : 0.2);
     line(g, '#e8eef4', 2, [0, 0, 0, -12]); line(g, '#8a6a2a', 2, [-2.5, 0, 2.5, 0]);
@@ -553,7 +647,7 @@ const SOLDIERS: Record<string, Draw> = {
     legs(g, t, -9, 9, 2.6, '#5a4a2a');
     shape(g, '#5f7a3a', () => g.roundRect(-4.5, -19, 9, 11, 3));
     shape(g, col, () => { g.moveTo(-4.5, -19); g.lineTo(4.5, -19); g.lineTo(3, -12); g.lineTo(-3, -12); g.closePath(); });
-    shape(g, SKIN, () => circ(g, 0, -23, 4));
+    head(g, 0, -23, 4);
     shape(g, col, () => { g.arc(0, -23, 5, Math.PI * 0.9, Math.PI * 2.1); g.lineTo(-6, -18); g.closePath(); });
     const pull = atk ? 3 : 0;
     g.strokeStyle = INK; g.lineWidth = 2.2; g.beginPath(); g.arc(4, -15, 8, -1.3, 1.3); g.stroke();
@@ -564,13 +658,23 @@ const SOLDIERS: Record<string, Draw> = {
   // a pointy hat, a robe and a glowing staff
   mage: (g, col, t, atk) => {
     shape(g, col, () => { g.moveTo(-4, -18); g.lineTo(4, -18); g.lineTo(7, 0); g.lineTo(-7, 0); g.closePath(); });
-    shape(g, SKIN, () => circ(g, 0, -21, 4));
+    head(g, 0, -21, 4);
     shape(g, '#e8e8f0', () => { g.moveTo(-3, -20); g.quadraticCurveTo(0, -12, 3, -20); g.closePath(); }, 0.8);
     shape(g, '#5a3aa0', () => { g.moveTo(-7, -23); g.lineTo(7, -23); g.lineTo(-1, -38 + Math.sin(t * 2) * 1.5); g.closePath(); });
     shape(g, '#f2c94c', () => circ(g, 2, -30, 1.2), 0.5);
     line(g, '#7a5230', 1.6, [7, 0, 7, -24]);
     g.fillStyle = atk ? '#fff' : '#c58cff'; g.shadowColor = '#c58cff'; g.shadowBlur = atk ? 14 : 8;
     g.beginPath(); circ(g, 7, -26, 3); g.fill(); g.shadowBlur = 0;
+  },
+  // a white robe with a team-colored hood and a green cross, and a leafy staff that glows when it heals
+  mender: (g, col, t, atk) => {
+    shape(g, '#f4f1e6', () => { g.moveTo(-4, -19); g.lineTo(4, -19); g.lineTo(6.5 + Math.sin(t * 9), 0); g.lineTo(-6.5 + Math.sin(t * 9), 0); g.closePath(); });
+    g.fillStyle = '#2fae4e'; g.fillRect(-1.2, -14, 2.4, 7); g.fillRect(-3.5, -11.7, 7, 2.4);
+    head(g, 0, -23, 4.2);
+    shape(g, col, () => { g.arc(0, -23.5, 5.4, Math.PI * 0.85, Math.PI * 1.95); g.lineTo(-1, -26); g.lineTo(-6, -17.5); g.closePath(); });
+    line(g, '#7a5230', 1.6, [8, 0, 8, -23]);
+    if (atk) { g.fillStyle = 'rgba(110,255,130,.45)'; g.beginPath(); circ(g, 8, -26, 8); g.fill(); }
+    shape(g, '#58d868', () => { g.moveTo(8, -22); g.quadraticCurveTo(2, -27, 8, -32); g.quadraticCurveTo(14, -27, 8, -22); g.closePath(); }, 0.9);
   },
   // on a brown horse, with a lance and a plumed helmet
   knight: (g, col, t, atk) => {
@@ -638,14 +742,16 @@ function hero(ctx: CanvasRenderingContext2D, x: number, y: number, z: number, co
     emoji(ctx, MOUNTS[mount].icon, x, y - 12 * s - lift, (fly ? 34 : 30) * s, !left);
     by -= 14 * s;
   }
-  ctx.fillStyle = col; ctx.strokeStyle = mine ? '#ffe680' : 'rgba(0,0,0,.5)'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(x, by, 12 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  emoji(ctx, '🤴', x, by - 2 * s, 22 * s);
+  const g = gait('war' + h.owner, h.x, h.y, t, 37);
+  drawBlocky(ctx, x, by + 14 * s, 34 * s, { skin: SKIN, hair: '#5a3418', shirt: col, trim: '#ffd23f', pants: '#3a3048' }, { look: left ? -1 : 1, walk: mount ? undefined : { at: g.at, amount: g.amount, side: Math.abs(g.side) * (left ? -1 : 1) }, noShadow: true });
+  ctx.fillStyle = '#ffd23f'; // the crown
+  ctx.fillRect(x - 6 * s, by - 23 * s, 12 * s, 3.5 * s);
+  for (const k of [-6, -1.5, 3]) ctx.fillRect(x + k * s, by - 26 * s, 3 * s, 4 * s);
   // the sword swings when attacking
   ctx.save(); ctx.translate(x + (left ? -10 : 10) * s, by + 2 * s);
   ctx.rotate((left ? -1 : 1) * (h.atk ? 1.6 : 0.5));
   ctx.fillStyle = '#e8eef4'; ctx.fillRect(-1.5 * s, -20 * s, 3 * s, 18 * s); ctx.fillStyle = '#8a6a2a'; ctx.fillRect(-4 * s, -3 * s, 8 * s, 3 * s);
   ctx.restore();
-  bar(ctx, x, by - 22 * s, 36 * s, h.hp, mine ? '#5fe07a' : '#ff8a7a');
-  label(ctx, name, x, by - 32 * s, Math.max(10, 11 * z), mine ? '#fff' : '#ffd6d2');
+  bar(ctx, x, by - 33 * s, 36 * s, h.hp, mine ? '#5fe07a' : '#ff8a7a');
+  label(ctx, name, x, by - 42 * s, Math.max(10, 11 * z), mine ? '#fff' : '#ffd6d2');
 }

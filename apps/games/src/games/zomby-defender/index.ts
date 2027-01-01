@@ -14,7 +14,11 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { getCharacter, type Character } from '../../hub/character';
+import { aimAt } from '../../hub/mods/aim';
+import { modOn, resetPerks } from '../../hub/mods/state';
 import { autoJoinOn } from '../../hub/joinmode';
+import { onBoost } from '../../hub/boosts';
+import { roundOver } from '../../hub/ocoins';
 import {
   ARMOR_COST, BL, BLOCK_HITS, DEN_Y, HEART, Host, JUMP, K, KINDS, MAX_LEVEL, MAX_PLAYERS, MINE_CD, MINE_REACH, MOB_KINDS, PLAYER_KINDS, POWERS,
   SNAP_FIELDS, UPGRADES, UP_COST, World, abilCdOf, blinkSpot, idx, lookFor, maxHpOf, newBody, rayBlock, speedOf, step,
@@ -72,6 +76,7 @@ const game: GameModule = {
     el.classList.toggle('touch', touchMode);
 
     const view = new View(canvas);
+    const stopAim = aimAt(() => view.aimPoints(KINDS[myKind].team));
     let alive = true;
 
     // ---------- session ----------
@@ -103,6 +108,7 @@ const game: GameModule = {
     let yaw = Math.PI, pitch = -0.25, cdUntil = 0, mineUntil = 0, swing = 0;
     let firstPerson = false;
 
+    onBoost('cash', () => { if (hud.hidden || phase === 'over') return false; send({ t: 'boost', b: 'cash' }); });
     function send(m: ToHost, fast = false) {
       if (host) host.handle(myId, m);
       else if (friend) (fast ? friend.sendFast(m) : friend.send(m));
@@ -191,6 +197,7 @@ const game: GameModule = {
         }
         case 'msg': toast(m.text); break;
         case 'over':
+          roundOver((myTeam() === 0) !== !!m.mobs);
           banner(m.mobs ? '💔 The Mob Heart broke!' : '😈 The players win!', `You made it to wave ${m.wave}. A new island in 10 seconds…`);
           sound(m.mobs ? 'lose' : 'win');
           if (m.kos) recordStat(GAME_ID, 'Knockouts', m.kos);
@@ -217,6 +224,7 @@ const game: GameModule = {
 
     async function startHosting() {
       leaveSession();
+      resetPerks();
       host = new Host();
       world = host.world;
       myId = host.join(savedName, getCharacter());
@@ -636,7 +644,7 @@ const game: GameModule = {
       if (t < cdUntil || myDead || phase === 'over' || myId < 0) return;
       const k = KINDS[myKind];
       const blaster = powLeft(3) > 0;
-      cdUntil = t + (blaster ? 0.15 : k.atk.cd);
+      cdUntil = t + (blaster ? 0.15 : k.atk.cd) * (host ? host.quickness(myId) : 1);
       swing++;
       const d = aimDir();
       sound(blaster ? 'zap' : k.atk.type === 'melee' || k.atk.type === 'stomp' ? 'swing' : k.atk.type === 'potion' ? 'throw' : 'shot');
@@ -712,7 +720,7 @@ const game: GameModule = {
         if (!myDead) {
           // the Giant Head flies where you look: W along your view, Space up, Shift down
           const fly = k.fly ? Math.max(-1, Math.min(1, rise + (fwd > 0 ? Math.sin(pitch) * fwd * 1.2 : 0))) : undefined;
-          step(world, body, mx, mz, rise > 0, speed, dt, fly, k.jump ?? JUMP);
+          step(world, body, mx, mz, rise > 0, speed, dt, fly, (k.jump ?? JUMP) * (modOn('moon') ? 1.7 : 1));
         }
         if (!blocked && atkHeld) attack();
         const target = !myDead && !blocked ? mineTarget() : null;
@@ -791,6 +799,7 @@ const game: GameModule = {
       removeEventListener('mousemove', onMouse);
       removeEventListener('resize', onResize);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
+      stopAim();
       view.dispose();
       root.innerHTML = '';
     };

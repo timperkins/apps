@@ -1,5 +1,6 @@
 // Arcadia Drift sounds and chiptune music, made in code with Web Audio (no audio files).
 import type { ZoneId } from './data';
+import { ownMusic } from '../../hub/ownmusic';
 
 const KEY = 'arcadia-drift-muted';
 let ac: AudioContext | null = null;
@@ -148,6 +149,7 @@ export function music(which: ZoneId | 'cozy' | null) {
   const want = which ? SONGS[which] : null;
   if (want === song) return;
   song = want;
+  ownMusic(!!want);
   stepN = 0;
   clearInterval(timer);
   if (!song) return;
@@ -161,8 +163,8 @@ export function music(which: ZoneId | 'cozy' | null) {
       if (!muted && ac.state === 'running') {
         const i = stepN % song.lead.length;
         const at = nextAt - ac.currentTime;
-        if (song.lead[i]) tone(n(song.lead[i]), stepLen * 1.8, song.wave, song.leadVol, at);
-        if (song.bass[i]) tone(n(song.bass[i]), stepLen * 2.5, 'triangle', 0.05, at);
+        if (song.lead[i]) tone(n(song.lead[i]), stepLen * 1.8, song.wave, song.leadVol * 2.5, at);
+        if (song.bass[i]) tone(n(song.bass[i]), stepLen * 2.5, 'triangle', 0.12, at);
         if (i % 4 === 0 && (song !== SONGS.hub && song !== SONGS.cozy)) noise(0.05, 0.03, at, 6000);
       }
       nextAt += stepLen;

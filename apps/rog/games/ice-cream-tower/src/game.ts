@@ -1,7 +1,46 @@
+import { write } from '../../../shared/icons';
 import { sfx } from './audio';
+import { weather, type Stage } from '../../../shared/levels';
+import { blend, cloud, facade, fillOf, finish, glow, mountains, outline, shadow, solid, sphere, tree, tube } from '../../../shared/real';
 
 // One round: a scoop swings over your cone, you tap to drop it, and the tower grows (or wobbles over).
 // Everyone in a round uses the same seed, so the flavors, golden scoops and swing starts match.
+
+/** One place to build a tower. */
+export interface Parlor extends Stage {
+  /** Scoops high the tower has to get. */
+  goal: number;
+  /** How fast the server swings, and how far (1 is normal). */
+  speed: number;
+  reach: number;
+  /** How far the whole cone slides from side to side. */
+  slide: number;
+  /** A side wind that pushes falling scoops, and a server that swings unevenly. */
+  wind: number;
+  jerky: boolean;
+}
+
+export const PARLORS: Parlor[] = [
+  { name: 'Corner parlor', note: 'Build a tower 8 scoops high.', goal: 8, speed: 1, reach: 1, slide: 0, wind: 0, jerky: false },
+  { name: 'Beach stand', note: '12 scoops, before they melt.', mood: 'dawn', goal: 12, speed: 1, reach: 1, slide: 0, wind: 0, jerky: false },
+  { name: 'Windy pier', note: 'The wind pushes your scoops to the right.', goal: 12, speed: 0.95, reach: 0.95, slide: 0, wind: 420, jerky: false },
+  { name: 'Ferris wheel', note: 'The server speeds up and slows down.', mood: 'dusk', goal: 14, speed: 0.9, reach: 1, slide: 0, wind: 0, jerky: true },
+  { name: 'Ice cream truck', note: 'The cone rolls from side to side.', goal: 14, speed: 0.85, reach: 0.9, slide: 26, wind: 0, jerky: false },
+  { name: 'Snowy market', note: 'A long swing in the snow.', mood: 'snow', goal: 16, speed: 1.05, reach: 1.15, slide: 0, wind: -300, jerky: false },
+  { name: 'Night fair', note: 'Uneven swings and a rolling cone.', mood: 'night', goal: 16, speed: 0.85, reach: 0.95, slide: 20, wind: 0, jerky: true },
+  { name: 'Storm on the pier', note: 'Strong wind. Drop early!', mood: 'storm', goal: 18, speed: 0.95, reach: 1, slide: 0, wind: 720, jerky: false },
+  { name: 'Roller coaster', note: 'Everything moves at once.', mood: 'dusk', goal: 20, speed: 0.95, reach: 1, slide: 34, wind: 200, jerky: true },
+  { name: 'To the moon', note: '25 scoops, all the way to the stars.', mood: 'night', goal: 25, speed: 1, reach: 1, slide: 14, wind: 0, jerky: false },
+];
+
+/** The place being played. */
+export let PARLOR = PARLORS[0];
+/** Switches to a place (a number from another device is made safe first) and says which one it is. */
+export function setParlor(i: number): number {
+  const n = Math.max(0, Math.min(PARLORS.length - 1, Math.floor(Number(i) || 0)));
+  PARLOR = PARLORS[n];
+  return n;
+}
 
 /** The world is 360 units wide on every device, so the swing is the same everywhere. */
 export const WW = 360;
@@ -20,7 +59,7 @@ const LEAN_MAX = 40;
 const COUNTDOWN = 3;
 export const LIVES = 3;
 /** Rounds with friends end after this many seconds, so nobody waits forever. */
-export const TIME_LIMIT = 90;
+export const TIME_LIMIT = 120;
 
 export interface Player {
   id: number;
@@ -200,6 +239,11 @@ export class Round {
     return this.stack.length ? this.stack[this.stack.length - 1].x : CX;
   }
 
+  /** Where the rolling cone has slid to. */
+  private get slide() {
+    return PARLOR.slide ? Math.sin(Math.max(0, this.t) * 1.1) * PARLOR.slide : 0;
+  }
+
   /** Mean sideways offset of the tower from the cone; past LEAN_MAX the top tips off. */
   get lean() {
     if (!this.stack.length) return 0;
@@ -213,7 +257,8 @@ export class Round {
 
   /** How fast the scoop swings: faster as the tower grows. */
   private speed() {
-    return Math.min(4.4, 1.55 + this.stack.length * 0.075);
+    const beat = PARLOR.jerky ? 1 + 0.55 * Math.sin(this.t * 2.3) : 1;
+    return Math.min(4.4, 1.55 + this.stack.length * 0.075) * PARLOR.speed * beat;
   }
 
   private deal() {
@@ -283,11 +328,13 @@ export class Round {
     if (this.status === 0) {
       if (this.mode === 'aim') {
         if (this.t >= 0) this.phase += this.speed() * dt;
-        c.x = CX + AMP * Math.sin(this.phase);
+        c.x = CX + AMP * PARLOR.reach * Math.sin(this.phase);
         c.y = this.topY + DROP_H;
       } else if (this.mode === 'fall') {
         c.vy -= G * dt;
         c.y += c.vy * dt;
+        // the wind takes hold the longer it falls
+        c.x += (PARLOR.wind * -c.vy * dt) / 2600;
         const land = this.topY + STEP;
         if (c.y <= land) this.land(land);
       } else if (this.mode === 'wait') {
@@ -323,6 +370,8 @@ export class Round {
 
   private land(y: number) {
     const c = this.cur;
+    // from here on, measure from the cone, wherever it has rolled to
+    c.x -= this.slide;
     const dx = c.x - this.topX;
     const adx = Math.abs(dx);
     if (adx > (this.stack.length ? STICK : CONE_W * 1.15)) {
@@ -335,6 +384,10 @@ export class Round {
     const x = perfect ? this.topX : c.x;
     const value = 1 + (perfect ? 1 : 0) + (c.gold ? 2 : 0);
     this.stack.push({ x, flavor: c.flavor, gold: c.gold, value });
+    if (this.best < PARLOR.goal && this.stack.length >= PARLOR.goal) {
+      sfx.win();
+      this.pop(CX, y + R * 3, 'You did it! Keep going!', '#7ae15a');
+    }
     this.best = Math.max(this.best, this.stack.length);
     this.shake = perfect ? 3 : 6;
     if (perfect) {
@@ -425,20 +478,56 @@ export class Round {
     const sh = this.shake ? (Math.random() - 0.5) * this.shake : 0;
     ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * (ox + sh * scale), dpr * ch);
     ctx.translate(0, -camB);
+    const slide = this.slide;
 
     // the counter
     const floorL = -ox / scale - 10,
       floorR = WW + ox / scale + 10;
-    ctx.fillStyle = '#ffe3ec';
+    // a marble counter with a tiled front, and the parlor's shadow under the stand
+    ctx.fillStyle = fillOf(ctx, 'brick', 0, 0, 120, '#d9c9c4');
     ctx.fillRect(floorL, -400, floorR - floorL, 400);
-    ctx.fillStyle = '#ff9cbc';
-    for (let x = Math.floor(floorL / 30) * 30; x < floorR; x += 30) {
-      ctx.fillRect(x, -30, 15, 15);
-      ctx.fillRect(x + 15, -15, 15, 15);
+    const deep = ctx.createLinearGradient(0, 0, 0, -160);
+    deep.addColorStop(0, 'rgba(40,20,24,0.55)');
+    deep.addColorStop(0.25, 'rgba(40,20,24,0.1)');
+    deep.addColorStop(1, 'rgba(40,20,24,0.6)');
+    ctx.fillStyle = deep;
+    ctx.fillRect(floorL, -400, floorR - floorL, 400);
+    ctx.fillStyle = fillOf(ctx, 'ice', 0, 0, 260, '#f3eee9');
+    ctx.fillRect(floorL, -16, floorR - floorL, 20);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillRect(floorL, 2, floorR - floorL, 2);
+    ctx.fillStyle = 'rgba(60,40,40,0.35)';
+    ctx.fillRect(floorL, -16, floorR - floorL, 2.5);
+    shadow(ctx, CX + 24 + slide, 1, 90, 8, 0.7);
+    // jars of toppings along the back
+    for (let i = 0; i < 9; i++) {
+      const jx = Math.floor(floorL / 90) * 90 + i * 90 + 20;
+      if (jx > floorR || Math.abs(jx - CX) < 95) continue;
+      const h = 44 + ((i * 13) % 20);
+      const jar = new Path2D();
+      jar.roundRect(jx - 17, 2, 34, h, 7);
+      ctx.save();
+      ctx.clip(jar);
+      for (let k = 0; k < 60; k++) {
+        ctx.fillStyle = [['#b03a48', '#d8903a', '#4f86a8', '#e2c25a'], ['#4a2816', '#5e351f'], ['#c9a063', '#b88a4c', '#dbb67c']][i % 3][k % (i % 3 === 1 ? 2 : 3)];
+        ctx.beginPath();
+        ctx.arc(jx - 15 + ((k * 37) % 31), 4 + (k / 60) * h * 0.72, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const gl = ctx.createLinearGradient(jx - 17, 0, jx + 17, 0);
+      gl.addColorStop(0, 'rgba(255,255,255,0.55)');
+      gl.addColorStop(0.2, 'rgba(255,255,255,0.08)');
+      gl.addColorStop(0.75, 'rgba(255,255,255,0.12)');
+      gl.addColorStop(1, 'rgba(40,40,60,0.35)');
+      ctx.fillStyle = gl;
+      ctx.fillRect(jx - 17, 2, 34, h);
+      ctx.restore();
+      ctx.fillStyle = fillOf(ctx, 'metal', jx, 0, 50);
+      ctx.fillRect(jx - 16, h, 32, 8);
     }
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(floorL, -4, floorR - floorL, 6);
 
+    ctx.save();
+    ctx.translate(slide, 0);
     this.drawCone(ctx);
 
     // the tower, wobbling more the further it leans
@@ -448,6 +537,8 @@ export class Round {
       const k = (i + 1) / Math.max(1, this.stack.length);
       this.drawScoop(ctx, s.x + sway * k * Math.min(this.stack.length, 12) * 0.5, BASE_Y + i * STEP, s.flavor, s.gold, i);
     });
+
+    ctx.restore();
 
     // the next scoop and where it will land
     if (this.status === 0 && this.mode !== 'wait') {
@@ -461,12 +552,12 @@ export class Round {
         ctx.lineTo(cu.x, this.topY + R);
         ctx.stroke();
         ctx.setLineDash([]);
-        // the scoop hangs from a spoon
-        ctx.fillStyle = '#d8dde6';
-        ctx.fillRect(cu.x - 4, cu.y + R * 0.6, 8, 80);
-        ctx.beginPath();
-        ctx.ellipse(cu.x, cu.y + R * 0.55, R * 0.75, R * 0.35, 0, 0, Math.PI * 2);
-        ctx.fill();
+        // the scoop hangs from a steel server
+        solid(ctx, tube([[cu.x, cu.y + R * 0.7], [cu.x, cu.y + R + 46]], [9, 7]), fillOf(ctx, 'metal', cu.x, cu.y, 60), 3, 0.4);
+        solid(ctx, tube([[cu.x, cu.y + R + 40], [cu.x, cu.y + R + 120]], [16, 14]), fillOf(ctx, 'leather', cu.x, cu.y, 40, '#7a2f3c'), 5, 0.25);
+        const bowl = new Path2D();
+        bowl.ellipse(cu.x, cu.y + R * 0.42, R * 1.02, R * 0.66, 0, 0, Math.PI);
+        solid(ctx, bowl, fillOf(ctx, 'metal', cu.x, cu.y, 90), 6, 0.45);
       }
       this.drawScoop(ctx, cu.x, cu.y, cu.flavor, cu.gold, this.dealt);
     }
@@ -481,7 +572,10 @@ export class Round {
     for (const p of this.parts) {
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.4));
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size, p.size, p.size * 2);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.size * 0.55, p.size, p.x, 0, Math.PI * 2);
+      ctx.fill();
+      sphere(ctx, p.x, p.y, p.size * 0.6, 0.5);
     }
     ctx.globalAlpha = 1;
 
@@ -496,29 +590,31 @@ export class Round {
       ctx.font = '900 28px system-ui, sans-serif';
       ctx.lineWidth = 6;
       ctx.strokeStyle = 'rgba(60,20,50,0.8)';
-      ctx.strokeText(p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
+      write(ctx, p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y, undefined, 'stroke');
       ctx.fillStyle = p.color;
-      ctx.fillText(p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
+      write(ctx, p.text, Math.max(70, Math.min(WW - 70, p.x)), -p.y);
     }
     ctx.globalAlpha = 1;
     // height marker beside the tower
     if (this.stack.length >= 5) {
       ctx.font = '800 16px system-ui, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText(`${this.stack.length} 🍨`, WW - 30, -this.topY);
+      write(ctx, `${this.stack.length}/${PARLOR.goal} 🍨`, WW - 30, -this.topY);
     }
     ctx.restore();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    finish(ctx, cw, ch, 'rgba(255,240,214,0.2)', 0.36);
+    weather(ctx, cw, ch, performance.now() / 1000, PARLOR.mood, 0, 0.8);
     this.drawOverlay(ctx, cw, ch);
   }
 
   private drawSky(ctx: CanvasRenderingContext2D, cw: number, ch: number, camB: number, viewH: number) {
     // the higher you go, the darker the sky: parlor pink, sky blue, sunset, then space
     const stops: [number, [number, number, number]][] = [
-      [0, [255, 214, 230]],
-      [900, [140, 205, 255]],
-      [2200, [255, 160, 120]],
+      [0, [214, 226, 236]],
+      [900, [92, 146, 196]],
+      [2200, [214, 142, 112]],
       [3600, [60, 40, 120]],
       [5200, [12, 10, 40]],
     ];
@@ -538,6 +634,16 @@ export class Round {
     g.addColorStop(1, at(camB));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, cw, ch);
+    // the street outside the parlor, dropping away as you climb
+    const drop = camB * 0.55;
+    if (drop < ch * 1.2) {
+      const base = ch * 0.86 + drop;
+      mountains(ctx, cw, base, ch * 0.3, 0, 4, 0.2, 0.6, '#c4d6e4');
+      for (let i = -1; i < cw / 120 + 1; i++) facade(ctx, i * 124 + 20, base - (120 + ((i * 53 + 200) % 90)), 112, 260 + ((i * 53 + 200) % 90), i + 3, false, 22);
+      for (let i = 0; i < cw / 150 + 1; i++) tree(ctx, i * 156 + 60, base + 30, 120 + ((i * 31) % 40), i, 'broad', 0.15, '#c4d6e4');
+      ctx.fillStyle = 'rgba(226,234,240,0.35)';
+      ctx.fillRect(0, 0, cw, ch);
+    }
     // stars once you're high up
     const night = Math.max(0, Math.min(1, (camB - 2800) / 1500));
     if (night > 0) {
@@ -551,66 +657,83 @@ export class Round {
     // clouds drift past in the middle heights
     const cloudy = Math.max(0, 1 - Math.abs(camB - 1600) / 1400);
     if (cloudy > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${0.6 * cloudy})`;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 7; i++) {
         const x = ((hash(3, i, 4) * cw * 1.4 + performance.now() / (60 + i * 15)) % (cw * 1.4)) - cw * 0.2;
         const y = (((hash(3, i, 5) * ch * 3 + camB * 0.35) % (ch * 1.5)) + ch * 1.5) % (ch * 1.5) - ch * 0.25;
-        ctx.beginPath();
-        ctx.arc(x, y, 22, 0, Math.PI * 2);
-        ctx.arc(x + 24, y - 8, 28, 0, Math.PI * 2);
-        ctx.arc(x + 52, y, 20, 0, Math.PI * 2);
-        ctx.fill();
+        cloud(ctx, x, y, 150 + i * 26, '#ffffff', '#93a4bb', i, 0.9 * cloudy);
       }
     }
   }
 
   private drawCone(ctx: CanvasRenderingContext2D) {
+    const cone = new Path2D();
+    cone.moveTo(CX - 4, 1);
+    cone.lineTo(CX - CONE_W, CONE_TOP);
+    cone.lineTo(CX + CONE_W, CONE_TOP);
+    cone.lineTo(CX + 4, 1);
+    cone.closePath();
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(CX, 0);
-    ctx.lineTo(CX - CONE_W, CONE_TOP);
-    ctx.lineTo(CX + CONE_W, CONE_TOP);
-    ctx.closePath();
-    ctx.fillStyle = '#e8a855';
-    ctx.fill();
-    ctx.clip();
-    ctx.strokeStyle = '#b8742c';
-    ctx.lineWidth = 3;
-    for (let i = -8; i < 12; i++) {
-      ctx.beginPath();
-      ctx.moveTo(CX - CONE_W + i * 14, 0);
-      ctx.lineTo(CX - CONE_W + i * 14 + 90, CONE_TOP + 10);
-      ctx.moveTo(CX + CONE_W - i * 14, 0);
-      ctx.lineTo(CX + CONE_W - i * 14 - 90, CONE_TOP + 10);
-      ctx.stroke();
+    ctx.fillStyle = fillOf(ctx, 'sand', 0, 0, 70, '#d99a4e');
+    ctx.fill(cone);
+    ctx.clip(cone);
+    // baked waffle squares: a dark groove with a lit edge
+    for (const [o, col, w] of [[1.2, 'rgba(255,226,170,0.55)', 1.6], [0, 'rgba(98,50,14,0.75)', 3]] as const) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      for (let i = -8; i < 14; i++) {
+        ctx.beginPath();
+        ctx.moveTo(CX - CONE_W + i * 13 + o, 0);
+        ctx.lineTo(CX - CONE_W + i * 13 + 60 + o, CONE_TOP + 10);
+        ctx.moveTo(CX + CONE_W - i * 13 + o, 0);
+        ctx.lineTo(CX + CONE_W - i * 13 - 60 + o, CONE_TOP + 10);
+        ctx.stroke();
+      }
     }
+    const round = ctx.createLinearGradient(CX - CONE_W, 0, CX + CONE_W, 0);
+    round.addColorStop(0, 'rgba(70,30,6,0.5)');
+    round.addColorStop(0.3, 'rgba(255,232,190,0.28)');
+    round.addColorStop(0.55, 'rgba(0,0,0,0)');
+    round.addColorStop(1, 'rgba(60,24,4,0.75)');
+    ctx.fillStyle = round;
+    ctx.fillRect(CX - CONE_W, 0, CONE_W * 2, CONE_TOP);
     ctx.restore();
-    ctx.fillStyle = '#d18d3e';
-    ctx.fillRect(CX - CONE_W - 4, CONE_TOP - 10, CONE_W * 2 + 8, 12);
+    solid(ctx, tube([[CX - CONE_W, CONE_TOP - 4], [CX + CONE_W, CONE_TOP - 4]], [13, 13]), fillOf(ctx, 'sand', 0, 0, 50, '#c98a3e'), 5, 0.2);
   }
 
   private drawScoop(ctx: CanvasRenderingContext2D, x: number, y: number, flavor: number, gold: boolean, n: number) {
     const f = gold ? GOLD : FLAVORS[flavor];
-    // drippy bottom edge
-    ctx.fillStyle = f.d;
-    ctx.beginPath();
-    ctx.arc(x, y, R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI + (i + 0.5) * (Math.PI / 6);
-      ctx.arc(x + Math.cos(a) * R * 0.92, y - R * 0.55 + Math.sin(a) * 0, R * 0.2 + (i % 2) * 4, 0, Math.PI * 2);
+    // a rolled ball of ice cream with a ragged skirt where it was pressed down
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const low = Math.max(0, -Math.sin(a) - 0.25);
+      const rough = (hash(n, i, 21) - 0.5) * (low > 0 ? 0.2 : 0.035);
+      pts.push([x + Math.cos(a) * R * (1 + rough + low * 0.16), y + Math.sin(a) * R * (0.97 + rough - low * 0.1)]);
     }
-    ctx.fill();
-    ctx.fillStyle = f.c;
-    ctx.beginPath();
-    ctx.arc(x, y + 3, R * 0.93, 0, Math.PI * 2);
-    ctx.fill();
-    // shine
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(x - R * 0.35, y + R * 0.45, R * 0.28, R * 0.16, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+    const ball = outline(pts);
+    const color = blend(f.c, f.d, 0.25);
+    solid(ctx, ball, fillOf(ctx, 'snow', x + n * 31, y, R * 2.6, color), R * 0.5, 0.2);
+    ctx.save();
+    ctx.clip(ball);
+    // streaks and air pockets left by the scoop
+    for (let i = 0; i < 9; i++) {
+      const yy = y + R * (0.75 - i * 0.2);
+      ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.22)' : 'rgba(40,14,10,0.16)';
+      ctx.lineWidth = 1 + hash(n, i, 23) * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x - R, yy - 6);
+      ctx.bezierCurveTo(x - R * 0.4, yy + 9 * hash(n, i, 24), x + R * 0.4, yy + 9 * hash(n, i, 25), x + R, yy - 7);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(30,8,8,0.25)';
+    for (let i = 0; i < 12; i++) {
+      ctx.beginPath();
+      ctx.ellipse(x + (hash(n, i, 26) - 0.5) * R * 1.7, y + (hash(n, i, 27) - 0.5) * R * 1.6, 1 + hash(n, i, 28) * 2, 1, hash(n, i, 29) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // wet highlight
+    glow(ctx, x - R * 0.36, y + R * 0.46, R * 0.34, '#ffffff', 0.7);
     // sprinkles on some scoops, chips on chocolate
     if (gold) {
       ctx.fillStyle = '#fff';
@@ -626,8 +749,9 @@ export class Round {
         ctx.save();
         ctx.translate(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8);
         ctx.rotate(a * 2);
-        ctx.fillStyle = flavor === 2 ? '#3a1e10' : SPRINKLES[i % SPRINKLES.length];
-        ctx.fillRect(-4, -1.5, 8, 3);
+        const bit = new Path2D();
+        bit.roundRect(-4.4, -1.6, 8.8, 3.2, flavor === 2 ? 0.6 : 1.6);
+        solid(ctx, bit, flavor === 2 ? '#2c160b' : SPRINKLES[i % SPRINKLES.length], 1.2, 0.35);
         ctx.restore();
       }
     }
@@ -643,9 +767,9 @@ export class Round {
       ctx.lineWidth = 10;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = 'rgba(90,30,70,0.8)';
-      ctx.strokeText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42, undefined, 'stroke');
       ctx.fillStyle = '#fff';
-      ctx.fillText(text, cw / 2, ch * 0.42);
+      write(ctx, text, cw / 2, ch * 0.42);
       if (this.t < 0) {
         ctx.font = '700 18px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(70,20,60,0.9)';
@@ -672,9 +796,9 @@ export class Round {
         ctx.fill();
         ctx.fillStyle = me ? '#fff27a' : '#fff';
         const name = p.name.length > 9 ? p.name.slice(0, 9) + '…' : p.name;
-        ctx.fillText(`${name}${p.status !== 0 ? ' ✓' : ''}`, 30, y + 1);
+        write(ctx, `${name}${p.status !== 0 ? ' ✓' : ''}`, 30, y + 1);
         ctx.textAlign = 'right';
-        ctx.fillText(`${p.score}⭐`, 152, y + 1);
+        write(ctx, `${p.score}⭐`, 152, y + 1);
         ctx.textAlign = 'left';
         y += 23;
       }

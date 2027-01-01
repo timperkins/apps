@@ -107,6 +107,9 @@ export const PERKS: Perk[] = [
 ];
 
 /** What the volcano is called as your lava-per-second grows. */
+/** Tim: every clicker game always gives you idle income, even before you buy anything. Lava per second. */
+export const BASE_IDLE = 0.2;
+
 export const STAGES: { lps: number; name: string }[] = [
   { lps: 0, name: 'Warm Hill' },
   { lps: 10, name: 'Smoky Mountain' },

@@ -163,6 +163,73 @@ export function drawCandy(c: CanvasRenderingContext2D, kind: LineId, x: number, 
       c.stroke();
       break;
     }
+    case 'cotton': {
+      c.fillStyle = '#fff6e0';
+      c.beginPath();
+      c.moveTo(-r * 0.22, r * 0.2);
+      c.lineTo(r * 0.22, r * 0.2);
+      c.lineTo(0, r * 1.15);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      const puffs = [[-0.5, 0.05, 0.42], [0.5, 0.05, 0.42], [0, -0.05, 0.55], [-0.28, -0.42, 0.42], [0.3, -0.42, 0.42]];
+      for (const [px, py, pr] of puffs) {
+        c.beginPath();
+        c.arc(px * r, py * r, pr * r, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.fillStyle = seed % 2 ? '#ffb3dc' : '#a9dcff';
+      for (const [px, py, pr] of puffs) {
+        c.beginPath();
+        c.arc(px * r, py * r, pr * r, 0, Math.PI * 2);
+        c.fill();
+      }
+      break;
+    }
+    case 'jelly': {
+      const wob = 1 + Math.sin(t * 7 + seed) * 0.08;
+      c.scale(wob, 2 - wob);
+      c.fillStyle = ['#5fe08a', '#ff7a7a', '#ffc83a'][Math.abs(seed) % 3];
+      // a wavy jelly body with a head, two spikes and an eye
+      c.beginPath();
+      c.moveTo(-r, r * 0.55);
+      c.quadraticCurveTo(-r * 0.8, -r * 0.2, -r * 0.3, r * 0.1);
+      c.quadraticCurveTo(0, r * 0.25, r * 0.1, -r * 0.35);
+      c.quadraticCurveTo(r * 0.2, -r * 0.95, r * 0.75, -r * 0.7);
+      c.quadraticCurveTo(r * 1.15, -r * 0.45, r * 0.7, -r * 0.2);
+      c.quadraticCurveTo(r * 0.8, r * 0.75, 0, r * 0.75);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.6)';
+      c.fillRect(-r * 0.5, r * 0.3, r * 0.5, r * 0.12);
+      c.fillStyle = INK;
+      c.beginPath();
+      c.arc(r * 0.6, -r * 0.5, r * 0.1, 0, Math.PI * 2);
+      c.fill();
+      break;
+    }
+    case 'comet': {
+      c.rotate(-0.5);
+      c.fillStyle = 'rgba(120,220,255,.75)';
+      c.beginPath();
+      c.moveTo(-r * 1.2, 0);
+      c.lineTo(r * 0.2, -r * 0.6);
+      c.lineTo(r * 0.2, r * 0.6);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#fff3a0';
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + t * 2;
+        const d = r * (i % 2 ? 0.38 : 0.8);
+        c.lineTo(r * 0.35 + Math.cos(a) * d, Math.sin(a) * d);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+      break;
+    }
   }
   c.restore();
 }
@@ -174,6 +241,9 @@ const MACHINE_COLORS: Record<LineId, [string, string]> = {
   choc: ['#a8683a', '#6a3a18'],
   swirl: ['#b48cff', '#6a3ac8'],
   gob: ['#4a3aa0', '#20145a'],
+  cotton: ['#8fd8f5', '#4a94bd'],
+  jelly: ['#58c878', '#2a7a48'],
+  comet: ['#5a78e8', '#26388f'],
 };
 
 /** A candy machine: a body with a hopper, a window, a chute and a crank on its side. */

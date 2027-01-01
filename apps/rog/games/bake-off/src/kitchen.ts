@@ -1,4 +1,5 @@
 import {
+  CONTEST,
   FLAVORS,
   FROSTINGS,
   INGREDIENTS,
@@ -20,12 +21,9 @@ import {
 import { sfx } from './audio';
 
 // Your kitchen: pick a flavor, add the ingredients in order, stir, bake, then decorate and serve.
-// Repeat the first four for up to 3 layers. The clock runs the whole time.
+// Repeat the first four for each layer. The clock runs the whole time.
 
 export type Stage = 'flavor' | 'mix' | 'stir' | 'bake' | 'next' | 'deco' | 'served';
-
-/** How long the oven bar takes to go from raw to black. */
-const BAKE_MS = 4200;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -113,7 +111,7 @@ export class Kitchen {
       `<i style="background:${FROSTINGS[wish.frost].color}"></i>${FROSTINGS[wish.frost].name} frosting`,
       `${TOPPINGS[wish.top]} on top`,
     ];
-    $('wish').innerHTML = `<b>👩‍🍳 The judge wants:</b> ${bits.map(b => `<span>${b}</span>`).join('')}`;
+    $('wish').innerHTML = CONTEST.secret ? '<b>👩‍🍳 What did the judge want again?</b>' : `<b>👩‍🍳 The judge wants:</b> ${bits.map(b => `<span>${b}</span>`).join('')}`;
 
     const fl = $('flavors');
     fl.innerHTML = '';
@@ -197,6 +195,7 @@ export class Kitchen {
     this.stage = stage;
     for (const [s, id] of Object.entries(PANELS)) $(id).hidden = s !== stage;
     const n = this.cake.layers.length;
+    $('layer-max').textContent = `/${MAX_LAYERS}`;
     $('layer-n').textContent = String(Math.min(n + (stage === 'flavor' || stage === 'mix' || stage === 'stir' || stage === 'bake' ? 1 : 0), MAX_LAYERS));
     if (stage === 'flavor') {
       $('flavor-title').textContent = n ? `Layer ${n + 1}: pick a flavor` : 'Pick a flavor for your cake';
@@ -220,7 +219,7 @@ export class Kitchen {
     } else if (stage === 'next') {
       const can = n < MAX_LAYERS && this.timeLeft() > 12;
       $('another').hidden = !can;
-      $('next-help').textContent = can ? 'Bigger cakes score more. Add a layer, or start decorating.' : n >= MAX_LAYERS ? 'Three layers, wow! Now make it fancy.' : 'Hurry, time to decorate!';
+      $('next-help').textContent = can ? 'Bigger cakes score more. Add a layer, or start decorating.' : n >= MAX_LAYERS ? `${n} layers, wow! Now make it fancy.` : 'Hurry, time to decorate!';
     } else if (stage === 'deco') {
       $('deco-msg').textContent = 'Pick a frosting, then tap toppings onto the cake.';
       this.paintDeco();
@@ -287,7 +286,7 @@ export class Kitchen {
   }
 
   private ovenPos() {
-    return Math.min(1, (performance.now() - this.bakeStart) / BAKE_MS);
+    return Math.min(1, (performance.now() - this.bakeStart) / CONTEST.bake);
   }
 
   private takeOut() {

@@ -1,5 +1,8 @@
-import { FINISH, SEG, buildLevel, heightAt, inHole, rng, slopeAt, type Level } from './level';
+import { write } from '../../../shared/icons';
+import { weather } from '../../../shared/levels';
+import { FINISH, LEVEL, SEG, TALL, buildLevel, heightAt, inHole, rng, rockX, slopeAt, type Level } from './level';
 import { sfx } from './audio';
+import { boulder, clouds, eyeball, fillOf, finish, fishy, glow, mountains, outline, puff, shadow, solid, sphere, tree, tube, water } from '../../../shared/real';
 
 // One race: your penguin, everyone else's penguins (as their devices report them), and the hill.
 
@@ -16,6 +19,9 @@ const BOOST_SPEED = 900;
 const COUNTDOWN = 3;
 const STEP = 1 / 120;
 const SPLASH_TIME = 1.1;
+/** The avalanche never falls further behind than this, and drops back this far after it catches you. */
+const SNOW_FAR = 1100;
+const SNOW_BACK = 700;
 
 export interface Racer {
   id: number;
@@ -136,6 +142,8 @@ export class Race {
   private hitRocks = new Set<number>();
   private finishTime = 0;
   private airTime = 0;
+  /** The front of the avalanche, on levels that have one. */
+  private snow = -SNOW_FAR;
   private flap = 0;
   // the rest
   readonly others = new Map<number, Other>();
@@ -219,9 +227,9 @@ export class Race {
     if (p) p.status = 3;
   }
 
-  show(text: string) {
+  show(text: string, time = 2.2) {
     this.banner = text;
-    this.bannerT = 2.2;
+    this.bannerT = time;
   }
 
   /** Place among everyone still in the race, by how far down the hill (finished first). */
@@ -264,6 +272,21 @@ export class Race {
     }
     if (this.status === 3) return;
     const lv = this.level;
+    if (LEVEL.avalanche && this.status === 0 && this.t > 2) {
+      this.snow = Math.max(this.x - SNOW_FAR, this.snow + LEVEL.avalanche * dt);
+      if (this.x - this.snow < 40 && this.splashT <= 0) {
+        this.snow = this.x - SNOW_BACK;
+        this.stun = 1.2;
+        this.vx = MIN_SPEED;
+        this.shake = 0.6;
+        const lost = Math.min(3, this.fish);
+        this.fish -= lost;
+        sfx.bonk();
+        navigator.vibrate?.(200);
+        this.show(lost ? `Caught in the snow! Lost ${lost} 🐟` : 'Caught in the snow!');
+        for (let i = 0; i < 40; i++) this.puff(this.x + (Math.random() - 0.5) * 80, this.y + Math.random() * 50, 1.6);
+      }
+    }
 
     // in the water: wait, then hop out back up the hill
     if (this.splashT > 0) {
@@ -361,8 +384,8 @@ export class Race {
     // rocks and snowmen
     if (!done)
       lv.rocks.forEach((r, i) => {
-        if (this.hitRocks.has(i) || Math.abs(r.x - this.x) > 18 + R) return;
-        const top = heightAt(lv, r.x) + (r.kind ? 34 : 22);
+        if (this.hitRocks.has(i) || Math.abs(rockX(r, this.x) - this.x) > (r.kind === 2 ? 26 : 18) + R) return;
+        const top = heightAt(lv, rockX(r, this.x)) + TALL[r.kind];
         if (this.y > top) return;
         this.hitRocks.add(i);
         this.vx = Math.min(this.vx, 90);
@@ -371,7 +394,7 @@ export class Race {
         sfx.bonk();
         navigator.vibrate?.(80);
         for (let k = 0; k < 14; k++) this.puff(r.x, this.y + 10, 1.5);
-        this.show(r.kind ? 'Bonk! ⛄ Jump over snowmen' : 'Bonk! 🪨 Jump over rocks');
+        this.show(['Bonk! 🪨 Jump over rocks', 'Bonk! ⛄ Jump over snowmen', 'Bonk! Jump over sleeping seals', 'Splat! Jump over snowballs'][r.kind]);
       });
 
     // fish
@@ -479,43 +502,26 @@ export class Race {
 
     // sky
     const sky = ctx.createLinearGradient(0, 0, 0, ch);
-    sky.addColorStop(0, '#6db6f2');
-    sky.addColorStop(0.7, '#cfe8fb');
-    sky.addColorStop(1, '#eef7ff');
+    sky.addColorStop(0, '#3f6590');
+    sky.addColorStop(0.45, '#9db8cc');
+    sky.addColorStop(0.75, '#ecd9c0');
+    sky.addColorStop(1, '#dfe6ee');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
-    ctx.fillStyle = 'rgba(255,250,220,0.9)';
-    ctx.beginPath();
-    ctx.arc(cw * 0.82, ch * 0.16, 26, 0, Math.PI * 2);
-    ctx.fill();
+    glow(ctx, cw * 0.2, ch * 0.24, ch * 0.7, '#ffcf96', 0.55);
+    glow(ctx, cw * 0.2, ch * 0.24, 44, '#fff8e6', 1);
+    clouds(ctx, cw, ch * 0.5, this.camX * 0.05 * scale, '#fff1df', '#93a3b4', 0.4);
 
     // far mountains, moving slowly
-    for (const m of this.peaks) {
-      const px = fx + (m.x - this.camX * m.p) * scale * 0.6;
-      const w = m.w * scale * 0.6;
-      if (px + w < 0 || px - w > cw) continue;
-      const base = ch * (m.p < 0.2 ? 0.62 : 0.72) - (this.camY - this.y) * 0;
-      const peak = base - m.h * scale * 0.6;
-      ctx.fillStyle = m.c;
-      ctx.beginPath();
-      ctx.moveTo(px - w, base + 400);
-      ctx.lineTo(px - w, base);
-      ctx.lineTo(px, peak);
-      ctx.lineTo(px + w, base);
-      ctx.lineTo(px + w, base + 400);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.moveTo(px, peak);
-      ctx.lineTo(px - w * 0.22, peak + (base - peak) * 0.22);
-      ctx.lineTo(px + w * 0.22, peak + (base - peak) * 0.22);
-      ctx.fill();
-    }
+    mountains(ctx, cw, ch * 0.72, ch * 0.5, this.camX * 0.06 * scale, 11, 0.85, 0.5, '#ccd6e0');
+    mountains(ctx, cw, ch * 0.86, ch * 0.46, this.camX * 0.16 * scale, 5, 0.8, 0.22, '#c9d6e4');
+    ctx.fillStyle = '#d5dfea';
+    ctx.fillRect(0, ch * 0.86 - 1, cw, ch);
 
     // trees behind the slope
     for (const tr of lv.trees) {
       if (tr.x < x0 - 60 || tr.x > x1 + 60) continue;
-      drawTree(ctx, sx(tr.x), sy(heightAt(lv, tr.x)) + 4, scale * tr.s);
+      drawPine(ctx, sx(tr.x), sy(heightAt(lv, tr.x)) + 6, scale * tr.s, Math.floor(tr.x));
     }
 
     // the snow
@@ -527,12 +533,15 @@ export class Race {
     ctx.lineTo(sx(i1 * SEG), ch + 10);
     ctx.closePath();
     const snow = ctx.createLinearGradient(0, sy(this.camY), 0, ch);
-    snow.addColorStop(0, '#ffffff');
-    snow.addColorStop(1, '#cfe2f5');
+    snow.addColorStop(0, 'rgba(255,246,232,0.25)');
+    snow.addColorStop(0.3, 'rgba(120,150,196,0.12)');
+    snow.addColorStop(1, 'rgba(62,92,146,0.6)');
+    ctx.fillStyle = fillOf(ctx, 'snow', sx(0), sy(0), 260 * scale);
+    ctx.fill();
     ctx.fillStyle = snow;
     ctx.fill();
-    ctx.strokeStyle = '#a9cbe9';
-    ctx.lineWidth = 3 * scale;
+    ctx.strokeStyle = '#fffaf0';
+    ctx.lineWidth = 2.5 * scale;
     ctx.beginPath();
     for (let i = i0; i <= i1; i++) ctx[i === i0 ? 'moveTo' : 'lineTo'](sx(i * SEG), sy(lv.h[i]));
     ctx.stroke();
@@ -542,7 +551,7 @@ export class Race {
       if (h.b < x0 || h.a > x1) continue;
       const ya = heightAt(lv, h.a),
         yb = heightAt(lv, h.b);
-      ctx.fillStyle = '#1d5fa8';
+      ctx.fillStyle = '#143a52';
       ctx.beginPath();
       ctx.moveTo(sx(h.a), sy(ya) - 1);
       ctx.lineTo(sx(h.b), sy(yb) - 1);
@@ -561,7 +570,7 @@ export class Race {
       }
       ctx.stroke();
       // ice edges
-      ctx.fillStyle = '#e8f6ff';
+      ctx.fillStyle = fillOf(ctx, 'ice', sx(h.a), 0, 70 * scale);
       for (const [ex, d] of [
         [h.a, 1],
         [h.b, -1],
@@ -580,10 +589,13 @@ export class Race {
 
     // rocks and snowmen
     for (const r of lv.rocks) {
-      if (r.x < x0 || r.x > x1) continue;
-      const bx = sx(r.x),
-        by = sy(heightAt(lv, r.x));
-      if (r.kind) drawSnowman(ctx, bx, by, scale);
+      const rx = rockX(r, this.x);
+      if (rx < x0 - 40 || rx > x1 + 40) continue;
+      const bx = sx(rx),
+        by = sy(heightAt(lv, rx));
+      if (r.kind === 2) drawSeal(ctx, bx, by, scale, Math.atan(slopeAt(lv, rx)));
+      else if (r.kind === 3) drawBall(ctx, bx, by, scale, rx / 20);
+      else if (r.kind) drawSnowman(ctx, bx, by, scale);
       else drawRock(ctx, bx, by, scale);
     }
 
@@ -605,14 +617,10 @@ export class Race {
     if (this.splashT <= 0) this.drawPenguin(sx(this.x), sy(this.y), scale, this.ang, this.o.me.color, this.o.me.name, true, this.stun);
 
     // particles
-    for (const p of this.parts) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(sx(p.x), sy(p.y), (p.size * scale) / 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    for (const p of this.parts) puff(ctx, sx(p.x), sy(p.y), p.size * scale * 1.5, p.color, Math.max(0, p.life / p.max));
     ctx.globalAlpha = 1;
+
+    if (LEVEL.avalanche && this.status === 0) this.drawAvalanche(sx, sy, scale, x0, performance.now() / 1000);
 
     // falling snow
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -622,6 +630,8 @@ export class Race {
       ctx.fillRect(x - cw * 0.1, y, 1.5 + f.s * 2, 1.5 + f.s * 2);
     }
 
+    finish(ctx, cw, ch, 'rgba(255,214,160,0.16)', 0.36);
+    weather(ctx, cw, ch, now, LEVEL.mood, this.camX * scale);
     this.drawRaceBar(cw);
 
     // countdown
@@ -635,16 +645,16 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,40,80,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffffff' : '#ffd23f';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      ctx.strokeText(text, cw / 2, ch * 0.38);
-      ctx.fillText(text, cw / 2, ch * 0.38);
+      write(ctx, text, cw / 2, ch * 0.38, undefined, 'stroke');
+      write(ctx, text, cw / 2, ch * 0.38);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(10,40,80,0.7)';
         ctx.fillStyle = '#fff';
-        ctx.strokeText('Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
-        ctx.fillText('Slide to the igloo! Grab fish 🐟', cw / 2, ch * 0.38 + 48);
+        write(ctx, LEVEL.note, cw / 2, ch * 0.38 + 48, undefined, 'stroke');
+        write(ctx, LEVEL.note, cw / 2, ch * 0.38 + 48);
       }
     }
 
@@ -655,7 +665,30 @@ export class Race {
       roundRect(ctx, cw / 2 - w / 2, 96, w, 34, 17);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.fillText(this.banner, cw / 2, 119);
+      write(ctx, this.banner, cw / 2, 119);
+    }
+  }
+
+  /** The wall of tumbling snow behind you, or a white glow at the edge when it's off screen. */
+  private drawAvalanche(sx: (x: number) => number, sy: (y: number) => number, s: number, x0: number, now: number) {
+    const ctx = this.ctx,
+      lv = this.level;
+    if (this.snow < x0 - 60) {
+      const close = Math.max(0, 1 - (this.x - this.snow) / SNOW_FAR);
+      glow(ctx, 0, sy(heightAt(lv, x0 + 60) + 60), (90 + close * 220) * s, '#ffffff', 0.35 + close * 0.6);
+      return;
+    }
+    for (let i = 0; i < 70; i++) {
+      const back = (i * 47) % 420;
+      const x = this.snow - back + Math.sin(now * 5 + i) * 12;
+      const tall = Math.min(230, 40 + back * 0.75);
+      const up = ((i * 71 + now * 160) % 100) / 100;
+      puff(ctx, sx(x), sy(heightAt(lv, x) + up * tall), (46 + ((i * 31) % 50)) * s, i % 3 ? '#f4f8fd' : '#aebfd4', 0.62);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = this.snow - 10 - ((i * 53) % 130);
+      const y = heightAt(lv, x) + Math.abs(Math.sin(now * 4 + i * 1.7)) * 60 + 8;
+      drawBall(ctx, sx(x), sy(y), s * (0.3 + (i % 3) * 0.16), now * 6 + i);
     }
   }
 
@@ -678,7 +711,7 @@ export class Race {
       ctx.lineTo(bx + 1.5 * s, by - 36 * s);
       ctx.fill();
       ctx.fillStyle = '#2a4a6a';
-      ctx.fillText(`${(FINISH - x) / 10} m`, bx + 10 * s, by - 56 * s);
+      write(ctx, `${(FINISH - x) / 10} m`, bx + 10 * s, by - 56 * s);
     }
     // the start gate
     if (x0 < 300) {
@@ -713,68 +746,35 @@ export class Race {
     ctx.translate(x, y);
     // lying on its belly along the snow (screen y is flipped)
     ctx.rotate(-ang + (stun > 0 ? Math.sin(stun * 30) * 0.5 : 0));
-    const k = s;
-    // feet at the back
-    ctx.fillStyle = '#ff9a1a';
-    ctx.beginPath();
-    ctx.ellipse(-20 * k, -4 * k, 5 * k, 3 * k, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-    // body
-    ctx.fillStyle = '#1b2230';
-    ctx.beginPath();
-    ctx.ellipse(-2 * k, -11 * k, 19 * k, 10.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // belly on the snow
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(-1 * k, -6 * k, 15 * k, 5.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // flipper (flaps when you push)
+    ctx.scale(s, s);
     const f = Math.sin(this.flap) * 0.6;
-    ctx.fillStyle = '#121822';
+    solid(ctx, outline([[-18, -8], [-27, -6], [-29, -3], [-26, -1.6], [-18, -3]]), '#e08a2a', 2);
+    solid(ctx, outline([[-18, -13], [-25, -12.5], [-26, -9], [-18, -7]]), '#1a1f29', 2);
+    // wet black back, white belly and a yellow blush at the throat
+    solid(ctx, outline([[-22, -9], [-14, -20], [0, -23], [13, -20], [18, -13], [14, -4], [0, -1], [-15, -2]]), '#232935', 7, 0.3);
+    solid(ctx, outline([[-17, -5], [-6, -9], [9, -11], [17, -9], [13, -2.4], [0, -0.6], [-14, -1]]), fillOf(ctx, 'snow', 0, 0, 24), 4);
+    puff(ctx, 15, -9, 7, '#f0b23c', 0.75);
+    solid(ctx, outline([[8, -20], [12, -26.5], [20, -27], [25, -22], [24, -16], [18, -12], [10, -13]]), '#1d222d', 5, 0.32);
+    solid(ctx, outline([[11, -18], [14, -21], [15, -16], [12, -13]]), '#efc35a', 1.6);
+    solid(ctx, outline([[23, -22], [30, -19.4], [34, -17], [30, -16.6], [23, -16.8]]), '#2b2622', 1.8, 0.35);
+    ctx.strokeStyle = '#e88a2c';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(-4 * k, -14 * k, 9 * k, 3.2 * k, 0.25 + (me ? f : 0), 0, Math.PI * 2);
-    ctx.fill();
-    // head
-    ctx.fillStyle = '#1b2230';
-    ctx.beginPath();
-    ctx.arc(16 * k, -15 * k, 8.5 * k, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(19 * k, -13.5 * k, 5 * k, 5.5 * k, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // eye
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.arc(20 * k, -16 * k, 1.8 * k, 0, Math.PI * 2);
-    ctx.fill();
-    // beak
-    ctx.fillStyle = '#ff9a1a';
-    ctx.beginPath();
-    ctx.moveTo(23.5 * k, -15 * k);
-    ctx.lineTo(31 * k, -13 * k);
-    ctx.lineTo(23.5 * k, -11 * k);
-    ctx.fill();
-    // a scarf in your color
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.ellipse(9.5 * k, -12 * k, 3.2 * k, 8 * k, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(8 * k, -18 * k);
-    ctx.lineTo(-4 * k, -26 * k + Math.sin(this.flap * 0.7) * 2 * k);
-    ctx.lineTo(-2 * k, -21 * k);
-    ctx.closePath();
-    ctx.fill();
-    // a bobble hat in your color too
-    ctx.beginPath();
-    ctx.arc(15 * k, -21 * k, 6.5 * k, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(15 * k, -28.5 * k, 2.6 * k, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(25, -18);
+    ctx.lineTo(31.5, -17.4);
+    ctx.stroke();
+    eyeball(ctx, 20.6, -21.6, 1.3, '#5a3a1c');
+    // a knitted scarf and hat in your color
+    const knit = fillOf(ctx, 'cloth', 0, 0, 14, color);
+    solid(ctx, tube([[9, -20], [-2, -25 + Math.sin(this.flap * 0.7) * 2], [-13, -24 - Math.sin(this.flap * 0.7) * 3]], [5, 5, 4]), knit, 2);
+    solid(ctx, tube([[9, -22], [12, -15], [13, -8]], [5, 5.4, 4.6]), knit, 2.4);
+    solid(ctx, outline([[9, -23], [10, -31], [17, -34], [23, -30], [24.6, -24.4], [16, -26.4]]), knit, 3.6);
+    solid(ctx, tube([[9, -23.4], [16, -26], [24.6, -24.4]], [3, 3, 3]), fillOf(ctx, 'cloth', 0, 0, 14, '#f2efe8'), 1.2);
+    ctx.save();
+    ctx.translate(2, -16);
+    ctx.rotate(0.25 + (me ? f : 0));
+    solid(ctx, outline([[2, -3], [-8, -4], [-18, 0], [-9, 3], [1, 3]]), '#2a313f', 2.4, 0.3);
+    ctx.restore();
     ctx.restore();
 
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
@@ -782,9 +782,9 @@ export class Race {
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(10,30,60,0.75)';
     const label = me ? 'YOU' : name;
-    ctx.strokeText(label, x, y - 40 * s);
+    write(ctx, label, x, y - 40 * s, undefined, 'stroke');
     ctx.fillStyle = me ? '#fff' : color;
-    ctx.fillText(label, x, y - 40 * s);
+    write(ctx, label, x, y - 40 * s);
   }
 
   /** A bar under the top buttons: the hill from start to igloo, a dot per penguin. */
@@ -799,7 +799,7 @@ export class Race {
     ctx.fill();
     ctx.font = '16px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText('🏁', right + 16, y + 6);
+    write(ctx, '🏁', right + 16, y + 6);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -814,45 +814,17 @@ export class Race {
   }
 }
 
-function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#6a4a2a';
-  ctx.fillRect(x - 3 * s, y - 12 * s, 6 * s, 12 * s);
-  for (let i = 0; i < 3; i++) {
-    const w = (26 - i * 6) * s,
-      by = y - 10 * s - i * 16 * s;
-    ctx.fillStyle = '#2f7a4f';
-    ctx.beginPath();
-    ctx.moveTo(x - w, by);
-    ctx.lineTo(x, by - 26 * s);
-    ctx.lineTo(x + w, by);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.45, by - 14 * s);
-    ctx.lineTo(x, by - 26 * s);
-    ctx.lineTo(x + w * 0.45, by - 14 * s);
-    ctx.fill();
-  }
+function drawPine(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, seed: number) {
+  shadow(ctx, x + 12 * s, y, 34 * s, 7 * s, 0.4);
+  tree(ctx, x, y, 96 * s, seed, 'snowpine');
 }
-
 function drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#6f7887';
-  ctx.beginPath();
-  ctx.moveTo(x - 18 * s, y + 3 * s);
-  ctx.lineTo(x - 14 * s, y - 14 * s);
-  ctx.lineTo(x - 2 * s, y - 23 * s);
-  ctx.lineTo(x + 12 * s, y - 17 * s);
-  ctx.lineTo(x + 18 * s, y + 3 * s);
-  ctx.closePath();
-  ctx.fill();
+  boulder(ctx, x, y - 8 * s, 19 * s, 15 * s, x);
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.moveTo(x - 12 * s, y - 15 * s);
-  ctx.lineTo(x - 2 * s, y - 23 * s);
-  ctx.lineTo(x + 10 * s, y - 17 * s);
-  ctx.lineTo(x - 2 * s, y - 18 * s);
-  ctx.closePath();
+  ctx.ellipse(x - 1 * s, y - 20 * s, 13 * s, 4 * s, 0.05, 0, Math.PI * 2);
   ctx.fill();
+  puff(ctx, x + 6 * s, y - 18 * s, 10 * s, '#a9bdd8', 0.6);
 }
 
 function drawSnowman(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
@@ -892,34 +864,22 @@ function drawFish(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
     ctx.fill();
   }
   const k = gold ? s * 1.3 : s;
-  ctx.fillStyle = gold ? '#ffc61a' : '#4aa3e8';
-  ctx.beginPath();
-  ctx.ellipse(x, y, 10 * k, 5.5 * k, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(x + 7 * k, y);
-  ctx.lineTo(x + 15 * k, y - 6 * k);
-  ctx.lineTo(x + 15 * k, y + 6 * k);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(x - 5 * k, y - 1.5 * k, 1.8 * k, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#111';
-  ctx.beginPath();
-  ctx.arc(x - 5.3 * k, y - 1.5 * k, 0.9 * k, 0, Math.PI * 2);
-  ctx.fill();
+  fishy(ctx, x, y, k, gold ? '#f0b428' : '#5f93b8', Math.sin(now * 8 + x) * 1.5);
 }
 
 function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#f4fbff';
-  ctx.strokeStyle = '#9fc3e6';
+  shadow(ctx, x + 18 * s, y, 104 * s, 14 * s, 0.6);
+  ctx.fillStyle = fillOf(ctx, 'brick', x, y, 170 * s, '#ffffff');
+  ctx.strokeStyle = 'rgba(90,120,170,0.35)';
   ctx.lineWidth = 2 * s;
   ctx.beginPath();
   ctx.arc(x, y, 80 * s, Math.PI, 0);
   ctx.closePath();
   ctx.fill();
-  ctx.stroke();
+  ctx.save();
+  ctx.clip();
+  sphere(ctx, x, y, 84 * s, 0.7);
+  ctx.restore();
   ctx.beginPath();
   for (const r of [26, 52]) {
     const yy = y - r * s;
@@ -928,7 +888,7 @@ function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
     ctx.lineTo(x + half, yy);
   }
   ctx.stroke();
-  ctx.fillStyle = '#2a3a52';
+  ctx.fillStyle = '#0d1420';
   ctx.beginPath();
   ctx.arc(x - 30 * s, y, 20 * s, Math.PI, 0);
   ctx.fill();
@@ -937,4 +897,49 @@ function drawIgloo(ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
+}
+
+/** A seal asleep on the snow. */
+function drawSeal(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, lean: number) {
+  shadow(ctx, x, y, 34 * s, 6 * s, 0.5);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-lean);
+  ctx.scale(s, s);
+  const coat = fillOf(ctx, 'fur', 0, 0, 40, '#7c8088');
+  const breath = Math.sin(performance.now() / 700 + x) * 0.6;
+  solid(ctx, outline([[24, -6], [38, -15], [36, -7], [40, -1], [28, -2]]), '#4a4d55', 2);
+  solid(ctx, tube([[30, -5], [10, -9 - breath], [-12, -9], [-26, -9]], [3, 9 + breath, 9, 7]), coat, 6, 0.25);
+  solid(ctx, outline([[-6, -5], [4, -4], [8, 1], [-4, 0]]), '#4a4d55', 2);
+  ctx.strokeStyle = '#15161a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(-27, -11, 2, 0.2, 2.9);
+  ctx.moveTo(-32, -7);
+  ctx.lineTo(-40, -9);
+  ctx.moveTo(-32, -6);
+  ctx.lineTo(-40, -5);
+  ctx.stroke();
+  ctx.fillStyle = '#15161a';
+  ctx.beginPath();
+  ctx.ellipse(-33, -9, 2, 1.5, 0, 0, 7);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A big rolling snowball, standing on y. */
+function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, turn: number) {
+  const r = 21 * s;
+  shadow(ctx, x, y, r * 1.1, r * 0.25, 0.45);
+  ctx.save();
+  ctx.translate(x, y - r);
+  ctx.rotate(-turn);
+  ctx.fillStyle = fillOf(ctx, 'snow', 0, 0, r * 3);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, 7);
+  ctx.fill();
+  // clumps that show it turning
+  for (let i = 0; i < 6; i++) puff(ctx, Math.cos(i * 2.4) * r * 0.6, Math.sin(i * 2.4) * r * 0.6, r * 0.42, i % 2 ? '#8fa6c4' : '#ffffff', 0.6);
+  ctx.restore();
+  sphere(ctx, x, y - r, r, 0.15);
 }

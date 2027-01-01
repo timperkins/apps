@@ -66,3 +66,10 @@
 .ll-row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
 .ll-go { font-size: 22px; padding: 12px 28px; background: #ffd23a; box-shadow: 0 5px 0 #b07a10; }
 .ll-ghost { background: #4a2020; color: #fff; box-shadow: 0 4px 0 #2a0a0a; }
+
+.ll-num { color: #fff; font-weight: 900; }
+.ll-cell.ok { background: #3f8f3a; opacity: .6; }
+.ll-crowd { font-size: clamp(24px, 7.5vw, 34px); line-height: 1.35; margin-bottom: 8px; }
+.ll-copy { background: color-mix(in srgb, var(--c) 45%, #1a0606); color: #1a0606; font-weight: 900; }
+.ll-copy.lit { animation: ll-lit .3s ease-out; }
+@keyframes ll-lit { 0%, 60% { background: var(--c); box-shadow: 0 0 18px var(--c); transform: scale(1.08); } }

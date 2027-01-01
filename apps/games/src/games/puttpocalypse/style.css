@@ -50,3 +50,7 @@
 .pp-cell.even { background: rgba(255,255,255,.2); }
 .pp-cell.over { background: #8a2a3a; }
 .pp-cell.now { outline: 2px solid #fff; }
+
+.pp-courses { display: flex; gap: 6px; justify-content: center; margin: 4px 0 10px; }
+.pp-courses button { font: inherit; font-weight: 800; padding: 8px 14px; border-radius: 12px; border: 2px solid rgba(255,255,255,.35); background: transparent; color: inherit; cursor: pointer; }
+.pp-courses button.on { background: #ffd23a; border-color: #ffd23a; color: #2a1a05; }

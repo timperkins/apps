@@ -69,3 +69,6 @@
   .sw-amt { padding: 5px 10px; }
   .sw-money b { font-size: 20px; }
 }
+
+.sw-logo { white-space: nowrap; font-size: min(54px, 9vw); font-size: clamp(26px, min(9vw, 13cqw), 54px); }
+.sw-card { container-type: inline-size; }

@@ -1,3 +1,4 @@
+import { write } from '../../../shared/icons';
 import {
   BOMB_R,
   BOMB_WARN,
@@ -8,6 +9,9 @@ import {
   DOCK,
   DOCK_REACH,
   GAME_LEN,
+  GEYSER_R,
+  ISLE,
+  geyserAt,
   GRASS_R,
   ISLAND_R,
   SHELTER_COST,
@@ -26,6 +30,8 @@ import {
   type Layout,
 } from './world';
 import { sfx } from './audio';
+import { weather } from '../../../shared/levels';
+import { boulder, crown, fillOf, finish, glow as light, person, puff, shadow } from '../../../shared/real';
 
 // One game on the island: your islander (moved here), everyone else's (as their devices report
 // them), and drawing it all.
@@ -485,6 +491,15 @@ export class Game {
         this.say('Too hot! 🔥 You ran back to the beach.', 2.5);
       }
     }
+    // geysers
+    if (this.status === 0 && !busy)
+      for (const [i, g] of this.L.geysers.entries()) {
+        const k = geyserAt(i, t);
+        if (k === null || k < 0 || Math.hypot(g.x - this.x, g.y - this.y) > GEYSER_R || inLava(this.L, g.x, g.y, t)) continue;
+        this.knock(false);
+        this.say('Hot steam! 💨 Watch for the bubbles.', 2.5);
+        break;
+      }
     // rocks landing
     for (const b of this.state.bombs) {
       const k = 'hit' + b.join(',');
@@ -667,15 +682,18 @@ export class Game {
     const now = performance.now() / 1000;
 
     // sea
-    c.fillStyle = '#1f78b4';
+    c.fillStyle = '#123f52';
     const vw = this.w / this.scale / 2 + 40,
       vh = this.h / this.scale / 2 + 40;
     c.fillRect(cam.x - vw, cam.y - vh, vw * 2, vh * 2);
     // shallow water and waves
-    c.fillStyle = '#3fa3d8';
-    c.beginPath();
-    c.arc(0, 0, ISLAND_R + 60, 0, Math.PI * 2);
-    c.fill();
+    const shoal = c.createRadialGradient(0, 0, ISLAND_R - 20, 0, 0, ISLAND_R + 420);
+    shoal.addColorStop(0, '#9ac9b8');
+    shoal.addColorStop(0.12, '#4e9c9c');
+    shoal.addColorStop(0.4, '#23657a');
+    shoal.addColorStop(1, 'rgba(18,63,82,0)');
+    c.fillStyle = shoal;
+    c.fillRect(cam.x - vw, cam.y - vh, vw * 2, vh * 2);
     c.strokeStyle = 'rgba(255,255,255,0.55)';
     c.lineWidth = 5;
     c.beginPath();
@@ -697,25 +715,44 @@ export class Game {
       c.stroke();
     }
     // sand
-    c.fillStyle = '#ecd28f';
+    c.fillStyle = fillOf(c, 'sand', 0, 0, 200);
     c.beginPath();
     c.arc(0, 0, ISLAND_R, 0, Math.PI * 2);
     c.fill();
+    c.strokeStyle = 'rgba(92,66,36,0.35)';
+    c.lineWidth = 26 + Math.sin(now * 1.7) * 6;
+    c.beginPath();
+    c.arc(0, 0, ISLAND_R - 12, 0, Math.PI * 2);
+    c.stroke();
     // grass
-    c.fillStyle = '#5cae4a';
+    c.fillStyle = fillOf(c, 'grass', 0, 0, 150);
     c.beginPath();
     this.grass.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
     c.closePath();
     c.fill();
-    c.fillStyle = '#4f9f40';
+    c.strokeStyle = 'rgba(150,140,80,0.35)';
+    c.lineWidth = 22;
+    c.stroke();
+    const jungle = c.createRadialGradient(0, 0, 260, 0, 0, 620);
+    jungle.addColorStop(0, 'rgba(14,28,8,0.6)');
+    jungle.addColorStop(1, 'rgba(14,28,8,0)');
+    c.fillStyle = jungle;
     c.beginPath();
-    c.arc(0, 0, 520, 0, Math.PI * 2);
+    c.arc(0, 0, 620, 0, Math.PI * 2);
     c.fill();
     // volcano slopes
     const slope = c.createRadialGradient(0, 0, 40, 0, 0, 300);
-    slope.addColorStop(0, '#5a3d33');
-    slope.addColorStop(0.55, '#7a5a45');
-    slope.addColorStop(1, 'rgba(110,90,60,0)');
+    slope.addColorStop(0, 'rgba(255,120,40,0.35)');
+    slope.addColorStop(0.4, 'rgba(20,12,8,0.35)');
+    slope.addColorStop(1, 'rgba(20,12,8,0)');
+    c.fillStyle = fillOf(c, 'rock', 0, 0, 190, '#8a6a58');
+    c.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI * 2;
+      const d = 252 + Math.sin(a * 7) * 14 + Math.sin(a * 17 + 2) * 10 + Math.sin(a * 31) * 5;
+      c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+    }
+    c.fill();
     c.fillStyle = slope;
     c.beginPath();
     c.arc(0, 0, 300, 0, Math.PI * 2);
@@ -723,21 +760,14 @@ export class Game {
 
     // rocks
     for (const r of this.L.rocks) {
-      c.fillStyle = '#8a8f96';
-      c.beginPath();
-      c.ellipse(r.x, r.y, 20 * r.s, 15 * r.s, r.s * 3, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#a9aeb5';
-      c.beginPath();
-      c.ellipse(r.x - 4, r.y - 4, 10 * r.s, 7 * r.s, r.s * 3, 0, Math.PI * 2);
-      c.fill();
+      boulder(c, r.x, r.y, 21 * r.s, 17 * r.s, r.x + r.y);
     }
 
     // lava flowing out
     this.drawLava(now);
 
     // the crater
-    c.fillStyle = '#3b2722';
+    c.fillStyle = fillOf(c, 'lava', 0, 0, 120);
     c.beginPath();
     c.arc(0, 0, VOLC_R - 30, 0, Math.PI * 2);
     c.fill();
@@ -750,6 +780,12 @@ export class Game {
     c.arc(0, 0, 58 + Math.sin(now * 3) * 4, 0, Math.PI * 2);
     c.fill();
 
+    light(c, 0, 0, 190 + Math.sin(now * 3) * 12, '#ff6a1a', 0.7);
+    for (let i = 0; i < 7; i++) {
+      const k = (now * 0.12 + i / 7) % 1;
+      puff(c, k * 160 + Math.sin(i * 5) * 20, -k * 260, 40 + k * 110, '#2c2826', 0.55 * (1 - k));
+    }
+
     // dock and raft
     this.drawDock();
 
@@ -757,6 +793,32 @@ export class Game {
     for (const [x, y] of this.state.shelters) this.drawShelter(x, y, inLava(this.L, x, y, t));
     // bushes
     this.L.bushes.forEach((b, i) => this.drawBush(b.x, b.y, b.s, this.state.bushes[i], inLava(this.L, b.x, b.y, t)));
+
+    // geysers: a cracked, wet hole that bubbles before it blows
+    for (const [i, g] of this.L.geysers.entries()) {
+      if (inLava(this.L, g.x, g.y, t)) continue;
+      const k = geyserAt(i, t);
+      puff(c, g.x, g.y, GEYSER_R * 1.3, '#c9bda2', 0.75);
+      puff(c, g.x, g.y, GEYSER_R * 0.8, '#4b7f86', 0.8);
+      c.fillStyle = '#0d1a1d';
+      c.beginPath();
+      c.ellipse(g.x, g.y, 15, 11, 0, 0, Math.PI * 2);
+      c.fill();
+      if (k === null) continue;
+      if (k < 0) {
+        for (let b = 0; b < 5; b++) {
+          c.fillStyle = 'rgba(225,245,248,0.8)';
+          c.beginPath();
+          c.arc(g.x + Math.sin(now * 9 + b * 2) * 11, g.y + Math.cos(now * 7 + b * 3) * 8, 2.5 + (b % 3), 0, Math.PI * 2);
+          c.fill();
+        }
+        c.strokeStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(now * 14)})`;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(g.x, g.y, GEYSER_R, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }
 
     // rock shadows
     for (const b of this.state.bombs) {
@@ -816,6 +878,13 @@ export class Game {
     ds.sort((a, b) => a.y - b.y);
     for (const d of ds) d.draw();
 
+    for (const [i, g] of this.L.geysers.entries()) {
+      const k = geyserAt(i, t);
+      if (k === null || k < 0 || inLava(this.L, g.x, g.y, t)) continue;
+      const tall = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 170;
+      for (let q = 0; q < 9; q++) puff(c, g.x + Math.sin(now * 12 + q * 1.7) * (4 + q * 2.4), g.y - (tall * q) / 8, 20 + q * 5, '#f3fbfd', 0.75 - q * 0.05);
+    }
+
     // falling rocks
     for (const b of this.state.bombs) {
       const left = b[2] - t;
@@ -825,10 +894,8 @@ export class Game {
       c.beginPath();
       c.arc(b[0] + left * 120, b[1] - h, 17, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = '#ff7a1a';
-      c.beginPath();
-      c.arc(b[0] + left * 120 - 4, b[1] - h - 4, 8, 0, Math.PI * 2);
-      c.fill();
+      boulder(c, b[0] + left * 120, b[1] - h, 18, 18, b[0], 'lava');
+      light(c, b[0] + left * 120, b[1] - h, 60, '#ff7a1a', 0.9);
       c.strokeStyle = 'rgba(255,140,40,0.5)';
       c.lineWidth = 8;
       c.beginPath();
@@ -841,10 +908,7 @@ export class Game {
     for (const p of this.parts) {
       const a = 1 - p.life / p.max;
       if (p.color === 'smoke') {
-        c.fillStyle = `rgba(60,55,55,${0.45 * a})`;
-        c.beginPath();
-        c.arc(p.x, p.y - p.z, p.size * (1 + p.life * 0.6), 0, Math.PI * 2);
-        c.fill();
+        puff(c, p.x, p.y - p.z, p.size * 2.2 * (1 + p.life * 0.6), '#2f2b2a', 0.7 * a);
       } else if (p.color.startsWith('text:')) {
         c.globalAlpha = a;
         c.font = `bold ${p.size}px system-ui`;
@@ -852,8 +916,8 @@ export class Game {
         c.fillStyle = '#fff';
         c.strokeStyle = 'rgba(0,0,0,0.6)';
         c.lineWidth = 4;
-        c.strokeText(p.color.slice(5), p.x, p.y);
-        c.fillText(p.color.slice(5), p.x, p.y);
+        write(c, p.color.slice(5), p.x, p.y, undefined, 'stroke');
+        write(c, p.color.slice(5), p.x, p.y);
         c.globalAlpha = 1;
       } else {
         c.globalAlpha = Math.min(1, a * 1.5);
@@ -873,6 +937,8 @@ export class Game {
     }
     c.restore();
 
+    finish(c, this.w, this.h, 'rgba(255,196,130,0.18)');
+    weather(c, this.w, this.h, now, ISLE.mood, cam.x * this.scale, 0.7);
     // screen-space: arrows, hints, countdown
     this.drawArrows(cam);
     if (this.status === 1) {
@@ -923,7 +989,7 @@ export class Game {
     });
     c.closePath();
     c.fill();
-    c.fillStyle = 'rgba(80,20,10,0.35)';
+    c.fillStyle = 'rgba(34,14,10,0.82)';
     const cr = rng(this.L.seed ^ 99);
     for (let i = 0; i < 40; i++) {
       const a = cr() * 6.28,
@@ -938,7 +1004,8 @@ export class Game {
   private drawDock() {
     const c = this.ctx;
     // planks from the sand out over the water
-    c.fillStyle = '#8a5a32';
+    shadow(c, DOCK.x + 10, DOCK.y + 30, 48, 74, 0.6);
+    c.fillStyle = fillOf(c, 'wood', DOCK.x, DOCK.y, 70, '#b09a80');
     c.fillRect(DOCK.x - 30, DOCK.y - 40, 60, 115);
     c.strokeStyle = '#5e3b1f';
     c.lineWidth = 2;
@@ -962,9 +1029,14 @@ export class Game {
     c.setLineDash([]);
     for (let i = 0; i < logs; i++) {
       const x = -60 + i * 12.4;
-      c.fillStyle = i % 2 ? '#a0682f' : '#b5773a';
+      c.fillStyle = fillOf(c, 'bark', x, i * 30, 60);
       c.beginPath();
       c.roundRect(x, -30, 11, 60, 5);
+      c.fill();
+      const rg = c.createLinearGradient(x, 0, x + 11, 0);
+      rg.addColorStop(0, 'rgba(255,220,170,0.35)');
+      rg.addColorStop(1, 'rgba(0,0,0,0.6)');
+      c.fillStyle = rg;
       c.fill();
     }
     // vine lashings
@@ -999,8 +1071,8 @@ export class Game {
       c.strokeStyle = 'rgba(0,0,0,0.55)';
       c.lineWidth = 4;
       const s = `RAFT 🪵 ${this.state.raftWood}/${this.need.wood}  🌿 ${this.state.raftVine}/${this.need.vine}`;
-      c.strokeText(s, r.x, r.y + 56);
-      c.fillText(s, r.x, r.y + 56);
+      write(c, s, r.x, r.y + 56, undefined, 'stroke');
+      write(c, s, r.x, r.y + 56);
     }
   }
 
@@ -1011,7 +1083,8 @@ export class Game {
     c.beginPath();
     c.arc(x, y, SHELTER_R, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = burnt ? '#2b2220' : '#9b6a3a';
+    shadow(c, x + 12, y + 20, 48, 16, 0.8);
+    c.fillStyle = burnt ? '#2b2220' : fillOf(c, 'grass', x, y, 60, '#b08a50');
     c.beginPath();
     c.moveTo(x - 36, y + 20);
     c.lineTo(x, y - 34);
@@ -1045,15 +1118,9 @@ export class Game {
       c.fill();
       return;
     }
-    c.fillStyle = '#2f7d2a';
-    for (const [dx, dy, r] of [
-      [-10, 2, 14],
-      [10, 2, 14],
-      [0, -8, 15],
-    ])
-      c.beginPath(), c.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2), c.fill();
+    crown(c, x, y, 25 * s, x, 82);
     // hanging vines (what you can pick)
-    c.strokeStyle = '#a6e05a';
+    c.strokeStyle = '#9fb45a';
     c.lineWidth = 3;
     for (let i = 0; i < left; i++) {
       c.beginPath();
@@ -1066,10 +1133,7 @@ export class Game {
   private drawTree(x: number, y: number, s: number, left: number, burnt: boolean, seed: number) {
     const c = this.ctx;
     // shadow
-    c.fillStyle = 'rgba(0,0,0,0.18)';
-    c.beginPath();
-    c.ellipse(x + 6, y + 8, 26 * s, 14 * s, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, x + 8, y + 8, 26 * s, 14 * s, 0.6);
     if (burnt || left <= 0) {
       c.fillStyle = burnt ? '#1f1a18' : '#8a5a32';
       c.beginPath();
@@ -1089,27 +1153,18 @@ export class Game {
       }
       return;
     }
-    c.fillStyle = '#6b4423';
+    c.fillStyle = fillOf(c, 'bark', x, y, 50);
     c.fillRect(x - 5 * s, y - 14 * s, 10 * s, 16 * s);
     const big = (0.6 + 0.4 * (left / 4)) * s;
     const sway = Math.sin(seed * 1.3) * 2;
-    c.fillStyle = '#2f7d2a';
-    c.beginPath();
-    c.arc(x + sway, y - 30 * s, 30 * big, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#3f9a36';
-    c.beginPath();
-    c.arc(x - 8 + sway, y - 38 * s, 18 * big, 0, Math.PI * 2);
-    c.fill();
+    crown(c, x + sway, y - 30 * s, 34 * big, x);
   }
 
+  private lastWalk = new Map<string, number>();
   private drawGuy(x: number, y: number, color: string, name: string, face: number, status: Status, walk: number, carry: [number, number] | undefined, me: boolean) {
     const c = this.ctx;
     const bob = status === 0 ? Math.abs(Math.sin(walk)) * 3 : 0;
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    c.beginPath();
-    c.ellipse(x, y + R - 2, R, R * 0.45, 0, 0, Math.PI * 2);
-    c.fill();
+    shadow(c, x + 5, y + R - 2, R * 1.3, R * 0.6, 0.7);
     if (me && status === 0) {
       c.strokeStyle = 'rgba(255,255,255,0.8)';
       c.lineWidth = 3;
@@ -1131,45 +1186,23 @@ export class Game {
         c.fill();
       }
     }
-    c.fillStyle = color;
-    c.beginPath();
-    c.arc(x, by, R, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = 'rgba(0,0,0,0.35)';
-    c.lineWidth = 2;
-    c.stroke();
+    const fx = Math.cos(face);
+    const gone = this.lastWalk.get(name) !== walk;
+    this.lastWalk.set(name, walk);
+    person(
+      c,
+      x,
+      y + R,
+      R * 3.5,
+      { shirt: color, pants: '#6d5c40', hat: 'safari', head: 1.45 },
+      { face: Math.abs(fx) > 0.35 ? Math.sign(fx) : 0, walk, stride: status === 0 && gone ? 0.85 : 0, lean: status === 1 ? Math.sin(performance.now() / 150) * 0.2 : 0 },
+    );
     if (status === 1) {
       // dizzy
       c.font = '14px system-ui';
       c.textAlign = 'center';
       const a = performance.now() / 200;
-      for (let i = 0; i < 3; i++) c.fillText('⭐', x + Math.cos(a + i * 2.1) * 18, by - 20 + Math.sin(a + i * 2.1) * 6);
-      c.strokeStyle = '#222';
-      c.lineWidth = 2;
-      for (const ex of [-6, 6]) {
-        c.beginPath();
-        c.moveTo(x + ex - 3, by - 4);
-        c.lineTo(x + ex + 3, by + 2);
-        c.moveTo(x + ex + 3, by - 4);
-        c.lineTo(x + ex - 3, by + 2);
-        c.stroke();
-      }
-    } else {
-      const ex = Math.cos(face) * 5,
-        ey = Math.sin(face) * 4;
-      c.fillStyle = '#fff';
-      for (const side of [-1, 1]) {
-        const px = x + ex + Math.cos(face + Math.PI / 2) * 5 * side,
-          py = by - 3 + ey + Math.sin(face + Math.PI / 2) * 3 * side;
-        c.beginPath();
-        c.arc(px, py, 4.5, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#222';
-        c.beginPath();
-        c.arc(px + Math.cos(face) * 1.5, py + Math.sin(face) * 1.5, 2.2, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = '#fff';
-      }
+      for (let i = 0; i < 3; i++) write(c, '⭐', x + Math.cos(a + i * 2.1) * 18, by - 20 + Math.sin(a + i * 2.1) * 6);
     }
     c.font = 'bold 13px system-ui';
     c.textAlign = 'center';
@@ -1177,9 +1210,9 @@ export class Game {
     c.strokeStyle = 'rgba(0,0,0,0.6)';
     c.fillStyle = '#fff';
     const label = me ? name + ' (you)' : name;
-    const ly = by - R - (carry && carry[0] > 3 ? 30 : carry && carry[0] ? 22 : 8);
-    c.strokeText(label, x, ly);
-    c.fillText(label, x, ly);
+    const ly = by - R - 24 - (carry && carry[0] > 3 ? 30 : carry && carry[0] ? 22 : 8);
+    write(c, label, x, ly, undefined, 'stroke');
+    write(c, label, x, ly);
   }
 
   /** An arrow at the screen edge pointing to the raft when you're carrying things. */
@@ -1207,7 +1240,7 @@ export class Game {
     c.font = '22px system-ui';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('🛶', 0, 1);
+    write(c, '🛶', 0, 1);
     c.rotate(a);
     c.fillStyle = '#ffe066';
     c.beginPath();
@@ -1226,8 +1259,8 @@ export class Game {
     c.lineWidth = 8;
     c.strokeStyle = 'rgba(0,0,0,0.5)';
     c.fillStyle = color;
-    c.strokeText(s, this.w / 2, this.h * 0.35);
-    c.fillText(s, this.w / 2, this.h * 0.35);
+    write(c, s, this.w / 2, this.h * 0.35, undefined, 'stroke');
+    write(c, s, this.w / 2, this.h * 0.35);
     c.textBaseline = 'alphabetic';
   }
 
@@ -1242,6 +1275,6 @@ export class Game {
     c.roundRect(this.w / 2 - w / 2, y - 22, w, 34, 17);
     c.fill();
     c.fillStyle = '#fff';
-    c.fillText(s, this.w / 2, y + 1, this.w - 40);
+    write(c, s, this.w / 2, y + 1, this.w - 40);
   }
 }

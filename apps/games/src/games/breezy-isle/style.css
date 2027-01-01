@@ -41,3 +41,6 @@
   .bi-tool canvas { width: 42px; height: 42px; }
 }
 @media (max-width: 430px) { .bi-title { display: none; } }
+
+/* the row slides sideways: a soft edge shows there is more */
+@media (max-width: 640px) { .bi-tools { mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); padding-right: 24px; } }

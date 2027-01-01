@@ -2,5 +2,13 @@
   "name": "rog",
   "type": "hosting",
   "domain": "rog.trom.dev",
-  "hostingSite": "trom-rog"
+  "hostingSite": "trom-rog",
+  "firestore": {
+    "prod": "rog-rooms",
+    "preview": "rog-rooms-preview"
+  },
+  "ttlCollections": [
+    "rooms",
+    "rtc"
+  ]
 }

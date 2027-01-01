@@ -6,6 +6,7 @@ import { LEVELS, type LevelDef } from './levels';
 import { isMuted, play, setMuted, startSiren, stopSiren, unlockAudio } from './audio';
 import * as D from './draw';
 import { recordBest, recordStat } from '../../hub/account';
+import { nameTag, together } from '../../net/together';
 
 const TS = D.TS;
 const PR = 10; // player radius
@@ -227,6 +228,8 @@ const game: GameModule = {
     let staticLayer: HTMLCanvasElement | null = null;
     const player = { x: 0, y: 0, ang: 0, walk: 0, hidden: false, running: false, moving: false, hasT: false, keys: new Set<string>(), stepT: 0 };
     let checkpoint = { x: 0, y: 0 };
+    /** The way in, or where the treasure was: used when you're caught 3 times in a row at a gem. */
+    let safeSpot = checkpoint, cpBusts = 0;
     let guards: Guard[] = [];
     let cams: Cam[] = [];
     let lasers: Laser[] = [];
@@ -342,6 +345,37 @@ const game: GameModule = {
       floaters.push({ x, y, text, color, life: 0 });
     }
 
+    // Friends sneak through the same museum, each in their own copy, so nobody can get you caught.
+    // When a friend grabs the treasure you find an extra gadget in your bag.
+    const friends = together<{ l: number; x: number; y: number; a: number; w: number; t: number }>(root, {
+      game: 'shadowpaw', unit: ' ⭐', onChange: () => friends.playing(true),
+      mix: (a, b, f) => {
+        if (a.l !== b.l || Math.hypot(b.x - a.x, b.y - a.y) > 200) return b;
+        let da = b.a - a.a; da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2;
+        return { ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, a: a.a + da * f, w: a.w + (b.w - a.w) * f };
+      },
+    });
+    friends.playing(true);
+    friends.listen<number>('done', (from, i) => {
+      if (!LEVELS[i]) return;
+      const id = (Object.keys(gad) as GadgetId[])[from.id % 3];
+      if (phase === 'play') { gad[id]++; renderGadgets(); }
+      friends.say(`💎 ${from.name} cracked ${LEVELS[i].name}!${phase === 'play' ? ' You got a gadget.' : ''}`);
+    });
+    const inside = () => phase !== 'title' && phase !== 'levels';
+    function drawFriends(c: CanvasRenderingContext2D) {
+      friends.score(save.stars.reduce((a, b) => a + (b || 0), 0));
+      friends.share({ l: inside() ? li : -1, x: Math.round(player.x), y: Math.round(player.y), a: Math.round(player.ang * 100) / 100, w: Math.round(player.walk * 100) / 100, t: player.hasT ? 1 : 0 });
+      if (!inside()) return;
+      for (const o of friends.others()) {
+        const v = o.view;
+        if (!v || v.l !== li) continue;
+        c.globalAlpha = 0.6;
+        D.drawRaccoon(c, v.x, v.y, v.a, v.w, v.t > 0.5, 1);
+        c.globalAlpha = 1;
+      }
+    }
+
     // ---------- load a level ----------
     function loadLevel(i: number) {
       li = i;
@@ -372,7 +406,8 @@ const game: GameModule = {
           }
         }
       van = { x: vx0 * TS, y: vy0 * TS, w: (vx1 - vx0 + 1) * TS, h: (vy1 - vy0 + 1) * TS };
-      checkpoint = { x: player.x, y: player.y };
+      checkpoint = safeSpot = { x: player.x, y: player.y };
+      cpBusts = 0;
       player.hasT = false;
       player.keys = new Set();
       player.ang = 0;
@@ -751,6 +786,7 @@ const game: GameModule = {
       phase = 'busted';
       bustT = 0;
       busts++;
+      if (++cpBusts >= 3) { checkpoint = safeSpot; cpBusts = 0; }
       play('busted');
       stopSiren();
       shake = 12;
@@ -821,6 +857,8 @@ const game: GameModule = {
       if (ch === '$') {
         grid[ty][tx] = '.';
         gemsGot++;
+        checkpoint = { x: cx, y: cy }; // caught later? You come back here, not at the start
+        cpBusts = 0;
         play('gem');
         burst(cx, cy, 14, ['#ff4fd8', '#4fe3ff', '#ffd23a', '#fff'], 140);
         float(cx, cy - 14, gemsGot === gemsTotal ? 'All gems! ★' : '+1 💎', '#ffd23a');
@@ -828,7 +866,8 @@ const game: GameModule = {
       } else if (ch === 'T') {
         grid[ty][tx] = '.';
         player.hasT = true;
-        checkpoint = { x: cx, y: cy };
+        checkpoint = safeSpot = { x: cx, y: cy };
+        cpBusts = 0;
         play('treasure');
         burst(cx, cy, 40, ['#ffd23a', '#fff6b0', '#ff9a1f', '#fff'], 220);
         float(cx, cy - 20, `${L.treasureName}!`, '#ffd23a');
@@ -903,6 +942,7 @@ const game: GameModule = {
     function win() {
       phase = 'won';
       wonT = 0;
+      friends.send('done', li);
       stopSiren();
       play('win');
       burst(player.x, player.y, 60, ['#ffd23a', '#ff4fd8', '#4fe3ff', '#7aff6a', '#fff'], 260);
@@ -1214,6 +1254,7 @@ const game: GameModule = {
         D.drawRaccoon(c, player.x, player.y, player.ang, player.moving ? player.walk : 0, player.hasT, player.running ? 0 : 1);
         c.globalAlpha = 1;
       }
+      drawFriends(c);
       // cameras
       for (const cm of cams) D.drawCamera(c, cm.wx, cm.wy, cm.ang, cm.sus > 0.1 || alarmT > 0, cm.off > 0);
 
@@ -1406,6 +1447,8 @@ const game: GameModule = {
           c.restore();
         }
       }
+      // friends' names stay readable in the dark
+      if (inside()) for (const o of friends.others()) if (o.view && o.view.l === li) nameTag(c, o, o.view.x, o.view.y - 24, 11);
       // particles
       for (const b of bits) {
         c.globalAlpha = Math.max(0, 1 - b.life / b.max);
@@ -1488,7 +1531,7 @@ const game: GameModule = {
           <h1 class="sp-logo">SHADOW<span>PAW</span></h1>
           <div class="sp-slogan">Six heists. One sneaky raccoon. Zero getting caught.</div>
           <button class="sp-btn" data-a="go">Start the heist</button>
-          <div class="sp-keys">Move: WASD / arrows · Run: Shift (noisy!) · Gadgets: Space, Q / E or 1 2 3<br>Phone: drag anywhere to move, drag far to run, tap a gadget to use it</div>
+          <div class="sp-keys"><span class="for-keys">Move: WASD / arrows · Run: Shift (noisy!) · Gadgets: Space, Q / E or 1 2 3</span><span class="for-touch">Drag anywhere to move. Drag far to run (noisy!). Tap a gadget to use it.</span></div>
         </div>`;
       over.querySelector('[data-a="go"]')!.addEventListener('click', () => {
         unlockAudio();
@@ -1727,6 +1770,7 @@ const game: GameModule = {
 
     return () => {
       stopped = true;
+      friends.close();
       cancelAnimationFrame(raf);
       stopSiren();
       ro.disconnect();

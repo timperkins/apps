@@ -1,3 +1,5 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
 import { Race, bindTouch, type Outcome, type Racer, type Snap } from './game';
@@ -50,28 +52,32 @@ function botsFor(mine: string): Racer[] {
 const myName = () => nameInput.value.trim().slice(0, 12) || 'Racer';
 
 function showBest() {
+  const track = campaign.pick;
   const t = Number(localStorage.getItem(`tiny-cars-best-${track}`) || 0);
   $('best').textContent = t ? `Your best on ${TRACKS[track].name}: ${t.toFixed(1)} s` : '';
 }
 
 // ---- which track ----
 
-let track = Number(localStorage.getItem('tiny-cars-track') || 0) % TRACKS.length;
+// the first three tracks were always open, so they stay open
+if (localStorage.getItem('tiny-cars-levels') === null) localStorage.setItem('tiny-cars-levels', '2');
+const campaign = new Campaign('tiny-cars', TRACKS, $('solo'));
+campaign.choose(Number(localStorage.getItem('tiny-cars-track') ?? 0));
+campaign.onPick = () => {
+  localStorage.setItem('tiny-cars-track', String(campaign.pick));
+  paintTracks();
+  showBest();
+};
+/** The lobby shows the tracks as buttons. */
 function paintTracks() {
-  for (const box of [$('tracks'), $('lobby-tracks')]) {
-    box.innerHTML = '';
-    for (const tr of TRACKS) {
-      const b = document.createElement('button');
-      b.className = 'chip' + (tr.id === track ? ' on' : '');
-      b.textContent = `${tr.emoji} ${tr.name}`;
-      b.onclick = () => {
-        track = tr.id;
-        localStorage.setItem('tiny-cars-track', String(track));
-        paintTracks();
-        showBest();
-      };
-      box.append(b);
-    }
+  const box = $('lobby-tracks');
+  box.innerHTML = '';
+  for (const tr of TRACKS.slice(0, campaign.open + 1)) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (tr.id === campaign.pick ? ' on' : '');
+    b.textContent = `${tr.emoji} ${tr.name}`;
+    b.onclick = () => campaign.choose(tr.id);
+    box.append(b);
   }
 }
 paintTracks();
@@ -123,7 +129,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }, ...botsFor(myColor)];
-  beginRace(track, [0]);
+  beginRace(campaign.pick, [0]);
 };
 
 $('host').onclick = async () => {
@@ -239,8 +245,8 @@ function fromGuest(id: number, m: Msg) {
 function startHostRace() {
   if (mode !== 'host') return;
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', track, racers: ids });
-  beginRace(track, ids);
+  sendAll({ t: 'start', track: campaign.pick, racers: ids });
+  beginRace(campaign.pick, ids);
   sendLobby();
 }
 
@@ -282,6 +288,8 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
+/** The track being raced (or last raced). */
+let level = 0;
 function beginRace(trackId: number, ids: number[]) {
   race?.stop();
   racing = true;
@@ -292,6 +300,7 @@ function beginRace(trackId: number, ids: number[]) {
   const others = roster.filter(r => ids.includes(r.id) && r.id !== myId);
   const bots = mode === 'solo' ? roster.filter(r => r.id >= BOT_ID) : [];
   race = new Race({ canvas, track: trackId, me, others, bots, onOutcome: o => onMyOutcome(o) });
+  level = race.track.info.id;
   race.start();
   // for automated playtests: ?test puts the race on window
   if (new URLSearchParams(location.search).has('test')) (window as unknown as { race: Race }).race = race;
@@ -306,7 +315,7 @@ function beginRace(trackId: number, ids: number[]) {
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
     if (o.finished) {
-      const key = `tiny-cars-best-${race?.track.info.id ?? track}`;
+      const key = `tiny-cars-best-${race?.track.info.id ?? campaign.pick}`;
       const prev = Number(localStorage.getItem(key) || 0);
       if (!prev || o.time < prev) localStorage.setItem(key, String(o.time));
     }
@@ -373,7 +382,11 @@ function finish(res: [number, Outcome][]) {
   const won = sorted[0]?.[0] === myId && sorted[0][1].finished;
   const place = sorted.findIndex(([id]) => id === myId) + 1;
   $('res-title').textContent = won ? 'You won! 🏆' : mine?.finished ? `You came ${ordinal(place)}! 🏁` : 'Out of time! ⏱️';
-  msg(mode === 'guest' ? 'Waiting for the host to start the next race…' : '', 'res-msg');
+  // against the computer: be 1st or 2nd. With friends, finishing is enough.
+  const through = !!mine?.finished && (mode !== 'solo' || place <= 2);
+  const more = through && campaign.win(level);
+  $('again').textContent = more ? '🏎️ Next race' : through ? '🏎️ Race again' : '🏎️ Try again';
+  msg(mode === 'guest' ? 'Waiting for the host to start the next race…' : more ? `Next: ${TRACKS[level + 1].name}. ${TRACKS[level + 1].note}` : through ? 'You beat every race in the house! 🏆' : 'Come 1st or 2nd to open the next race.', 'res-msg');
   $('again').hidden = mode === 'guest';
   $('to-lobby').hidden = mode !== 'host';
   showScreen('results');
@@ -525,3 +538,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

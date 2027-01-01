@@ -1,5 +1,7 @@
 // Draws a View: the arcade, Blockdeep's lit caverns, everyone in them, and the effects (the other cabinets
 // are drawn in drawmodes.ts). Runs the same on the host and on friends' devices.
+import { CARTS, bossOf } from './carts';
+import { orbitAt } from './sim';
 import { ENEMIES, HEROES, PRIZES, TILE, type ZoneId } from './data';
 import { INK, drawAlly, drawEnemy, drawHero, drawPickup, drawShot, drawTokens, rr, shadow, star } from './art';
 import { HUB_THINGS, PRIZE_SPOTS, T, hash2, rng, tileAt, type TileMap } from './maps';
@@ -37,6 +39,7 @@ export class Renderer {
   private walk = new Map<number, { x: number; y: number; w: number }>();
   /** The Glitch Tower's map, while everyone is in it. */
   tower: TowerMap | null = null;
+  private simT = 0;
 
   // ---------- effects from game events ----------
 
@@ -102,12 +105,13 @@ export class Renderer {
 
   draw(ctx: C, view: View, map: TileMap | null, me: number, t: number, dt: number) {
     const W = ctx.canvas.width, H = ctx.canvas.height;
+    this.simT = view.t;
     if (view.zone === 'tower') { if (view.tower && this.tower) drawTower(this, ctx, view, this.tower, me, t, dt); return; }
     if (view.zone === 'snake') { if (view.snake) drawSnake(this, ctx, view, me, t, dt); return; }
     if (view.zone === 'breaker') { if (view.brk) drawBreaker(this, ctx, view, me, t, dt); return; }
     const mine = view.players.find((p) => p.id === me);
     // camera: show about 22 tiles across on a wide screen, a bit more zoomed in on phones
-    const [vw0, vh0] = view.zone === 'hub' ? [30, 17] : [25, 14];
+    const [vw0, vh0] = H > W ? (view.zone === 'hub' ? [15, 20] : [13, 18]) : view.zone === 'hub' ? [30, 17] : [25, 14];
     // phones held sideways are short: zoom in a little so heroes aren't tiny
     const small = H / (window.devicePixelRatio || 1) < 500 ? 0.8 : 1;
     const base = Math.min(W / (vw0 * small), H / (vh0 * small)) / TILE;
@@ -137,6 +141,11 @@ export class Renderer {
 
     if (map) {
       this.drawTiles(ctx, map, view.zone, t, view0);
+      // every floor has its own light: stone, crystal blue, rust
+      if (view.zone === 'blockdeep' && view.floor % 3 !== 1) {
+        ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.fillStyle = view.floor % 3 === 2 ? 'rgba(60,170,255,.4)' : 'rgba(255,120,40,.4)';
+        ctx.fillRect(view0.x0, view0.y0, view0.x1 - view0.x0, view0.y1 - view0.y0); ctx.restore();
+      }
       if (view.zone === 'hub') this.drawHub(ctx, view, t);
     }
 
@@ -153,6 +162,7 @@ export class Renderer {
       const po = view.portal;
       list.push({ y: po.y - 30, f: () => portal(ctx, po.x, po.y, t) });
     }
+    if (view.stairs) { const st = view.stairs; list.push({ y: st.y - 60, f: () => stairs(ctx, st.x, st.y, t, view.floor + 1) }); }
     for (const k of view.pickups) list.push({ y: k.y, f: () => drawPickup(ctx, k.kind, k.x, k.y, t) });
     for (const a of view.allies) list.push({ y: a.y, f: () => drawAlly(ctx, a.kind, a.x, a.y, a.face, t) });
     for (const e of view.enemies) {
@@ -385,14 +395,30 @@ export class Renderer {
         label(ctx, p.x, p.y - 52, 'HELP!', '#ffe26a', 11);
       }
     }
+    if (p.shield && !p.down) {
+      ctx.strokeStyle = `rgba(120,220,255,${0.65 + Math.sin(t * 4) * 0.2})`; ctx.lineWidth = 2.5; ctx.fillStyle = 'rgba(120,220,255,.12)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 20, 25, 31, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    const cubes = p.down ? 0 : p.bag[ORBIT] ?? 0;
+    for (let i = 0; i < cubes; i++) { const [ox, oy] = orbitAt(p.x, p.y, i, cubes, this.simT); drawShot(ctx, 'cube', ox, oy - 8, 0, t); }
     label(ctx, p.x, p.y + 18, p.name, me ? '#ffe26a' : '#ffffff', 11);
   }
 
   private enemy(ctx: C, e: View['enemies'][number], t: number) {
-    drawEnemy(ctx, e.kind, e.x, e.y, t + e.id, e.face, e.hit, e.tele);
+    if (e.elite) {
+      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, 52);
+      g.addColorStop(0, 'rgba(255,210,63,.55)'); g.addColorStop(1, 'rgba(255,210,63,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(e.x, e.y, 52, 34, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    drawEnemy(ctx, e.kind, e.x, e.y, t + e.id, e.face, e.hit, e.tele, e.elite ? 1.4 : 1);
+    const top = ENEMIES[e.kind].r * 2;
+    if (e.elite) label(ctx, e.x, e.y - top * 1.4 - 24, '👑', '#ffd23f', 15);
+    if (e.slow) { ctx.fillStyle = 'rgba(150,220,255,.8)'; for (let i = 0; i < 3; i++) ctx.fillRect(e.x + Math.cos(t * 2 + i * 2) * 14, e.y - 8 - i * 7, 4, 4); }
+    if (e.burn) for (let i = 0; i < 4; i++) { const f = (t * 2 + i * 0.27) % 1; ctx.fillStyle = `rgba(255,${200 - f * 140},50,${1 - f})`; ctx.fillRect(e.x + Math.sin(i * 9 + t * 4) * 10, e.y - 6 - f * 34, 6 - f * 3, 6 - f * 3); }
+    if (e.dizzy) for (let i = 0; i < 4; i++) star(ctx, e.x + Math.cos(t * 5 + i * 1.57) * 40, e.y - 124 + Math.sin(t * 5 + i * 1.57) * 10, 7, '#ffd23f');
     const d = ENEMIES[e.kind];
     if (!d.boss && e.hp < e.max) bar(ctx, e.x, e.y - d.r * 2 - 14, Math.max(24, d.r * 2), e.hp / e.max, '#ff3fb4');
-    if (e.kind === 'warden' && !e.awake) label(ctx, e.x, e.y - 150, 'Zzz…', '#c8b8ff', 14);
+    if (d.boss && !e.awake) label(ctx, e.x, e.y - 150, 'Zzz…', '#c8b8ff', 14);
   }
 
   // ---------- caverns: darkness and the minimap ----------
@@ -421,7 +447,9 @@ export class Renderer {
     for (const s of view.shots) hole(s.x, s.y, 60, 0.6);
     for (const k of view.pickups) if (k.kind === 'key') hole(k.x, k.y, 90, 0.8);
     if (view.portal) hole(view.portal.x, view.portal.y, 160);
-    for (const e of view.enemies) if (e.kind === 'warden' && e.awake) hole(e.x, e.y - 60, 200, 0.7);
+    if (view.stairs) hole(view.stairs.x, view.stairs.y, 160);
+    for (const e of view.enemies) if (e.elite || e.burn || (e.kind === 'bomber' && e.tele > 0)) hole(e.x, e.y - 14, 70, 0.6);
+    for (const e of view.enemies) if (ENEMIES[e.kind].boss && e.awake) hole(e.x, e.y - 60, 200, 0.7);
     for (const f of this.fx) if (f.kind === 'ring') hole(f.x, f.y, f.size, 0.5 * (f.life / f.max));
     // glowing ore and glitch blocks light up a little
     const x0 = Math.max(0, Math.floor((this.cam.x - W / 2 / z) / TILE)), x1 = Math.min(m.w - 1, Math.ceil((this.cam.x + W / 2 / z) / TILE));
@@ -456,7 +484,7 @@ export class Renderer {
       ctx.fillRect(ox + x * s, oy + y * s, s + 0.3, s + 0.3);
     }
     for (const k of view.pickups) if (k.kind === 'key') { ctx.fillStyle = '#ffd23f'; star(ctx, ox + (k.x / TILE) * s, oy + (k.y / TILE) * s, 4, '#ffd23f'); }
-    for (const e of view.enemies) if (e.kind === 'warden') { ctx.fillStyle = '#ff3fb4'; ctx.fillRect(ox + (e.x / TILE) * s - 3, oy + (e.y / TILE) * s - 3, 6, 6); }
+    for (const e of view.enemies) if (e.kind === bossOf(view.floor)) { ctx.fillStyle = '#ff3fb4'; ctx.fillRect(ox + (e.x / TILE) * s - 3, oy + (e.y / TILE) * s - 3, 6, 6); }
     for (const p of view.players) {
       ctx.fillStyle = p.id === me ? '#ffe26a' : HEROES[p.hero].c2;
       ctx.beginPath(); ctx.arc(ox + (p.x / TILE) * s, oy + (p.y / TILE) * s, p.id === me ? 3.5 : 2.5, 0, Math.PI * 2); ctx.fill();
@@ -525,6 +553,20 @@ export function label(ctx: C, x: number, y: number, text: string, c: string, siz
   ctx.strokeText(text, x, y);
   ctx.fillStyle = c;
   ctx.fillText(text, x, y);
+}
+
+const ORBIT = CARTS.findIndex((c) => c.id === 'orbit');
+
+function stairs(ctx: C, x: number, y: number, t: number, floor: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#05030c'; ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3;
+  rr(ctx, -34, -46, 68, 56, 6); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(140,110,190,${0.95 - i * 0.18})`; ctx.fillRect(-28 + i * 3, 2 - i * 10, 56 - i * 6, 7); }
+  const b = Math.sin(t * 4) * 4;
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(-9, -66 + b); ctx.lineTo(9, -66 + b); ctx.lineTo(0, -54 + b); ctx.fill();
+  label(ctx, 0, -82, `Floor ${floor} ▸ Use`, '#ffe26a', 12);
+  ctx.restore();
 }
 
 function portal(ctx: C, x: number, y: number, t: number) {

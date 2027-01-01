@@ -60,6 +60,8 @@ class Crew {
   };
   /** The host's dragon land (only on the host, while someone is in it). */
   world: DragonWorld | null = null;
+  /** The dragon land the black hole takes you to (a host takes everyone to theirs). */
+  land = 0;
   /** The host's dragon land as a guest last heard it. */
   remote: { s: Snapshot; at: number } | null = null;
 
@@ -253,7 +255,7 @@ class Crew {
       return;
     }
     if (this.landDone) return;
-    if (!this.world) this.world = new DragonWorld();
+    if (!this.world) this.world = new DragonWorld(this.land);
     const w = this.world;
     w.syncPlayers(inLand);
     for (const e of w.step(dt)) {

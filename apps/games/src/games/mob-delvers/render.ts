@@ -1,5 +1,6 @@
 // Isometric block renderer: textured cube sprites for the level, box models for characters,
 // a light map for the dungeon dark, and the minimap / full map.
+import { myLook } from '../../hub/blocky';
 import { LEVELS, type LevelDef } from './data';
 import { T, tileAt, type Level, type Prop } from './dungeon';
 import type { Game, Monster, Peer } from './game';
@@ -1035,7 +1036,7 @@ export class Renderer {
       armor: g.save.armor, melee: g.save.melee, ranged: g.save.ranged, 
     };
     if (g.dead) this.x.globalAlpha = 0.4;
-    this.drawHero(view, g);
+    this.drawHero(view, g, true);
     this.x.globalAlpha = 1;
     if (g.burnT > 0) this.flames(g.x, g.y, g.time);
   }
@@ -1107,12 +1108,13 @@ export class Renderer {
     void g;
   }
 
-  private drawHero(v: HeroView, key: object) {
+  private drawHero(v: HeroView, key: object, mine = false) {
     const x = this.x;
     const a = armorOf(v.armor);
     this.shadow(v.x, v.y, 0.3);
     const [sx, sy] = this.iso(v.x, v.y, v.rolling ? -0.1 : 0);
-    const parts = heroParts({ armor: a.color, trim: a.trim, walk: v.walk, moving: v.moving, helm: a.helm, shiny: parseKey(v.armor).lv >= 100 });
+    const { skin, hair } = mine ? myLook() : { skin: undefined, hair: undefined };
+    const parts = heroParts({ skin, hair, armor: a.color, trim: a.trim, walk: v.walk, moving: v.moving, helm: a.helm, shiny: parseKey(v.armor).lv >= 100 });
     if (v.rolling) {
       // tuck into a ball-ish block
       x.save();

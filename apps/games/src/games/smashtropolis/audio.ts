@@ -1,4 +1,5 @@
 // Made-up sound effects with Web Audio (no sound files): crashes, stomps, roars and booms. Plus one looping theme song (theme.mp3).
+import { ownMusic } from '../../hub/ownmusic';
 export type Sound =
   | 'punch' | 'stomp' | 'crash' | 'bigCrash' | 'crunch' | 'roar' | 'grow' | 'boom' | 'shoot' | 'missile'
   | 'hurt' | 'fire' | 'zap' | 'slam' | 'eat' | 'alarm' | 'win' | 'lose' | 'tap' | 'laser' | 'warn';
@@ -127,7 +128,7 @@ export function play(s: Sound) {
 // a glob, so the game still builds (silently, with no music) if the file is missing
 const themeUrl = Object.values(import.meta.glob<string>('./theme.mp3', { eager: true, query: '?url', import: 'default' }))[0];
 
-const MUSIC_VOL = 0.35;
+const MUSIC_VOL = 0.45;
 let musicBuf: Promise<AudioBuffer | null> | null = null;
 let musicSrc: AudioBufferSourceNode | null = null;
 let musicGain: GainNode | null = null;
@@ -147,6 +148,7 @@ function loadMusic() {
 
 export function startMusic() {
   musicWanted = true;
+  ownMusic(true);
   if (muted || !ctx || musicPlaying) return;
   musicPlaying = true;
   void loadMusic()?.then((buf) => {
@@ -169,6 +171,7 @@ export function startMusic() {
 
 export function stopMusic(keepWanted = false) {
   musicWanted = keepWanted;
+  if (!keepWanted) ownMusic(false);
   musicPlaying = false;
   if (musicSrc && musicGain && ctx) {
     const src = musicSrc;

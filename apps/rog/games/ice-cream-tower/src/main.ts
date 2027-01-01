@@ -1,6 +1,8 @@
+import { realize } from '../../../shared/icons';
+import { Campaign } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
-import { LIVES, Round, TIME_LIMIT, type Outcome, type Player, type Snap } from './game';
+import { LIVES, PARLOR, PARLORS, setParlor, Round, TIME_LIMIT, type Outcome, type Player, type Snap } from './game';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, unlockAudio } from './audio';
 
@@ -76,11 +78,15 @@ type Msg =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'lobby'; roster: Player[]; racing: boolean }
-  | { t: 'start'; seed: number; racers: number[] }
+  | { t: 'start'; seed: number; racers: number[]; level: number }
   | { t: 'me'; s: Snap }
   | { t: 'snap'; p: [number, ...Snap][] }
   | { t: 'done'; o: Outcome }
   | { t: 'over'; res: [number, Outcome][] };
+
+const campaign = new Campaign('ice-cream-tower', PARLORS, $('solo'));
+/** The place being played (or last played). */
+let level = 0;
 
 function msg(text: string, where: 'title-msg' | 'lobby-msg' | 'res-msg' = 'title-msg') {
   $(where).textContent = text;
@@ -94,7 +100,7 @@ $('solo').onclick = () => {
   mode = 'solo';
   myId = 0;
   roster = [{ id: 0, name: myName(), color: myColor }];
-  beginRace(Math.floor(Math.random() * 2 ** 31), [0]);
+  beginRace(Math.floor(Math.random() * 2 ** 31), [0], campaign.pick);
 };
 
 $('host').onclick = async () => {
@@ -211,8 +217,8 @@ function startHostRace() {
   if (mode !== 'host') return;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const ids = roster.map(r => r.id);
-  sendAll({ t: 'start', seed, racers: ids });
-  beginRace(seed, ids);
+  sendAll({ t: 'start', seed, racers: ids, level: campaign.pick });
+  beginRace(seed, ids, campaign.pick);
   sendLobby();
 }
 
@@ -241,7 +247,7 @@ function fromHost(m: Msg) {
       else if (!screens.lobby.hidden) showLobby(m.racing);
       break;
     case 'start':
-      if (m.racers.includes(myId)) beginRace(m.seed, m.racers);
+      if (m.racers.includes(myId)) beginRace(m.seed, m.racers, m.level);
       break;
     case 'snap':
       for (const [id, ...s] of m.p) if (id !== myId) race?.setOther(id, ...s);
@@ -254,7 +260,8 @@ function fromHost(m: Msg) {
 
 // ---- the race ----
 
-function beginRace(seed: number, ids: number[]) {
+function beginRace(seed: number, ids: number[], lv: number) {
+  level = setParlor(lv);
   race?.stop();
   racing = true;
   racers = ids.slice();
@@ -276,9 +283,9 @@ function beginRace(seed: number, ids: number[]) {
 
 function onMyOutcome(o: Outcome) {
   if (mode === 'solo') {
-    if (o.score > Number(localStorage.getItem('ict-best') || 0)) {
-      localStorage.setItem('ict-best', String(o.score));
-      localStorage.setItem('ict-best-scoops', String(o.scoops));
+    if (o.score > Number(localStorage.getItem(campaign.key('ict-best', level)) || 0)) {
+      localStorage.setItem(campaign.key('ict-best', level), String(o.score));
+      localStorage.setItem(campaign.key('ict-best-scoops', level), String(o.scoops));
     }
     setTimeout(() => finish([[0, o]]), 1400);
   } else if (mode === 'host') {
@@ -299,7 +306,7 @@ function tick() {
     sendAll({ t: 'snap', p });
   }
   $('score').textContent = String(race.score);
-  $('scoops').textContent = String(race.stack.length);
+  $('scoops').textContent = `${race.stack.length}/${PARLOR.goal}`;
   $('lives').textContent = '🍦'.repeat(Math.max(0, race.lives)) + '·'.repeat(LIVES - Math.max(0, race.lives));
   const left = race.timeLeft;
   $('clock').textContent = String(Math.ceil(left));
@@ -340,15 +347,21 @@ function finish(res: [number, Outcome][]) {
   });
   const mine = res.find(([id]) => id === myId)?.[1];
   const won = sorted.length > 1 && sorted[0]?.[0] === myId;
-  const best = Number(localStorage.getItem('ict-best') || 0);
+  const best = Number(localStorage.getItem(campaign.key('ict-best', level)) || 0);
+  // friends: the tallest tower counts for everyone
+  const through = Math.max(0, ...res.map(([, o]) => o.best)) >= PARLOR.goal;
+  const more = through && campaign.win(level);
+  $('again').textContent = more ? '🍦 Next place' : through ? '🍦 Play again' : '🍦 Try again';
   $('res-title').textContent =
-    mode === 'solo' ? (mine && mine.score >= best && mine.score > 0 ? 'New best tower! 🏆' : 'Brain freeze! 🍦') : won ? 'You won! 🏆' : 'Round over';
+    mode === 'solo' ? (through ? `${PARLOR.name} done! 🏆` : mine && mine.score >= best && mine.score > 0 ? 'New best tower! 🏆' : 'Brain freeze! 🍦') : won ? 'You won! 🏆' : 'Round over';
   msg(
     mode === 'guest'
       ? 'Waiting for the host to start the next round…'
-      : mode === 'solo' && mine
-        ? `Your tallest tower this time: ${mine.best} scoops`
-        : '',
+      : more
+        ? `Next: ${PARLORS[level + 1].name}. ${PARLORS[level + 1].note}`
+        : mine
+          ? `Your tallest tower this time: ${mine.best} scoops${through ? '' : ` of ${PARLOR.goal}`}`
+          : '',
     'res-msg',
   );
   $('again').hidden = mode === 'guest';
@@ -500,3 +513,5 @@ if (joinCode) {
     nameInput.focus();
   }
 }
+
+realize();

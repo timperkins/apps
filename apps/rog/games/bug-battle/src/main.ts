@@ -1,10 +1,14 @@
 import './style.css';
 import { sfx, isMuted, setMuted } from './audio';
-import { FEED_COST, FEED_XP, MAX_LEVEL, SPECIES, SPECIES_ORDER, champOf, gainXp, loadSave, newBug, prize, statsFor, storeSave, toCard, xpToNext, type Save, type SpeciesId } from './bugs';
+import { LEAGUE, FEED_COST, FEED_XP, MAX_LEVEL, SPECIES, SPECIES_ORDER, champOf, gainXp, loadSave, newBug, prize, statsFor, storeSave, toCard, xpToNext, type Save, type SpeciesId } from './bugs';
 import { bugPortrait, drawScene, Fx, type Camera, type View, type ViewBug } from './draw';
 import { cleanCode } from './net';
 import { hostSession, joinSession, MAX_PLAYERS, soloSession, type LobbyPlayer, type Result, type Session, type ToPlayer } from './online';
 import { ARENA_R, F_ALIVE, type FighterInfo, type Snap } from './sim';
+import { Campaign, weather } from '../../../shared/levels';
+import { realize, surfaces } from '../../../shared/icons';
+
+surfaces({ wood: ['wood', '#7a5434'], grass: ['grass'], cloth: ['cloth', '#c8424a'] });
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const params = new URLSearchParams(location.search);
@@ -53,7 +57,12 @@ function statBar(label: string, value: number, max: number): string {
   return `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (value / max) * 100)}%"></i></div><b>${value}</b></div>`;
 }
 
+let league: Campaign;
+/** The league battle being fought, or -1 against wild bugs or friends. */
+let bout = -1;
+
 function home(): void {
+  bout = -1;
   const old = session;
   session = null;
   old?.close();
@@ -76,15 +85,16 @@ function home(): void {
         <input id="bug-name" class="name-in" maxlength="14" value="${esc(b.name)}" aria-label="Bug name" />
         <div class="kind">${sp.emoji} ${sp.name} · Level ${b.level}${b.wins ? ` · 🏆 ${b.wins}` : ''}</div>
         <div class="xp"><i style="width:${maxed ? 100 : (b.xp / need) * 100}%"></i><span>${maxed ? 'Max level!' : `${b.xp} / ${need} XP`}</span></div>
-        ${statBar('❤️', st.maxHp, 700)}
-        ${statBar('💪', st.atk, 25)}
-        ${statBar('💨', st.spd, 220)}
+        ${statBar('❤️', st.maxHp, 1100)}
+        ${statBar('💪', st.atk, 36)}
+        ${statBar('💨', st.spd, 250)}
         <div class="special">⭐ <b>${sp.special}:</b> ${sp.about}</div>
       </div>
     </section>
     <div class="actions">
       <button class="btn feed" ${maxed ? 'disabled' : ''}>🍓 Feed<small>${FEED_COST} 🍬 · +${FEED_XP} XP</small></button>
       <button class="btn forage">🌿 Find food<small>Tap the crumbs</small></button>
+      <button class="btn big league">🏆 League battle<small>Win to open the next one</small></button>
       <button class="btn big solo">⚔️ Battle wild bugs<small>You vs 3 bugs. Last bug standing wins!</small></button>
       <button class="btn big friends">👥 Battle friends<small>Up to ${MAX_PLAYERS} players, each on their own phone</small></button>
     </div>
@@ -146,6 +156,8 @@ function home(): void {
     home();
   });
   on('.forage', forage);
+  league = new Campaign('bug-battle', LEAGUE, el('.league'));
+  on('.league', () => startSolo(league.pick));
   on('.solo', () => startSolo());
   on('.friends', friends);
 }
@@ -351,11 +363,13 @@ function enterSession(s: Session, solo = false): void {
     const arena = s.host!;
     arena.bots = 3;
     arena.botSkill = Math.min(0.9, 0.3 + save.best * 0.08);
+    arena.bout = LEAGUE[bout] ?? null;
     arena.start();
   }
 }
 
-function startSolo(): void {
+function startSolo(n = -1): void {
+  bout = n;
   enterSession(soloSession(), true);
 }
 
@@ -705,6 +719,7 @@ function battle(solo: boolean): void {
     cam.y = lerp(cam.y, target.y, k);
     cam.scale = lerp(cam.scale, target.scale, k);
     drawScene(c, w, h, v, cam, fx, me, now / 1000);
+    if (bout >= 0) weather(c, w, h, now / 1000, LEAGUE[bout].mood, cam.x * cam.scale, 0.7);
 
     // HUD.
     const left = v.bugs.filter((b) => b.flags & F_ALIVE).length;
@@ -746,14 +761,20 @@ function awardPrize(results: Result[], solo: boolean): string {
   if (!mineR) return `<h2>${esc(results[0]?.name ?? 'Nobody')} wins!</h2>`;
   const bug = champOf(save);
   const p = prize(mineR.place, results.length, mineR.kos);
+  let next = '';
+  if (bout >= 0 && mineR.place === 1) {
+    const first = Number(localStorage.getItem('bug-battle-levels') || 0) <= bout;
+    if (first) p.sugar += LEAGUE[bout].sugar;
+    next = league.win(bout) ? `<p class="lead">Next: ${LEAGUE[bout + 1].name}. ${LEAGUE[bout + 1].note}</p>` : '<p class="lead">You are the champion of the Bug League! 👑</p>';
+  }
   save.sugar += p.sugar;
   const ups = gainXp(bug, p.xp);
   if (mineR.place === 1) {
     bug.wins++;
-    if (solo) save.best++;
+    if (solo && bout < 0) save.best++;
     setTimeout(sfx.win, 900);
   } else {
-    if (solo) save.best = Math.max(0, save.best - 1);
+    if (solo && bout < 0) save.best = Math.max(0, save.best - 1);
     setTimeout(sfx.lose, 900);
   }
   persist();
@@ -761,7 +782,8 @@ function awardPrize(results: Result[], solo: boolean): string {
   return `
     <h2>${mineR.place === 1 ? `${esc(bug.name)} wins! 🏆` : `You came ${placeText(mineR.place)}`}</h2>
     <p class="lead">+${p.sugar} 🍬 · +${p.xp} XP${mineR.kos ? ` · ${mineR.kos} knockout${mineR.kos > 1 ? 's' : ''}` : ''}</p>
-    ${ups ? `<p class="lead level-up">⬆️ ${esc(bug.name)} is now level ${bug.level}!</p>` : ''}`;
+    ${ups ? `<p class="lead level-up">⬆️ ${esc(bug.name)} is now level ${bug.level}!</p>` : ''}
+    ${next}`;
 }
 
 function showResults(over: HTMLElement, results: Result[], solo: boolean, prizeHtml: string): void {
@@ -775,12 +797,12 @@ function showResults(over: HTMLElement, results: Result[], solo: boolean, prizeH
       <ol class="places">${rows}</ol>
       ${
         solo
-          ? `<button class="btn big again">⚔️ Battle again</button><button class="btn home-btn">🏠 My bugs</button>`
+          ? `<button class="btn big again">${bout < 0 ? '⚔️ Battle again' : league.pick > bout ? '🏆 Next battle' : '🏆 Fight again'}</button><button class="btn home-btn">🏠 My bugs</button>`
           : `<button class="btn big lobby-btn">${host ? '🏟️ Back to the arena' : '👍 OK'}</button>`
       }
     </div>`;
   over.hidden = false;
-  on('.again', () => startSolo());
+  on('.again', () => startSolo(bout < 0 ? -1 : league.pick));
   on('.home-btn', home);
   on('.lobby-btn', () => {
     // Send your bug's new level to the arena.
@@ -793,3 +815,6 @@ function showResults(over: HTMLElement, results: Result[], solo: boolean, prizeH
 if (params.has('test')) (window as unknown as { bugBattle: unknown }).bugBattle = { save: () => save, setSave: (s: Save) => ((save = s), persist(), home()) };
 if (params.get('join')) friends();
 else home();
+
+// every emoji on the page becomes a painting
+realize();

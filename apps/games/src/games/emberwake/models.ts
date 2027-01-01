@@ -77,19 +77,135 @@ export function buildEnemy(kind: number): ERig {
       body.add(arm); arms.push(arm);
     }
   }
+  if (kind >= 6) buildMore(kind, body, head, arms, dark, darker);
   body.add(head);
   // smoke drifting off them
-  for (let i = 0; i < (kind === 2 ? 5 : 3); i++) {
+  for (let i = 0; i < (kind >= 9 ? 10 : kind === 2 ? 5 : 3); i++) {
     const w = mesh(new THREE.SphereGeometry(0.15 + Math.random() * 0.1, 6, 5), smokeMat, 0, 0, 0, false);
     root.add(w); wisps.push(w);
   }
   return { root, body, arms, head, wisps, kind, phase: Math.random() * 10 };
 }
 
-export function animateEnemy(r: ERig, t: number, speed: number, atk: number) {
+/** The later shadows (hound, moth, mender) and the three great beasts (stag, toad, owl). `arms` are what moves: legs or wings. */
+function buildMore(kind: number, body: THREE.Group, head: THREE.Group, arms: THREE.Group[], dark: THREE.Material, darker: THREE.Material) {
+  const limb = (x: number, y: number, z: number, ...parts: THREE.Mesh[]) => { const g = new THREE.Group(); g.position.set(x, y, z); g.add(...parts); body.add(g); arms.push(g); return g; };
+  const eyes = (r: number, x: number, y: number, z: number, m: THREE.Material = EYE) => { for (const s of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(r, 10, 8), m, s * x, y, z, false)); };
+  const wing = (s: number, w: number, h: number, m: THREE.Material) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0); sh.quadraticCurveTo(s * w * 0.5, h * 0.9, s * w, h * 0.45); sh.lineTo(s * w * 0.8, -h * 0.1); sh.lineTo(s * w * 0.62, -h * 0.5); sh.lineTo(s * w * 0.42, -h * 0.3); sh.lineTo(s * w * 0.22, -h * 0.65); sh.lineTo(0, -h * 0.3);
+    return mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), m);
+  };
+  if (kind === 6) {
+    // Gloom Hound: low, long and fast
+    body.add(mesh(new THREE.CapsuleGeometry(0.26, 0.7, 6, 12).rotateX(Math.PI / 2), dark, 0, 0.68, 0));
+    body.add(mesh(new THREE.ConeGeometry(0.1, 0.7, 6).rotateX(-2), dark, 0, 0.85, -0.75));
+    for (let i = 0; i < 4; i++) body.add(mesh(new THREE.ConeGeometry(0.07, 0.24, 5), darker, 0, 0.98, 0.3 - i * 0.2));
+    head.position.set(0, 0.88, 0.62);
+    head.add(mesh(new THREE.SphereGeometry(0.23, 12, 10), dark));
+    head.add(mesh(new THREE.BoxGeometry(0.2, 0.16, 0.36), dark, 0, -0.06, 0.24));
+    for (const s of [-1, 1]) head.add(mesh(new THREE.ConeGeometry(0.08, 0.28, 5), dark, s * 0.13, 0.24, -0.04));
+    eyes(0.05, 0.1, 0.05, 0.19);
+    for (const [x, z] of [[-0.18, 0.36], [0.18, 0.36], [-0.18, -0.36], [0.18, -0.36]]) limb(x, 0.55, z, mesh(new THREE.CapsuleGeometry(0.07, 0.4, 4, 8).translate(0, -0.26, 0), dark));
+  } else if (kind === 7) {
+    // Dusk Moth: soft wings with glowing eye spots
+    const w = toon({ color: '#5a3a7a', emissive: '#6a3aa8', emissiveIntensity: 0.5, side: THREE.DoubleSide });
+    body.add(mesh(new THREE.CapsuleGeometry(0.16, 0.5, 6, 10).rotateX(1.2), dark, 0, 0.7, 0));
+    head.position.set(0, 0.86, 0.34);
+    head.add(mesh(new THREE.SphereGeometry(0.17, 12, 10), dark));
+    for (const s of [-1, 1]) head.add(mesh(new THREE.ConeGeometry(0.025, 0.45, 4).rotateZ(-s * 0.6).translate(s * 0.14, 0.26, 0.05), darker));
+    eyes(0.07, 0.09, 0.02, 0.12, glow('#ffb0e8'));
+    for (const s of [-1, 1]) limb(s * 0.1, 0.78, 0, wing(s, 1.15, 0.95, w), mesh(new THREE.CircleGeometry(0.17, 12).rotateX(-Math.PI / 2), glow('#ff9ae0'), s * 0.68, 0.03, -0.1, false));
+  } else if (kind === 8) {
+    // Mender: a hunched healer with a bell of green light
+    body.add(mesh(new THREE.ConeGeometry(0.5, 1.5, 12), dark, 0, 0.75, 0));
+    body.add(mesh(new THREE.TorusGeometry(0.36, 0.07, 6, 16).rotateX(Math.PI / 2), toon({ color: '#4a7a5a', emissive: '#3aa86a', emissiveIntensity: 0.6 }), 0, 1.12, 0));
+    head.position.set(0, 1.55, 0.12);
+    head.add(mesh(new THREE.SphereGeometry(0.27, 14, 10), dark));
+    head.add(mesh(new THREE.ConeGeometry(0.36, 0.5, 12), darker, 0, 0.2, -0.04));
+    eyes(0.05, 0.1, -0.02, 0.24, glow('#a8ffc0'));
+    limb(0.42, 1.25, 0.1, mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.7, 6), darker, 0, -0.1, 0.35), mesh(new THREE.ConeGeometry(0.2, 0.3, 10), glow('#8affb0'), 0, 0.72, 0.35, false));
+  } else if (kind === 9) {
+    // the Umbral Stag
+    const horn = toon({ color: '#d8cfe8', emissive: '#8a5ad8', emissiveIntensity: 0.5 });
+    body.add(mesh(new THREE.CapsuleGeometry(0.95, 2.1, 8, 16).rotateX(Math.PI / 2), dark, 0, 2.7, -0.2));
+    body.add(mesh(new THREE.SphereGeometry(1.1, 14, 12), dark, 0, 2.95, 0.95));
+    body.add(mesh(new THREE.CapsuleGeometry(0.5, 1.3, 6, 12).rotateX(0.55), dark, 0, 3.8, 1.75));
+    body.add(mesh(new THREE.ConeGeometry(0.28, 0.9, 6).rotateX(-2.2), darker, 0, 3.2, -1.9));
+    for (let i = 0; i < 6; i++) body.add(mesh(new THREE.OctahedronGeometry(0.3, 0).scale(0.7, 1.5, 0.7), toon({ color: '#3a2058', emissive: '#9a4ae8', emissiveIntensity: 0.8 }), (i % 2 ? 0.45 : -0.45), 3.75 - i * 0.04, 0.9 - i * 0.45));
+    head.position.set(0, 4.75, 2.25);
+    head.add(mesh(new THREE.SphereGeometry(0.5, 14, 12).scale(0.85, 1, 1.05), dark));
+    head.add(mesh(new THREE.CapsuleGeometry(0.27, 0.6, 6, 10).rotateX(1.35), dark, 0, -0.2, 0.6));
+    eyes(0.11, 0.33, 0.1, 0.3, glow('#ffd0ff'));
+    for (const s of [-1, 1]) {
+      head.add(mesh(new THREE.ConeGeometry(0.15, 0.6, 6).rotateZ(-s * 1.2), dark, s * 0.62, 0.28, -0.1));
+      const tine = (x: number, y: number, l: number, tilt: number, z = 0) => head.add(mesh(new THREE.ConeGeometry(0.1, l, 6).translate(0, l / 2, 0).rotateZ(-s * tilt).rotateX(z), horn, s * x, y, 0));
+      tine(0.25, 0.4, 1.5, 0.75); tine(0.95, 1.1, 1.5, 0.15); tine(1.05, 1.15, 1.2, 1.1); tine(0.6, 0.8, 0.9, -0.2, 0.5); tine(1.1, 1.9, 0.8, 0.9);
+      for (const z of [1.1, -1.3]) limb(s * 0.55, 2.3, z, mesh(new THREE.CapsuleGeometry(0.22, 1.7, 5, 8).translate(0, -1.05, 0), dark), mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.3, 8), darker, 0, -2.13, 0.03));
+    }
+  } else if (kind === 10) {
+    // the Mire Toad
+    const belly = toon({ color: '#5a6a4a', emissive: '#3a5a2a', emissiveIntensity: 0.4 });
+    body.add(mesh(new THREE.SphereGeometry(2.1, 20, 16).scale(1.1, 0.85, 1.15), dark, 0, 1.75, -0.2));
+    body.add(mesh(new THREE.SphereGeometry(1.75, 18, 14).scale(1.05, 0.75, 1), belly, 0, 1.35, 0.55));
+    for (let i = 0; i < 11; i++) { const a = i * 2.4, q = 0.5 + (i % 4) * 0.33; body.add(mesh(new THREE.SphereGeometry(0.22 + (i % 3) * 0.08, 8, 6), i % 3 ? darker : glow('#a8ff7a'), Math.sin(a) * q * 1.3, 3.35 - q * q * 0.42, -0.4 + Math.cos(a) * q * 1.2, false)); }
+    head.position.set(0, 2.7, 1.35);
+    head.add(mesh(new THREE.SphereGeometry(1.15, 16, 12).scale(1.35, 0.7, 1), dark));
+    head.add(mesh(new THREE.TorusGeometry(1.1, 0.08, 6, 20, Math.PI).rotateX(Math.PI / 2 + 0.1).scale(1.25, 1, 0.95), glow('#1a0a24'), 0, -0.15, 0.12, false));
+    for (const s of [-1, 1]) {
+      head.add(mesh(new THREE.SphereGeometry(0.45, 12, 10), dark, s * 0.85, 0.7, 0.15));
+      head.add(mesh(new THREE.SphereGeometry(0.3, 12, 10), glow('#e8ff8a'), s * 0.9, 0.78, 0.38, false));
+      head.add(mesh(new THREE.BoxGeometry(0.36, 0.1, 0.1), glow('#1a0a24'), s * 0.92, 0.78, 0.66, false));
+      limb(s * 1.7, 1.5, 1, mesh(new THREE.CapsuleGeometry(0.35, 0.9, 6, 8).translate(0, -0.7, 0.2), dark), mesh(new THREE.SphereGeometry(0.5, 10, 8).scale(1.2, 0.4, 1.4), dark, 0, -1.3, 0.55));
+      limb(s * 1.9, 1.5, -1.1, mesh(new THREE.SphereGeometry(0.9, 12, 10).scale(0.8, 1, 1.3), dark, 0, -0.2, 0), mesh(new THREE.SphereGeometry(0.6, 10, 8).scale(1.1, 0.35, 1.6), dark, 0.1 * s, -1.3, 0.5));
+    }
+  } else {
+    // the Ash Owl
+    const f1 = toon({ color: '#4a4458', emissive: '#5a4a8a', emissiveIntensity: 0.45, side: THREE.DoubleSide }), f2 = toon({ color: '#8a8498', emissive: '#4a3a6a', emissiveIntensity: 0.4 });
+    body.add(mesh(new THREE.SphereGeometry(1.35, 18, 14).scale(0.95, 1.25, 0.9), dark, 0, 2, 0));
+    for (let i = 0; i < 12; i++) body.add(mesh(new THREE.ConeGeometry(0.2, 0.45, 5).rotateX(Math.PI - 0.35), f2, -0.6 + (i % 4) * 0.4, 2.7 - Math.floor(i / 4) * 0.5, 1.12, false));
+    body.add(mesh(new THREE.ConeGeometry(0.7, 1.4, 5).rotateX(-2.3).scale(1.3, 1, 1), f1, 0, 0.9, -1.1));
+    head.position.set(0, 3.8, 0.2);
+    head.add(mesh(new THREE.SphereGeometry(1.05, 18, 14).scale(1.1, 0.95, 0.95), dark));
+    for (const s of [-1, 1]) {
+      head.add(mesh(new THREE.CircleGeometry(0.52, 20), f2, s * 0.45, 0.05, 0.98, false));
+      head.add(mesh(new THREE.SphereGeometry(0.33, 14, 10).scale(1, 1, 0.45), glow('#ffb84a'), s * 0.45, 0.05, 1.02, false));
+      head.add(mesh(new THREE.SphereGeometry(0.14, 10, 8).scale(1, 1, 0.4), glow('#1a0a14'), s * 0.45, 0.05, 1.16, false));
+      head.add(mesh(new THREE.ConeGeometry(0.22, 0.9, 5).rotateZ(-s * 0.5), dark, s * 0.75, 0.95, 0));
+      limb(s * 1.1, 2.6, 0, wing(s, 4.4, 2.6, f1));
+      body.add(mesh(new THREE.ConeGeometry(0.13, 0.5, 5).rotateX(2.6), glow('#ffb84a'), s * 0.45, 0.5, 0.35, false));
+    }
+    head.add(mesh(new THREE.ConeGeometry(0.16, 0.45, 6).rotateX(2.4), glow('#ffb84a'), 0, -0.25, 1.05, false));
+  }
+}
+
+function animateMore(r: ERig, t: number, p: number, walk: number, atk: number, asleep: boolean, dizzy: boolean) {
+  const k = r.kind, wings = k === 7 || k === 11;
+  r.head.rotation.set(asleep ? 0.6 : 0, 0, dizzy ? Math.sin(t * 7) * 0.35 : 0);
+  r.body.rotation.set(0, 0, 0);
+  if (wings) {
+    const flap = k === 7 ? Math.sin(t * 16 + r.phase) * 0.8 : asleep || dizzy ? -1 : Math.sin(t * 5) * 0.55;
+    r.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (flap + 0.1); });
+    r.body.position.y = asleep || dizzy ? 0 : Math.sin(t * 5) * (k === 7 ? 0.08 : -0.25);
+    r.body.rotation.x = atk * 0.7;
+  } else if (k === 8) {
+    r.body.position.y = 0.1 + Math.sin(t * 2 + r.phase) * 0.06;
+    r.arms[0].rotation.x = -atk * 0.7;
+  } else {
+    const deep = k === 6 ? 0.9 : k === 9 ? 0.6 : 0.25;
+    r.arms.forEach((a, i) => { a.rotation.x = Math.sin(p * (k === 6 ? 2.2 : 1.1) + (i === 1 || i === 2 ? Math.PI : 0)) * deep * walk; });
+    r.body.position.y = asleep ? (k === 9 ? -1.2 : -0.3) : Math.abs(Math.sin(p * 1.1)) * (k === 6 ? 0.1 : 0.18) * walk;
+    if (asleep && k === 9) r.arms.forEach((a) => { a.rotation.x = 1.25; });
+    r.body.rotation.x = k === 9 ? walk * 0.12 + atk * 0.2 : k === 6 ? atk * 0.4 : 0;
+    r.body.scale.y = k === 10 ? 1 + Math.sin(t * (asleep ? 1.2 : 3)) * 0.03 : 1;
+  }
+}
+
+export function animateEnemy(r: ERig, t: number, speed: number, atk: number, asleep = false, dizzy = false) {
   const p = t * 6 + r.phase;
   const walk = Math.min(1, speed / 2);
-  if (r.kind === 1) {
+  if (r.kind >= 6) animateMore(r, t, p, walk, atk, asleep, dizzy);
+  else if (r.kind === 1) {
     r.body.position.y = 0.25 + Math.sin(t * 2 + r.phase) * 0.12;
     r.arms[0].rotation.x = -1.3 - atk * 0.3;
   } else {
@@ -98,9 +214,9 @@ export function animateEnemy(r: ERig, t: number, speed: number, atk: number) {
     r.arms.forEach((a, i) => { a.rotation.x = -0.5 + Math.sin(p + i * Math.PI) * 0.6 * walk - atk * 1.6; });
   }
   r.wisps.forEach((w, i) => {
-    const k = (t * 0.6 + i / r.wisps.length + r.phase) % 1;
-    w.position.set(Math.sin(i * 2.4 + r.phase) * 0.35, 0.3 + k * 2.2 * (r.kind === 2 ? 1.2 : 1), Math.cos(i * 2.4 + r.phase) * 0.35 - 0.2);
-    w.scale.setScalar(1 - k * 0.8);
+    const k = (t * 0.6 + i / r.wisps.length + r.phase) % 1, big = r.kind >= 9 ? 4 : 1;
+    w.position.set(Math.sin(i * 2.4 + r.phase) * 0.35 * big, 0.3 + k * (r.kind >= 9 ? 5 : r.kind >= 6 ? 1.3 : 2.2 * (r.kind === 2 ? 1.2 : 1)), Math.cos(i * 2.4 + r.phase) * 0.35 * big - 0.2);
+    w.scale.setScalar((1 - k * 0.8) * (big > 1 ? 2.4 : 1));
   });
 }
 
@@ -442,4 +558,24 @@ export function buildHeart(domeR: number): { g: THREE.Group; crystal: THREE.Grou
   dome.scale.y = 0.45;
   g.add(dome);
   return { g, crystal };
+}
+
+/** A fallen star, a lost little light, and one wind ring. */
+export function buildStar(): THREE.Group {
+  const g = new THREE.Group(), gold = glow('#fff0a0');
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, q = i % 2 ? 0.55 : 1.25; if (i) shape.lineTo(Math.sin(a) * q, Math.cos(a) * q); else shape.moveTo(0, q); }
+  g.add(mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 2 }).translate(0, 0, -0.18), gold, 0, 0, 0, false));
+  g.add(mesh(new THREE.SphereGeometry(1.9, 14, 10), glow('#ffd060', 0.22), 0, 0, 0, false));
+  return g;
+}
+export function buildLostLight(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.SphereGeometry(0.22, 14, 10), glow('#fff8d0'), 0, 0, 0, false));
+  g.add(mesh(new THREE.SphereGeometry(0.55, 14, 10), glow('#ffd77a', 0.3), 0, 0, 0, false));
+  for (const s of [-1, 1]) { g.add(mesh(new THREE.SphereGeometry(0.035, 6, 6), glow('#3a2010'), s * 0.08, 0.03, 0.2, false)); g.add(mesh(new THREE.CircleGeometry(0.2, 10).scale(0.6, 1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), s * 0.28, 0.12, -0.05, false)); }
+  return g;
+}
+export function buildRing(r: number): THREE.Mesh {
+  return mesh(new THREE.TorusGeometry(r, 0.16, 8, 36), new THREE.MeshBasicMaterial({ color: '#8ae8ff', transparent: true, opacity: 0.85 }), 0, 0, 0, false);
 }

@@ -110,3 +110,16 @@
 .pt-colors .pt-default.on { border-color: #ffd23f; color: #ffd23f; }
 .pt-bgs .pt-choice span.pt-bgprev { width: 70px; height: 44px; border-radius: 10px; display: block; box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
 .pt-tip { color: #c8b8ff; font-size: 13px; margin: 6px 0; }
+
+/* Tim: "it adds a text bar (tiny) on top left corner of the screen" (joined from the 32123 list) */
+.pt-chat { position: fixed; top: 4px; left: 4px; z-index: 2147482000; width: 150px; font: 600 12px system-ui, sans-serif; pointer-events: none; }
+.pt-chat form { pointer-events: auto; }
+.pt-chat input { width: 100%; box-sizing: border-box; height: 22px; padding: 2px 8px; font: inherit; font-size: 12px; color: #fff;
+  background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.35); border-radius: 99px; outline: none; }
+.pt-chat input:focus { background: rgba(0,0,0,.75); border-color: #ffd166; width: 220px; }
+.pt-chat input::placeholder { color: rgba(255,255,255,.8); }
+.pt-chat-lines { display: grid; gap: 2px; margin-top: 3px; width: 240px; }
+.pt-chat-line { color: #fff; background: rgba(0,0,0,.55); border-radius: 8px; padding: 2px 7px; width: fit-content; max-width: 100%;
+  overflow-wrap: anywhere; animation: pt-chat-in .2s ease-out; }
+.pt-chat-line b { color: #ffd166; }
+@keyframes pt-chat-in { from { opacity: 0; transform: translateY(-4px); } }

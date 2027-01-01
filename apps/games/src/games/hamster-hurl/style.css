@@ -44,3 +44,6 @@
 .hh-flap b { font-size: 17px; font-weight: 900; }
 .hh-flap small { font-size: 10px; font-weight: 700; opacity: .9; }
 .hh-flap.on { transform: translateY(4px); box-shadow: 0 1px 0 #2a6aa8; background: rgba(60,130,210,.95); }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.hh-throw { position: sticky; bottom: -14px; z-index: 2; padding: 6px 0 8px; margin: 0 -18px; background: linear-gradient(transparent, #fff8e6 30%); }

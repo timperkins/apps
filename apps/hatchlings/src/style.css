@@ -1,8 +1,8 @@
 :root {
-  --bg: #2a1f4a;
-  --panel: #3a2d63;
+  --bg: #1f2a20;
+  --panel: #5a4630;
   --ink: #fff8ee;
-  --muted: #cbbfe8;
+  --muted: #e0d4bc;
   --accent: #ffcf33;
   --good: #4fd16b;
   --bad: #ff6b6b;
@@ -519,3 +519,53 @@ canvas.park-stage {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Real materials, lit from above. */
+:root {
+  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
+  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
+  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+}
+html, body { background: none; }
+html { min-height: 100%; background: #16201a; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 0, rgba(255, 236, 190, 0.22), rgba(6, 14, 8, 0.72) 75%), var(--m-cloth) 0 0 / 140px; }
+.logo { color: #f0d9a4; text-shadow: 0 1px 0 #fff6d8, 0 2px 0 #a07a40, 0 4px 0 #5a3c18, 0 8px 12px rgba(0, 0, 0, 0.7); }
+button { background: var(--lit), var(--m-wood) 0 0 / 180px 90px; border: 0; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; }
+button.primary { background: linear-gradient(#ffe08a, #dda228 50%, #9a6408); box-shadow: var(--rim); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); }
+button.danger { background: linear-gradient(#b8504a, #7a2220 50%, #4a0e0e); }
+button.ghost { background: rgba(0, 0, 0, 0.25); }
+button:active:not(:disabled) { box-shadow: var(--sunk); }
+.actions button.hot { background: var(--lit), linear-gradient(#a8442a99, #7a240e99), var(--m-wood) 0 0 / 180px 90px; }
+.foods button, .egg-pick { background: var(--lit), var(--m-paper) 0 0 / 160px; color: #33261a; text-shadow: none; }
+.foods small, .egg-pick .egg-hint { color: #6a5842; }
+.foods em { color: #8a4a08; font-weight: 700; }
+canvas.stage { border-radius: 10px; border: 7px solid #6a4726; box-shadow: var(--rim), 0 0 0 1px #2c1a0a, 0 10px 22px rgba(0, 0, 0, 0.5); }
+.egg-pick canvas { background: none; }
+.bar { background: #17130e; box-shadow: var(--sunk); }
+.bar i { background-image: linear-gradient(rgba(255, 255, 255, 0.55), transparent 45%, rgba(0, 0, 0, 0.4)); }
+.sheet { background: linear-gradient(rgba(255, 240, 210, 0.12), rgba(0, 0, 0, 0.35)), var(--m-wood) 0 0 / 420px 210px; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; }
+.sheet .foods button, .sheet .foods button * { text-shadow: none; }
+.coins, .hp-card, .players li, .warn { background: rgba(10, 8, 4, 0.5); box-shadow: var(--sunk); }
+input { background: #efe4cc; color: #2c2014; border: 0; box-shadow: var(--sunk); }
+.timing { background: #17130e; box-shadow: var(--sunk); }
+.timing .zone { background: linear-gradient(#8fdc8a, #3a9a44 50%, #1f6a2c); }
+.timing .marker { background: linear-gradient(90deg, #888, #fff, #777); }
+.moves button.el-ember { background: linear-gradient(#e0764a, #a8381a 50%, #6a1a06); }
+.moves button.el-leaf { background: linear-gradient(#8ab858, #4a7a2c 50%, #274a12); }
+.moves button.el-zap { background: linear-gradient(#e8c850, #a87e14 50%, #6a4a04); }
+.moves button.el-splash { background: linear-gradient(#6ab0da, #2a6a9c 50%, #123c60); }
+
+/* The adventure map and the nest. */
+.lands { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; padding: 4px 2px 20px; }
+.land { padding: 10px 12px 12px; border-radius: 12px; background: var(--lit), var(--m-wood) 0 0 / 240px 120px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); }
+.land h3 { margin: 0 0 8px; font-size: 18px; text-shadow: 0 1px 3px #000; }
+.land.shut { filter: grayscale(0.7) brightness(0.7); }
+.fights { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.fights button { min-width: 0; padding: 8px 0; font-size: 18px; font-weight: 800; line-height: 1.2; }
+.fights button small { display: block; font-size: 12px; font-weight: 600; opacity: 0.85; }
+.fights .done { filter: sepia(0.5) hue-rotate(50deg) brightness(0.92); }
+.fights .next { outline: 3px solid #ffd84a; animation: nextup 0.8s ease-in-out infinite alternate; }
+@keyframes nextup { to { filter: brightness(1.25); } }
+.foe { display: block; width: 100%; height: 170px; border-radius: 10px; }
+.nest canvas { width: 100%; height: 84px; }
+.nest .on { outline: 3px solid #ffd84a; }

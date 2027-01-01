@@ -100,3 +100,6 @@
 .rp-item .rp-ore { width: 18px; height: 18px; }
 .rp-ico svg { width: 28px; height: 28px; display: block; }
 .rp-ico, .rp-emo { font-style: normal; font-size: 22px; width: 28px; text-align: center; flex: none; }
+
+/* Phones: nothing covers anything else, and nothing is off the screen. */
+.rp-keys { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); max-width: min(600px, 100%); box-sizing: border-box; }

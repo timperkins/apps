@@ -364,7 +364,8 @@ export function runBattle(root: HTMLElement, setup: BattleSetup, save: SaveData,
     const xp = Math.max(1, Math.floor(((sp.xp * foe.mon.lvl) / 6) * (trainer ? 1.5 : 1)));
     for (const m of save.party) {
       if (m.hp <= 0) continue;
-      const share = fought.has(m) ? xp : Math.ceil(xp / 2);
+      // fighting something stronger teaches a lot, so catching up takes fewer battles
+      const share = Math.ceil((fought.has(m) ? xp : xp / 2) * (m.lvl < foe.mon.lvl ? 1.7 : 1.25));
       await giveXp(m, share, m === me.mon);
     }
     if (save.party.some((m) => m !== me.mon && m.hp > 0)) await say('Your other Jarlings got some XP too!');

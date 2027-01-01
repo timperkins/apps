@@ -1,5 +1,5 @@
 import type { Game, Hero, Person, Vehicle } from './game';
-import { inRect } from './game';
+import { inRect, LAND_TIME } from './game';
 import { TH, TW, ZH, toScreen } from './iso';
 import { GameMap, PALETTE, ROAD_BASES, T, isTall } from './map';
 
@@ -620,7 +620,66 @@ function drawVehicle(ctx: Ctx, v: Vehicle, g: Game, time: number) {
 
 const DISGUISE_SUIT: Record<string, string> = { tophat: '#263238', cowboy: '#8d6e63', cap: '#1565c0', clown: '#ffeb3b', mustache: '#6d4c41' };
 
+/** Players push off, tuck and land when they jump; everyone else is drawn as they are. */
 function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
+  if (p.kind !== 'player' || p.ko > 0 || (p.air <= 0 && p.land <= 0)) return drawBody(ctx, p, g, time);
+  const s = toScreen(p.x, p.y, p.z);
+  let wide = 1;
+  let tall = 1;
+  let lean = 0;
+  if (p.air > 0) {
+    // stretch out on the way up and lean into the jump
+    const k = Math.max(0, 1 - p.air / 0.22);
+    wide = 1 - k * 0.14;
+    tall = 1 + k * 0.16;
+    const dir = toScreen(p.fx, p.fy).sx / TW;
+    lean = p.moving ? dir * 0.3 * Math.max(-0.4, Math.min(1, p.vz / 4)) : 0;
+  } else {
+    // knees bend, then you stand back up
+    const k = Math.sin(Math.min(1, p.land / LAND_TIME) * Math.PI * 0.5);
+    wide = 1 + k * 0.22;
+    tall = 1 - k * 0.3;
+  }
+  ctx.save();
+  ctx.translate(s.sx, s.sy);
+  ctx.rotate(lean);
+  ctx.scale(wide, tall);
+  ctx.translate(-s.sx, -s.sy);
+  drawBody(ctx, p, g, time);
+  ctx.restore();
+}
+
+/** The legs in the air: they push off the ground, tuck up, then reach down for the landing. */
+function drawJumpLegs(ctx: Ctx, p: Person, x: number, top: number, side: number, up: number, trousers: string, shorts: boolean) {
+  const push = Math.max(0, 1 - p.air / 0.12);
+  const tuck = (1 - push) * Math.max(0, Math.min(1, 1 - (Math.abs(p.vz) - 1.2) / 4.2));
+  const leg = (hipX: number, footX: number, footY: number, kneeX: number, kneeY: number) => {
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = trousers;
+    ctx.beginPath();
+    ctx.moveTo(hipX, top - 10);
+    ctx.lineTo(kneeX, kneeY);
+    ctx.stroke();
+    ctx.strokeStyle = shorts ? p.skin : trousers;
+    ctx.beginPath();
+    ctx.moveTo(kneeX, kneeY);
+    ctx.lineTo(footX, footY - 2);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.fillStyle = '#2b2b2b';
+    ctx.fillRect(footX - 3.5, footY - 2, 7, 3);
+  };
+  // while pushing off, the feet are still (nearly) on the ground
+  const down = top + push * Math.min(7, up);
+  const run = p.moving ? 1 : 0.35;
+  // front knee comes up, the back leg trails behind
+  leg(x + 3 * side, x + side * (3 + 5 * tuck * run), down - 5 * tuck, x + side * (3.5 + 5 * tuck), down - 5 - 5 * tuck);
+  leg(x - 3 * side, x - side * (3 + 8 * tuck * run), down - 4 * tuck, x - side * (3.5 + 1.5 * tuck), down - 5 + tuck);
+}
+
+function drawBody(ctx: Ctx, p: Person, g: Game, time: number) {
   const ground = toScreen(p.x, p.y, p.kind === 'player' ? (g.vehicle ? p.z : g.ground) : p.onShip ? p.z : 0);
   const s = toScreen(p.x, p.y, p.z);
   const isPlayer = p.kind === 'player';
@@ -628,7 +687,10 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   const carried = g.isCarried(p);
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
-  ctx.ellipse(ground.sx, ground.sy, 10, 5, 0, 0, Math.PI * 2);
+  // the shadow stays on the ground and shrinks as you go up
+  const up = isPlayer && p.air > 0 ? Math.max(0, ground.sy - s.sy) : 0;
+  const shadow = 1 - Math.min(0.5, up / 80);
+  ctx.ellipse(ground.sx, ground.sy, 10 * shadow, 5 * shadow, 0, 0, Math.PI * 2);
   ctx.fill();
   const flash = p.hit > 0 && Math.floor(p.hit * 30) % 2 === 0;
   // cop gear from the cop job: a normal t-shirt, navy green glasses and hat, no mask.
@@ -664,21 +726,26 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
 
   const sw = p.moving ? Math.sin(p.walk * 2) * 3 : 0;
   const top = s.sy;
+  const jumping = isPlayer && p.air > 0;
+  const facing = toScreen(p.fx, p.fy).sx < 0 ? -1 : 1;
   // legs
-  ctx.fillStyle = p.pants;
-  ctx.fillRect(s.sx - 6, top - 10 + Math.max(0, sw * 0.3), 5, 10 - Math.max(0, sw * 0.3));
-  ctx.fillRect(s.sx + 1, top - 10 + Math.max(0, -sw * 0.3), 5, 10 - Math.max(0, -sw * 0.3));
-  if (copSuit) {
-    // navy shorts over bare knees
-    ctx.fillStyle = p.skin;
-    ctx.fillRect(s.sx - 6, top - 5 + Math.max(0, sw * 0.3), 5, 4);
-    ctx.fillRect(s.sx + 1, top - 5 + Math.max(0, -sw * 0.3), 5, 4);
-    ctx.fillStyle = '#1b2f5e';
-    ctx.fillRect(s.sx - 7, top - 11, 14, 6);
+  if (jumping) drawJumpLegs(ctx, p, s.sx, top, facing, up, copSuit ? '#1b2f5e' : p.pants, copSuit);
+  else {
+    ctx.fillStyle = p.pants;
+    ctx.fillRect(s.sx - 6, top - 10 + Math.max(0, sw * 0.3), 5, 10 - Math.max(0, sw * 0.3));
+    ctx.fillRect(s.sx + 1, top - 10 + Math.max(0, -sw * 0.3), 5, 10 - Math.max(0, -sw * 0.3));
+    if (copSuit) {
+      // navy shorts over bare knees
+      ctx.fillStyle = p.skin;
+      ctx.fillRect(s.sx - 6, top - 5 + Math.max(0, sw * 0.3), 5, 4);
+      ctx.fillRect(s.sx + 1, top - 5 + Math.max(0, -sw * 0.3), 5, 4);
+      ctx.fillStyle = '#1b2f5e';
+      ctx.fillRect(s.sx - 7, top - 11, 14, 6);
+    }
+    ctx.fillStyle = '#2b2b2b';
+    ctx.fillRect(s.sx - 7 + sw * 0.4, top - 2, 6, 3);
+    ctx.fillRect(s.sx + 1 - sw * 0.4, top - 2, 6, 3);
   }
-  ctx.fillStyle = '#2b2b2b';
-  ctx.fillRect(s.sx - 7 + sw * 0.4, top - 2, 6, 3);
-  ctx.fillRect(s.sx + 1 - sw * 0.4, top - 2, 6, 3);
 
   // heater carries a fuel tank on the back
   if (p.kind === 'heater') {
@@ -744,14 +811,38 @@ function drawPerson(ctx: Ctx, p: Person, g: Game, time: number) {
   const ay = fs.sy / fl;
   ctx.fillStyle = p.skin;
   const reach = p.punch > 0 ? 13 : 0;
-  ctx.beginPath();
-  ctx.arc(s.sx + ax * (6 + reach), top - 16 + ay * (3 + reach * 0.5), p.punch > 0 && isPlayer && g.upgrades.gloves ? 5 : 3.5, 0, Math.PI * 2);
-  if (p.punch > 0 && isPlayer && g.upgrades.gloves) ctx.fillStyle = '#e53935';
-  ctx.fill();
-  ctx.fillStyle = p.skin;
-  ctx.beginPath();
-  ctx.arc(s.sx - ax * 6, top - 15 - ay * 2, 3.5, 0, Math.PI * 2);
-  ctx.fill();
+  // jumping: arms swing up on the way up and spread out for balance on the way down
+  const raise = jumping ? Math.min(1, p.air / 0.12) * (0.55 + 0.45 * Math.max(-1, Math.min(1, p.vz / 3))) : 0;
+  const armUp = (side: number) => {
+    const hx = s.sx + side * (13 - raise * 2);
+    const hyy = top - 17 - raise * 15;
+    ctx.strokeStyle = shirt;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(s.sx + side * 6, top - 20);
+    ctx.lineTo(hx, hyy);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = p.skin;
+    ctx.beginPath();
+    ctx.arc(hx, hyy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (jumping && !(p.punch > 0)) armUp(facing);
+  else {
+    ctx.beginPath();
+    ctx.arc(s.sx + ax * (6 + reach), top - 16 + ay * (3 + reach * 0.5), p.punch > 0 && isPlayer && g.upgrades.gloves ? 5 : 3.5, 0, Math.PI * 2);
+    if (p.punch > 0 && isPlayer && g.upgrades.gloves) ctx.fillStyle = '#e53935';
+    ctx.fill();
+  }
+  if (jumping) armUp(-facing);
+  else {
+    ctx.fillStyle = p.skin;
+    ctx.beginPath();
+    ctx.arc(s.sx - ax * 6, top - 15 - ay * 2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // the army player's weapon
   if (isPlayer && g.inArmy && !g.vehicle) {
@@ -1075,13 +1166,13 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.fill();
 }
 
-/** "P1" / "P2" over each robber in 2 player mode. */
+/** "P1" to "P4" over each robber when friends play along. */
 function heroTag(ctx: Ctx, g: Game, h: Hero) {
   const c = g.vehicle ?? g.player;
   const z = g.vehicle && g.vehicle.kind !== 'ship' ? g.vehicle.hgt + 0.9 : g.player.z + 1.75;
   const s = toScreen(c.x, c.y, z);
   // a player the cops are after gets a red tag: only they get chased
-  outlinedText(ctx, `${h.bad ? 'WANTED ' : h.duty ? 'COP ' : ''}P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.bad ? '#ff5252' : h.id === 0 ? '#ffd54f' : '#80deea');
+  outlinedText(ctx, `${h.bad ? 'WANTED ' : h.duty ? 'COP ' : ''}P${h.id + 1}`, s.sx, s.sy - (g.player.sayT > 0 ? 22 : 0), 14, h.bad ? '#ff5252' : ['#ffd54f', '#80deea', '#a5d6a7', '#ffab91'][h.id]);
 }
 
 function outlinedText(ctx: Ctx, text: string, x: number, y: number, size: number, color: string) {

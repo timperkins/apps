@@ -130,12 +130,15 @@
 @media (max-width: 760px), (max-height: 520px) {
   .td-setup { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; overflow-y: auto; pointer-events: auto; background: rgba(5,3,15,.35); }
   .td-col-r { grid-column: 2; }
-  .td-col { max-height: none; }
+  .td-col { max-height: none; overflow: visible; }
+  .td-setup { align-content: start; }
   .td-track small { display: none; }
   .td-place b { font-size: 46px; }
   .td-pad-l button { width: 78px; height: 78px; }
 }
 @media (max-width: 520px) {
   .td-setup { grid-template-columns: 1fr; }
+  .td-tracks { grid-template-columns: 1fr 1fr; }
+  .td-track b { font-size: 14px; }
   .td-col-r { grid-column: 1; }
 }

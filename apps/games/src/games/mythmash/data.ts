@@ -19,7 +19,7 @@ export interface HeroClass {
   teacher: string;
 }
 
-export type ProjKind = 'bolt' | 'spark' | 'note' | 'arrow' | 'orb' | 'rock' | 'bomb' | 'turret';
+export type ProjKind = 'bolt' | 'spark' | 'note' | 'arrow' | 'orb' | 'rock' | 'bomb' | 'turret' | 'hawk' | 'ember';
 
 export const CLASSES: HeroClass[] = [
   {
@@ -94,11 +94,13 @@ export const BEASTS: Beast[] = [
 export const BEAST_INDEX: Record<BeastId, number> = { fox: 0, turtle: 1, owl: 2, griffin: 3 };
 
 // ---------- robes ----------
-export const ROBES = ['#26305c', '#3a1f4f', '#1f4a3a', '#5a1f24', '#2e2e34', '#f2ead8', '#1f3f6a', '#5a3a1a'];
-export const ROBE_NAMES = ['Midnight Blue', 'Royal Purple', 'Forest Green', 'Crimson', 'Shadow Gray', 'Cloud White', 'Sky Blue', 'Oak Brown'];
+export const ROBES = ['#26305c', '#3a1f4f', '#1f4a3a', '#5a1f24', '#2e2e34', '#f2ead8', '#1f3f6a', '#5a3a1a', '#c8481a', '#10183a', '#d8a820'];
+/** What unlocks the last robes (empty: always there). */
+export const ROBE_LOCK = ['', '', '', '', '', '', '', '', 'Beat floor 5 of the Ember Hall', 'Beat floor 10 of the Ember Hall', 'Get 5 mastery stars in any class'];
+export const ROBE_NAMES = ['Midnight Blue', 'Royal Purple', 'Forest Green', 'Crimson', 'Shadow Gray', 'Cloud White', 'Sky Blue', 'Oak Brown', 'Ember Orange', 'Starry Night', 'Master Gold'];
 
 // ---------- enemies ----------
-export type EnemyId = 'guardian' | 'thornling' | 'colossus' | 'shade' | 'shadowknight' | 'vesper' | 'dummy' | 'critter' | 'target' | 'ring' | 'gear';
+export type EnemyId = 'guardian' | 'thornling' | 'colossus' | 'shade' | 'shadowknight' | 'vesper' | 'dummy' | 'critter' | 'target' | 'ring' | 'gear' | 'cinderling' | 'ashmage' | 'husk' | 'warden' | 'flame' | 'wisp' | 'friend';
 export interface EnemyDef {
   id: EnemyId; name: string; hp: number; speed: number; dmg: number; range: number; cd: number; r: number; h: number;
   xp: number; boss?: boolean; flies?: boolean;
@@ -119,6 +121,15 @@ export const ENEMIES: EnemyDef[] = [
   { id: 'target', name: 'Target', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 0.7, h: 2.2, xp: 2, prop: true },
   { id: 'ring', name: 'Ring', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 1.5, h: 3, xp: 2, prop: true, touch: true },
   { id: 'gear', name: 'Gear', hp: 1, speed: 0, dmg: 0, range: 0, cd: 9, r: 0.7, h: 1.2, xp: 2, prop: true, touch: true },
+  // the Ember Hall
+  { id: 'cinderling', name: 'Cinderling', hp: 34, speed: 4.9, dmg: 18, range: 1.3, cd: 9, r: 0.42, h: 0.9, xp: 6 },
+  { id: 'ashmage', name: 'Ash Mage', hp: 58, speed: 3.1, dmg: 11, range: 15, cd: 2.4, r: 0.5, h: 1.9, xp: 10, flies: true },
+  { id: 'husk', name: 'Iron Husk', hp: 120, speed: 2.7, dmg: 18, range: 2.3, cd: 1.6, r: 0.65, h: 2.1, xp: 18 },
+  { id: 'warden', name: 'The Cinder Warden', hp: 2300, speed: 2.7, dmg: 24, range: 3.4, cd: 1.9, r: 1.6, h: 4.6, xp: 160, boss: true },
+  { id: 'flame', name: 'The First Flame', hp: 3300, speed: 2.6, dmg: 16, range: 3, cd: 1.8, r: 1.3, h: 4, xp: 260, boss: true, flies: true },
+  { id: 'wisp', name: 'Living Spark', hp: 95, speed: 3.6, dmg: 10, range: 1.6, cd: 1.1, r: 0.55, h: 1.5, xp: 10, flies: true },
+  // Vesper fighting on your side: nothing can hit her
+  { id: 'friend', name: 'Vesper', hp: 1, speed: 4, dmg: 0, range: 0, cd: 1.3, r: 0.4, h: 2, xp: 0, prop: true, touch: true, flies: true },
 ];
 export const EN: Record<EnemyId, number> = Object.fromEntries(ENEMIES.map((e, i) => [e.id, i])) as Record<EnemyId, number>;
 
@@ -129,10 +140,10 @@ export const MAX_LEVEL = 30;
 export const lvlBonus = (lvl: number) => 1 + (Math.min(MAX_LEVEL, lvl) - 1) * 0.04;
 
 // ---------- zones ----------
-export const Z = { academy: 0, ruins: 1, tourney: 2, siege: 3, grounds: 4 } as const;
+export const Z = { academy: 0, ruins: 1, tourney: 2, siege: 3, grounds: 4, under: 5 } as const;
 export type ZoneId = (typeof Z)[keyof typeof Z];
-export const ZONE_NAMES = ['Mythmash Academy', 'The Jade Ruins', 'The Grand Tourney', 'Vesper Returns', 'The Practice Grounds'];
-export const ZONE_ICONS = ['🏰', '🌿', '🏆', '🔥', '🎯'];
+export const ZONE_NAMES = ['Mythmash Academy', 'The Jade Ruins', 'The Grand Tourney', 'Vesper Returns', 'The Practice Grounds', 'The Ember Hall'];
+export const ZONE_ICONS = ['🏰', '🌿', '🏆', '🔥', '🎯', '🕯️'];
 
 // ---------- houses and lessons ----------
 // Everyone is sorted into one of 4 houses. Every lesson game earns points for your house, and the House Cup
@@ -181,7 +192,10 @@ export const STEPS: Step[] = [
   { id: 'race', chapter: 'Chapter 3: The Grand Tourney', goal: 'Race to the golden trophy!', zone: Z.tourney },
   { id: 'siege', chapter: 'Chapter 4: Vesper Returns', goal: 'Protect the Heartstone from Vesper\'s shadows', zone: Z.siege },
   { id: 'vesper', chapter: 'Chapter 4: Vesper Returns', goal: 'Stop Vesper', zone: Z.siege },
-  { id: 'free', chapter: 'End of Year One', goal: 'Free play: field trips, the Tourney, classes, beasts and the library', zone: Z.academy, hint: 'Year Two (and the truth about Professor Hale) is coming...' },
+  { id: 'free', chapter: 'Year Two: Finding Vesper', goal: 'Talk to Professor Hale in the courtyard', zone: Z.academy, hint: 'Hale has something to tell you about the Ember Hall.' },
+  { id: 'under', chapter: 'Year Two: Finding Vesper', goal: 'Go down the stairs into the Ember Hall and beat floor 5', zone: Z.academy, hint: 'The stairs are on the north side, between the dorms and the library.' },
+  { id: 'deeper', chapter: 'Year Two: The Truth', goal: 'Vesper is farther down. Beat floor 10', zone: Z.academy, hint: 'You can start again from floor 6.' },
+  { id: 'home', chapter: 'Year Three', goal: 'Free play: how deep can you go in the Ember Hall?', zone: Z.academy, hint: 'Field trips, the Tourney, lessons and battle practice are open too.' },
 ];
 export const STEP: Record<string, number> = Object.fromEntries(STEPS.map((s, i) => [s.id, i]));
 
@@ -287,8 +301,55 @@ export const SCENES: Record<string, Line[]> = {
     n('END OF YEAR ONE. Vesper is still out there, alone. Maybe next year, someone will find her and bring her home.'),
     n('Thanks for playing! Keep exploring: field trips, the Tourney, all 8 classes, your beast and the library quiz.'),
   ],
-  freeHale: [
-    h('I should have spoken up a year ago. I will find her. I promise. Maybe you can help me, next year.'),
+  yearTwo: [
+    h('You came. Good. I have to say this out loud before I get scared again.'),
+    h('The spell in the Ember Hall was mine. Vesper took the blame so I could stay. I let her.'),
+    h('The fire never went out. It is still burning down there, under the school. That is why the Headmaster locked the stairs.'),
+    h('And last night I saw a purple light in the windows. Vesper is down there, trying to put it out alone.'),
+    o('Then we stop hiding it. The stairs are open. Go in as a team, and use every class you know.'),
+    h('Remember: when one class marks an enemy, a DIFFERENT class can set the mark off with a skill. Nobody wins down there alone.'),
+  ],
+  freeHale: [h('Any sign of her? Keep going down. I will be right here. I am not running away this time.')],
+  haleHome: [h('Vesper and I had tea. We talked for four hours. It was awful, and then it was wonderful.')],
+  vesperHome: [
+    v('They gave me my old room back. It still has my drawings on the wall.'),
+    v('Want to go back down there? The fire is small now, but things keep crawling out of it. I miss the exercise.'),
+  ],
+  memory4: [
+    n('The memory shows two students, sneaking down the stairs at night with one candle.'),
+    { who: 'Young Hale', text: 'Just one spell. If it works, we both pass the exam. Nobody will know.', color: HALE },
+    { who: 'Young Vesper', text: 'It is too big for us. Hale, wait... Hale!', color: VESPER },
+    n('The memory goes white. When it clears, only one of them is still standing in the smoke.'),
+  ],
+  memory9: [
+    n('The memory shows a door, with two teachers and two students in front of it.'),
+    { who: 'Headmaster Orrin', text: 'Whose spell was this? Tell me the truth, and we will fix it together.', color: ORRIN },
+    n('Young Hale is shaking too hard to talk.'),
+    { who: 'Young Vesper', text: 'Mine. It was mine.', color: VESPER },
+    n('Behind Vesper\'s back, two hands were holding on tight. Then one of them let go.'),
+  ],
+  wardenIntro: [
+    n('A suit of armor as big as a house stands up from the coals.'),
+    { who: 'The Cinder Warden', text: 'NO STUDENTS PAST THIS POINT.', color: '#ff9a4a' },
+  ],
+  wardenDone: [
+    n('The Warden falls apart. Inside the armor there was nobody at all. Just an old order that nobody ever took back.'),
+    n('Purple footprints lead down the next stairs. They are still warm.'),
+  ],
+  flameIntro: [
+    n('At the very bottom, the spell is still burning. And in front of it, someone is holding it back with a broken staff.'),
+    v('You? Go home! I can hold it. I have held it for a year!'),
+    n('The staff cracks.'),
+    v('...All right. Maybe I can\'t. Stand next to me?'),
+  ],
+  flameDone: [
+    n('The First Flame shrinks to the size of a candle. Vesper cups it in both hands and blows it out.'),
+    v('It\'s quiet. I forgot what quiet sounds like.'),
+    n('Footsteps on the stairs. Professor Hale has run down all ten floors.'),
+    h('It was my spell. I told Orrin. I told everyone. I am so sorry, Vesper. I should have held on.'),
+    v('Yes. You should have.'),
+    v('...You came down here, though. You hate stairs.'),
+    n('END OF YEAR TWO. Vesper came home. It will take a while to be friends again, but there is time now.'),
   ],
   halePre: [h('Oh! Hello. Sorry, I was miles away. Welcome to the academy. Be careful out there, all right?')],
   freeOrrin: [
@@ -314,6 +375,9 @@ export const QUIZ: { q: string; a: string[]; right: number }[] = [
   { q: 'Who is the headmaster?', a: ['Orrin', 'Pim', 'Brannoc'], right: 0 },
   { q: 'Which class shoots arrows?', a: ['Ranger', 'Spellcaster', 'Inventor'], right: 0 },
   { q: 'What is Vesper\'s mark shaped like?', a: ['A crown', 'A broken star', 'A moon'], right: 1 },
+  { q: 'What sets off a combo mark?', a: ['A skill from a different class', 'Jumping', 'Waiting'], right: 0 },
+  { q: 'What does an Inventor\'s Magnetic mark do?', a: ['Heals you', 'Pulls enemies in', 'Makes gold'], right: 1 },
+  { q: 'How do you get through an Iron Husk\'s armor?', a: ['Ask nicely', 'Run away', 'Set off a combo'], right: 2 },
   { q: 'What does the Spellcaster\'s special do?', a: ['Fire Nova', 'Arrow Rain', 'Shield Bash'], right: 0 },
 ];
 

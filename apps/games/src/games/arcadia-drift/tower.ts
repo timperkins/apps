@@ -20,6 +20,8 @@ export interface TowerMap {
   goal: { x: number; y: number };
   tickets: { x: number; y: number }[];
   foes: { kind: 'walker' | 'bat'; x: number; y: number; x0: number; x1: number }[];
+  /** 0 plain, 1 ice, 2 moon, 3 wind (see TOWER_TWISTS). */
+  twist: number;
 }
 
 export function towerMap(seed: number): TowerMap {
@@ -89,7 +91,7 @@ export function towerMap(seed: number): TowerMap {
   for (let x = 2; x < w - 2; x++) set(x, topY, TT.plat);
   const goal = { x: (w / 2) * TILE, y: topY * TILE };
   for (let i = 0; i < 8; i++) tickets.push({ x: (4 + i * 3 + 0.5) * TILE, y: (topY - 1.5) * TILE });
-  return { w, h, t, flags, start, goal, tickets, foes };
+  return { w, h, t, flags, start, goal, tickets, foes, twist: seed & 3 };
 }
 
 const tileOf = (m: TowerMap, x: number, y: number) => (x < 0 || y < 0 || x >= m.w || y >= m.h ? TT.solid : m.t[y * m.w + x]);
@@ -146,16 +148,19 @@ export function stepBody(m: TowerMap, b: Body, inp: Input, speed: number, jumpV:
     b.vy = Math.min(b.vy, 0) * 0.5;
   } else {
     const want = (b.hurtT > 0 ? 0 : inp.mx) * speed;
-    b.vx += (want - b.vx) * Math.min(1, dt * (b.ground ? 16 : 8));
+    b.vx += (want - b.vx) * Math.min(1, dt * (b.ground ? (m.twist === 1 ? 2.6 : 16) : 8));
     if (Math.abs(inp.mx) > 0.2 && b.hurtT <= 0) b.face = Math.sign(inp.mx);
-    b.vy = Math.min(900, b.vy + G * dt);
+    b.vy = Math.min(m.twist === 2 ? 420 : 900, b.vy + G * (m.twist === 2 ? 0.62 : 1) * dt);
   }
   // across
-  const nx = b.x + b.vx * dt;
+  // the wind comes and goes with how high you are, so it's the same on every device
+  const wind = m.twist === 3 && !b.ground ? Math.sin(b.y / 420) * 85 : 0;
+  const nx = b.x + (b.vx + wind) * dt;
   const rows = [Math.floor((b.y - BH) / TILE), Math.floor((b.y - BH / 2) / TILE), Math.floor((b.y - 1) / TILE)];
-  const col = Math.floor((nx + Math.sign(b.vx) * BW) / TILE);
-  if (b.vx !== 0 && rows.some((ry) => tileOf(m, col, ry) === TT.solid)) {
-    b.x = b.vx > 0 ? col * TILE - BW - 0.01 : (col + 1) * TILE + BW + 0.01;
+  const go = b.vx + wind;
+  const col = Math.floor((nx + Math.sign(go) * BW) / TILE);
+  if (go !== 0 && rows.some((ry) => tileOf(m, col, ry) === TT.solid)) {
+    b.x = go > 0 ? col * TILE - BW - 0.01 : (col + 1) * TILE + BW + 0.01;
     b.vx = 0;
   } else b.x = nx;
   // up and down
@@ -187,7 +192,9 @@ export function stepBody(m: TowerMap, b: Body, inp: Input, speed: number, jumpV:
 
 // ---------- the cabinet ----------
 
-export interface Foe { id: number; kind: 'walker' | 'bat'; x: number; y: number; x0: number; x1: number; dir: number; t: number; hy: number }
+/** Spitters (from level 2) stand still and spit a slow glitch ball at whoever is near. */
+export interface Foe { id: number; kind: 'walker' | 'bat' | 'spitter'; x: number; y: number; x0: number; x1: number; dir: number; t: number; hy: number }
+export interface Spit { id: number; x: number; y: number; vx: number; vy: number; life: number }
 export interface TShot { id: number; x: number; y: number; vx: number; life: number; owner: number; c: number }
 
 export interface TowerState {
@@ -197,6 +204,8 @@ export interface TowerState {
   foes: Foe[];
   tickets: { id: number; x: number; y: number }[];
   shots: TShot[];
+  spits: Spit[];
+  lv: number;
   /** Highest flag anyone has reached. */
   flag: number;
   /** Who reached Milo's cabinet first ('' while nobody has). */
@@ -207,9 +216,9 @@ export interface TowerState {
 export function newTower(s: State): TowerState {
   const map = towerMap(s.seed);
   const st: TowerState = {
-    seed: s.seed, map, bodies: new Map(), foes: [], tickets: [], shots: [], flag: 0, top: '', best: map.h,
+    seed: s.seed, map, bodies: new Map(), foes: [], tickets: [], shots: [], spits: [], lv: s.prog.lv.tower + 1, flag: 0, top: '', best: map.h,
   };
-  for (const f of map.foes) st.foes.push({ id: s.nid++, kind: f.kind, x: f.x, y: f.y, x0: f.x0, x1: f.x1, dir: Math.random() < 0.5 ? -1 : 1, t: Math.random() * 9, hy: f.y });
+  for (const f of map.foes) st.foes.push({ id: s.nid++, kind: f.kind === 'walker' && st.lv > 1 && Math.random() < Math.min(0.6, 0.2 + st.lv * 0.08) ? 'spitter' : f.kind, x: f.x, y: f.y, x0: f.x0, x1: f.x1, dir: Math.random() < 0.5 ? -1 : 1, t: Math.random() * 9, hy: f.y });
   for (const k of map.tickets) st.tickets.push({ id: s.nid++, x: k.x, y: k.y });
   s.players.forEach((p, i) => towerJoin(s, st, p, i));
   return st;
@@ -272,10 +281,11 @@ export function stepTower(s: State, st: TowerState, dt: number) {
     }
     if (!st.top && Math.abs(b.y - m.goal.y) < 4 && Math.abs(b.x - m.goal.x) < 70) {
       st.top = p.name;
-      s.prog.tickets += 40;
+      s.prog.tickets += 40 + 15 * (st.lv - 1);
+      s.prog.lv.tower = Math.max(s.prog.lv.tower, st.lv);
       s.events.push({ k: 'win' });
       if (s.prog.shards === 1) { s.prog.shards = 2; s.events.push({ k: 'scene', id: 'tower_win' }); }
-      else say(s, `${p.name} reached the top! +40 tickets. Use takes everyone up here, and Use at the cabinet goes home.`);
+      else say(s, `${p.name} reached the top of level ${st.lv}! +${40 + 15 * (st.lv - 1)} tickets, and level ${st.lv + 1} is waiting. Use takes everyone up here, and Use at the cabinet goes home.`);
     }
   }
   // glitches
@@ -284,6 +294,16 @@ export function stepTower(s: State, st: TowerState, dt: number) {
     if (f.kind === 'walker') {
       f.x += f.dir * 60 * dt;
       if (f.x < f.x0) { f.x = f.x0; f.dir = 1; } else if (f.x > f.x1) { f.x = f.x1; f.dir = -1; }
+    } else if (f.kind === 'spitter') {
+      if (f.t > 2.6) {
+        let best: Body | null = null, bd = 380;
+        for (const b of st.bodies.values()) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } }
+        if (best) {
+          f.t = 0; f.dir = best.x > f.x ? 1 : -1;
+          const dy = best.y - 16 - (f.y - 14), dx = best.x - f.x, d = Math.hypot(dx, dy) || 1;
+          st.spits.push({ id: s.nid++, x: f.x, y: f.y - 14, vx: (dx / d) * 170, vy: (dy / d) * 170, life: 2.6 });
+        }
+      }
     } else {
       f.x += f.dir * 90 * dt;
       if (f.x < f.x0) { f.x = f.x0; f.dir = 1; } else if (f.x > f.x1) { f.x = f.x1; f.dir = -1; }
@@ -294,7 +314,7 @@ export function stepTower(s: State, st: TowerState, dt: number) {
     const b = st.bodies.get(p.id);
     if (!b) continue;
     for (const f of [...st.foes]) {
-      const fy = f.kind === 'walker' ? f.y - 12 : f.y;
+      const fy = f.kind !== 'bat' ? f.y - 12 : f.y;
       if (Math.abs(f.x - b.x) > 24 || Math.abs(fy - (b.y - 15)) > 26) continue;
       if (b.vy > 60 && b.y < fy + 4) { killFoe(s, st, f); b.vy = -560; b.air = 0.5; }
       else if (b.dashT > 0) killFoe(s, st, f);
@@ -308,13 +328,24 @@ export function stepTower(s: State, st: TowerState, dt: number) {
       }
     }
   }
+  st.spits = st.spits.filter((q) => {
+    q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    if (q.life <= 0) return false;
+    for (const p of s.players) {
+      const b = st.bodies.get(p.id);
+      if (!b || Math.abs(b.x - q.x) > 17 || Math.abs(b.y - 15 - q.y) > 22) continue;
+      if (b.dashT > 0) return false; // dash right through it
+      if (p.inv <= 0) { hurt(s, p, b, q.x); return false; }
+    }
+    return true;
+  });
   const keep: TShot[] = [];
   for (const sh of st.shots) {
     sh.life -= dt;
     sh.x += sh.vx * dt;
     let dead = sh.life <= 0 || tileOf(m, Math.floor(sh.x / TILE), Math.floor(sh.y / TILE)) === TT.solid;
     if (!dead) for (const f of st.foes) {
-      const fy = f.kind === 'walker' ? f.y - 12 : f.y;
+      const fy = f.kind !== 'bat' ? f.y - 12 : f.y;
       if (Math.abs(f.x - sh.x) < 18 && Math.abs(fy - sh.y) < 22) { killFoe(s, st, f); dead = true; break; }
     }
     if (!dead) keep.push(sh);
@@ -333,8 +364,8 @@ function hurt(s: State, p: Player, b: Body, fromX: number) {
 
 function killFoe(s: State, st: TowerState, f: Foe) {
   st.foes = st.foes.filter((x) => x !== f);
-  s.events.push({ k: 'die', x: f.x, y: f.kind === 'walker' ? f.y : f.y + 12, e: f.kind === 'bat' ? 'bat' : 'glitchling' });
-  s.prog.tickets += 2;
+  s.events.push({ k: 'die', x: f.x, y: f.kind !== 'bat' ? f.y : f.y + 12, e: f.kind === 'bat' ? 'bat' : f.kind === 'spitter' ? 'crawler' : 'glitchling' });
+  s.prog.tickets += f.kind === 'spitter' ? 4 : 2;
 }
 
 // ---------- what friends get ----------
@@ -343,6 +374,8 @@ export interface TowerView {
   foes: [id: number, kind: number, x: number, y: number, dir: number][];
   tk: [id: number, x: number, y: number][];
   sh: [id: number, x: number, y: number, vx: number, c: number][];
+  sp: [id: number, x: number, y: number][];
+  lv: number;
   flag: number;
   top: string;
   /** Per player: in the air, dashing. */
@@ -351,9 +384,11 @@ export interface TowerView {
 
 export function towerView(st: TowerState): TowerView {
   return {
-    foes: st.foes.map((f) => [f.id, f.kind === 'bat' ? 1 : 0, Math.round(f.x), Math.round(f.y), f.dir]),
+    foes: st.foes.map((f) => [f.id, f.kind === 'bat' ? 1 : f.kind === 'spitter' ? 2 : 0, Math.round(f.x), Math.round(f.y), f.dir]),
     tk: st.tickets.map((k) => [k.id, Math.round(k.x), Math.round(k.y)]),
     sh: st.shots.map((h) => [h.id, Math.round(h.x), Math.round(h.y), Math.sign(h.vx), h.c]),
+    sp: st.spits.map((q) => [q.id, Math.round(q.x), Math.round(q.y)]),
+    lv: st.lv,
     flag: st.flag,
     top: st.top,
     pl: [...st.bodies.entries()].map(([id, b]) => [id, b.ground ? 0 : 1, b.dashT > 0 ? 1 : 0]),

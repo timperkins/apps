@@ -1,4 +1,5 @@
 import './style.css';
+import { realize } from '../shared/icons';
 import { runGate } from './gate';
 
 // The ROG game picker. Older games are their own apps in this repo (apps/<id>/), deployed to
@@ -19,7 +20,7 @@ const GAMES: Game[] = [
     id: 'dino',
     name: 'Dino Roar',
     emoji: '🦖',
-    blurb: "You're a T-rex. Chomp the humans, sell meat, buy helpers and morphs.",
+    blurb: "You're a T-rex. Chomp the humans, battle other dinos, or race up to 8 friends through the jungle.",
     color: '#3fa34d',
   },
   {
@@ -180,14 +181,6 @@ const GAMES: Game[] = [
     emoji: '🛸',
     blurb: 'Cook weird alien food for hungry space customers. Cook together with up to 8 friends.',
     color: '#6a3fd0',
-    path: true,
-  },
-  {
-    id: 'dino-race',
-    name: 'Dino Race',
-    emoji: '🦕',
-    blurb: 'Ride a dinosaur through the jungle. Jump logs and rivers, grab fruit and ROAR past up to 8 friends.',
-    color: '#5aa83a',
     path: true,
   },
   {
@@ -365,3 +358,5 @@ for (const g of GAMES) {
 runGate(() => {
   document.querySelector<HTMLElement>('#hub')!.hidden = false;
 });
+
+realize(list);

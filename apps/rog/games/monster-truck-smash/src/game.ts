@@ -1,10 +1,12 @@
-import { Track, CRUSHED, type Car } from './track';
+import { write } from '../../../shared/icons';
+import { ARENA, ROUND, Track, CRUSHED, type Car } from './track';
+import { weather } from '../../../shared/levels';
 import { engine, sfx } from './audio';
+import { blend, boulder, coin, fillOf, finish, fire, glass, glow, paint, puff, shadow, solid, tire, tube } from '../../../shared/real';
 
 // One round: your truck (a little physics body on two big springy wheels), everyone else's trucks
 // as their devices report them, and the arena track full of cars to crush.
 
-export const ROUND = 60; // seconds
 const COUNTDOWN = 3;
 const STEP = 1 / 240;
 const G = 1150;
@@ -321,7 +323,7 @@ export class Round {
     this.boosting = wantNitro && this.nitro > 0;
     if (this.boosting) this.nitro = Math.max(0, this.nitro - dt);
 
-    this.vy -= G * dt;
+    this.vy -= G * ARENA.gravity * dt;
     let fx = 0,
       fy = 0,
       tq = 0;
@@ -440,7 +442,7 @@ export class Round {
     this.combo++;
     this.comboT = 1.6;
     this.cars++;
-    const base = car.kind === 'bus' ? 30 : car.kind === 'van' ? 15 : 10;
+    const base = car.kind === 'tanker' ? 60 : car.kind === 'bus' ? 30 : car.kind === 'van' ? 15 : 10;
     const pts = Math.round(base * this.smashMul * (1 + Math.min(this.combo - 1, 9) * 0.2));
     const cx = car.x + car.w / 2;
     this.addScore(pts, cx, car.y + car.h + 30, this.combo > 1 ? `+${pts}  x${this.combo} COMBO` : `+${pts} CRUSH!`, '#ffffff', this.combo >= 4);
@@ -449,7 +451,8 @@ export class Round {
     this.vy = Math.min(this.vy, 80);
     this.vx *= 0.985;
     this.shake = Math.max(this.shake, car.kind === 'bus' ? 9 : 5);
-    sfx.crush(car.kind === 'bus');
+    if (car.kind === 'tanker') this.blast(car);
+    sfx.crush(car.kind === 'bus' || car.kind === 'tanker');
     sfx.glass();
     for (let i = 0; i < 14; i++)
       this.parts.push({
@@ -462,6 +465,28 @@ export class Round {
         color: Math.random() < 0.5 ? '#bfe6ff' : car.color,
         size: 3 + Math.random() * 4,
         grav: 900,
+      });
+  }
+
+  /** A fuel tanker goes up in a ball of fire, and you with it. */
+  private blast(car: Car) {
+    this.vy = 640;
+    this.w *= 0.4;
+    this.shake = 16;
+    this.nitro = this.nitroMax;
+    this.say('KABOOM! 🔥');
+    sfx.crash();
+    for (let i = 0; i < 46; i++)
+      this.parts.push({
+        x: car.x + Math.random() * car.w,
+        y: car.y + Math.random() * 40,
+        vx: (Math.random() - 0.5) * 620,
+        vy: 80 + Math.random() * 520,
+        life: 0.7 + Math.random() * 0.8,
+        max: 1.5,
+        color: ['#ff8a1a', '#ffd23f', '#e8420f', '#4a4440', '#2c2826'][i % 5],
+        size: 10 + Math.random() * 16,
+        grav: 260,
       });
   }
 
@@ -661,12 +686,15 @@ export class Round {
     }
     g.lineTo(SX(x1), ch + 10);
     g.closePath();
-    const dirt = g.createLinearGradient(0, SY(this.y) - 50, 0, ch + 200);
-    dirt.addColorStop(0, '#8a5a32');
-    dirt.addColorStop(1, '#3a2414');
-    g.fillStyle = dirt;
+    g.fillStyle = ARENA.dirt ? fillOf(g, 'dirt', ox, oy, 230 * s, ARENA.dirt) : fillOf(g, 'dirt', ox, oy, 230 * s);
     g.fill();
-    g.strokeStyle = '#c08a52';
+    const deep = g.createLinearGradient(0, SY(this.y), 0, ch);
+    deep.addColorStop(0, 'rgba(12,6,3,0)');
+    deep.addColorStop(1, 'rgba(12,6,3,0.75)');
+    g.fillStyle = deep;
+    g.fill();
+    g.lineJoin = 'round';
+    g.strokeStyle = fillOf(g, 'mud', ox, oy, 120 * s, ARENA.dirt ? blend(ARENA.dirt, '#ffffff', 0.25) : '#b98c5c');
     g.lineWidth = 5 * s;
     g.beginPath();
     let first = true;
@@ -678,6 +706,12 @@ export class Round {
     }
     g.stroke();
 
+    // clods and tire marks along the top
+    for (let q = Math.floor(x0 / 34) * 34; q < x1; q += 34) {
+      const n = Math.abs(Math.sin(q * 12.9898) * 43758.5453) % 1;
+      boulder(g, SX(q + n * 30), SY(tr.ground(q + n * 30)) + 2 * s, (2 + n * 4) * s, (1.6 + n * 2.6) * s, Math.floor(n * 9), 'mud');
+    }
+
     // finish-line-ish distance markers every 500
     g.fillStyle = 'rgba(255,255,255,0.35)';
     g.font = `bold ${Math.round(12 * s)}px system-ui`;
@@ -686,7 +720,7 @@ export class Round {
       if (m <= 0) continue;
       const gy = tr.ground(m);
       g.fillRect(SX(m) - 1.5 * s, SY(gy + 60), 3 * s, 60 * s);
-      g.fillText(`${Math.round(m / 10)} m`, SX(m), SY(gy + 66));
+      write(g, `${Math.round(m / 10)} m`, SX(m), SY(gy + 66));
     }
 
     // cars
@@ -699,15 +733,10 @@ export class Round {
     const tt = performance.now() / 1000;
     for (const c of tr.coins) {
       if (c.taken || c.x < x0 || c.x > x1) continue;
-      const wob = Math.abs(Math.cos(tt * 4 + c.x));
-      g.fillStyle = '#ffd84a';
-      g.strokeStyle = '#b8860b';
-      g.lineWidth = 2 * s;
-      g.beginPath();
-      g.ellipse(SX(c.x), SY(c.y), 11 * s * Math.max(0.2, wob), 11 * s, 0, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      coin(g, SX(c.x), SY(c.y), 12 * s, tt * 4 + c.x);
     }
+
+    shadow(g, SX(this.x), SY(tr.ground(this.x)) + 2 * s, 70 * s, 9 * s, Math.max(0.1, 0.7 - Math.max(0, this.y - tr.ground(this.x) - 40) / 400));
 
     // other trucks (see-through), then yours
     for (const p of this.others.values()) {
@@ -721,7 +750,7 @@ export class Round {
       const tw = g.measureText(label).width + 10;
       g.fillRect(SX(p.x) - tw / 2, SY(p.y + 70) - 14, tw, 18);
       g.fillStyle = p.color;
-      g.fillText(label, SX(p.x), SY(p.y + 70));
+      write(g, label, SX(p.x), SY(p.y + 70));
     }
     if (this.crashT > 0) g.globalAlpha = Math.floor(this.crashT * 10) % 2 ? 0.35 : 0.8;
     this.drawTruck(SX(this.x), SY(this.y), this.a, s, this.o.me.color, this.spin, this.boosting, this.r);
@@ -729,9 +758,14 @@ export class Round {
 
     // particles
     for (const p of this.parts) {
-      g.globalAlpha = Math.max(0, p.life / p.max);
-      g.fillStyle = p.color;
-      g.fillRect(SX(p.x) - (p.size * s) / 2, SY(p.y) - (p.size * s) / 2, p.size * s, p.size * s);
+      const k = Math.max(0, p.life / p.max);
+      puff(g, SX(p.x), SY(p.y), p.size * s * (3.2 - k * 1.6), p.color, 0.55 * k);
+      if (p.size > 3) {
+        g.globalAlpha = k;
+        g.fillStyle = p.color;
+        g.fillRect(SX(p.x), SY(p.y), p.size * s * 0.5, p.size * s * 0.4);
+        g.globalAlpha = 1;
+      }
     }
     g.globalAlpha = 1;
 
@@ -742,12 +776,14 @@ export class Round {
       g.font = `900 ${Math.round((p.big ? 26 : 18) * Math.max(0.8, s))}px system-ui`;
       g.lineWidth = 5;
       g.strokeStyle = 'rgba(0,0,0,0.7)';
-      g.strokeText(p.text, SX(p.x), SY(p.y));
+      write(g, p.text, SX(p.x), SY(p.y), undefined, 'stroke');
       g.fillStyle = p.color;
-      g.fillText(p.text, SX(p.x), SY(p.y));
+      write(g, p.text, SX(p.x), SY(p.y));
     }
     g.globalAlpha = 1;
 
+    finish(g, cw, ch, 'rgba(255,244,214,0.14)', 0.4);
+    weather(g, cw, ch, tt, ARENA.mood, this.camX * s, 0.7);
     this.drawRaceBar(cw);
 
     // countdown and banners
@@ -758,17 +794,17 @@ export class Round {
       g.font = `900 ${Math.round(Math.min(cw, ch) * 0.22)}px system-ui`;
       g.lineWidth = 10;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(txt, cw / 2, ch * 0.38);
+      write(g, txt, cw / 2, ch * 0.38, undefined, 'stroke');
       g.fillStyle = this.t < 0 ? '#fff' : '#ffd23f';
-      g.fillText(txt, cw / 2, ch * 0.38);
+      write(g, txt, cw / 2, ch * 0.38);
     } else if (this.bannerT > 0) {
       g.globalAlpha = Math.min(1, this.bannerT * 3);
       g.font = `900 ${Math.round(Math.min(cw, ch) * 0.12)}px system-ui`;
       g.lineWidth = 8;
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      g.strokeText(this.banner, cw / 2, ch * 0.32);
+      write(g, this.banner, cw / 2, ch * 0.32, undefined, 'stroke');
       g.fillStyle = '#ffd23f';
-      g.fillText(this.banner, cw / 2, ch * 0.32);
+      write(g, this.banner, cw / 2, ch * 0.32);
       g.globalAlpha = 1;
     }
     g.textBaseline = 'alphabetic';
@@ -778,39 +814,74 @@ export class Round {
     const g = this.ctx;
     // far stands, scrolling slowly
     const par = 0.15;
-    const off = -((this.camX * s * par) % 240);
-    const baseY = ch * 0.58 - 40 * s + (this.camY * s * 0.1);
-    g.fillStyle = '#1c1838';
-    g.beginPath();
-    g.moveTo(0, ch);
-    g.lineTo(0, baseY - 120 * s);
-    g.lineTo(cw, baseY - 160 * s);
-    g.lineTo(cw, ch);
-    g.fill();
-    // crowd dots
-    for (let row = 0; row < 5; row++) {
-      for (let i = -1; i < cw / 24 + 2; i++) {
-        const x = off * (1 + row * 0.1) + i * 24 + (row % 2) * 12;
-        const h = ((i * 7919 + row * 31) & 7) / 7;
-        g.fillStyle = ['#ff5a5f', '#ffd23f', '#3ec1ff', '#fff', '#7ae15a'][(i * 3 + row) % 5];
-        g.globalAlpha = 0.25 + h * 0.3;
-        const y = baseY - (30 + row * 22) * s - (x / cw) * 30 * s;
+    const scroll = this.camX * s * par;
+    const baseY = ch * 0.58 + this.camY * s * 0.1;
+    // steep stands packed with people, darker toward the back
+    const rows = 11;
+    for (let row = rows; row >= 0; row--) {
+      const k = row / rows;
+      const y = baseY - row * 17 * s;
+      g.fillStyle = blend('#2c2a36', '#0c0c16', k);
+      g.fillRect(0, y - 17 * s, cw, 18 * s);
+      const gap = 11 * s;
+      const first = Math.floor(scroll / gap) - 1;
+      for (let i = first; i < first + cw / gap + 3; i++) {
+        const n = Math.abs(Math.sin(i * 91.7 + row * 47.3) * 43758.5) % 1;
+        if (n < 0.1 || (i + row * 3) % 26 === 0) continue; // empty seats and stairs
+        const x = i * gap - scroll + (row % 2) * gap * 0.5;
+        const up = n > 0.75 ? Math.max(0, Math.sin(performance.now() / 160 + i)) * 3 * s : 0;
+        const lit = (0.95 - k * 0.6) * (0.7 + n * 0.3);
+        g.globalAlpha = lit;
+        g.fillStyle = ['#8c3434', '#a58a3c', '#33587e', '#a8a8ac', '#47703f', '#3b3b48', '#7a5140'][Math.floor(n * 97) % 7];
         g.beginPath();
-        g.arc(x, y, 5 * s, 0, Math.PI * 2);
+        g.ellipse(x, y - 3 * s - up, 4.4 * s, 6 * s, 0, 0, Math.PI * 2);
         g.fill();
+        g.fillStyle = ['#c99770', '#8a5c40', '#e0b48e', '#5f3d2b'][Math.floor(n * 53) % 4];
+        g.beginPath();
+        g.arc(x, y - 11 * s - up, 2.9 * s, 0, Math.PI * 2);
+        g.fill();
+        if (n > 0.985 && Math.floor(performance.now() / 90 + i * 7) % 23 === 0) {
+          g.globalAlpha = 1;
+          glow(g, x, y - 9 * s, 26 * s, '#ffffff', 1); // a camera flash
+        }
       }
     }
     g.globalAlpha = 1;
-    // floodlights
-    for (let i = 0; i < 3; i++) {
-      const x = (((i * 400 + off * 2) % (cw + 400)) + cw + 400) % (cw + 400) - 200;
-      const y = ch * 0.06;
-      const grad = g.createRadialGradient(x, y, 2, x, y, 120);
-      grad.addColorStop(0, 'rgba(255,255,230,0.9)');
-      grad.addColorStop(0.15, 'rgba(255,255,200,0.25)');
-      grad.addColorStop(1, 'rgba(255,255,200,0)');
-      g.fillStyle = grad;
-      g.fillRect(x - 120, y - 120, 240, 240);
+    // the wall around the dirt
+    g.fillStyle = fillOf(g, 'concrete', -this.camX * s * 0.3, baseY, 160 * s);
+    g.fillRect(0, baseY, cw, 46 * s);
+    g.fillStyle = fillOf(g, 'dirt', -this.camX * s * 0.6, baseY, 200 * s, '#6b4a30');
+    g.fillRect(0, baseY + 42 * s, cw, ch);
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect(0, baseY + 42 * s, cw, ch);
+    // lights on tall masts, with beams through the dust
+    for (let i = 0; i < 4; i++) {
+      const span = cw + 500;
+      const x = ((((i * span) / 4 - scroll * 1.2) % span) + span) % span - 250;
+      const y = baseY - rows * 17 * s - 60 * s;
+      g.strokeStyle = '#0a0a12';
+      g.lineWidth = 6 * s;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, baseY - rows * 15 * s);
+      g.stroke();
+      const beam = g.createLinearGradient(x, y, x + 120 * s, ch);
+      beam.addColorStop(0, 'rgba(255,248,220,0.2)');
+      beam.addColorStop(1, 'rgba(255,248,220,0)');
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(x - 30 * s, y);
+      g.lineTo(x + 30 * s, y);
+      g.lineTo(x + 330 * s, ch);
+      g.lineTo(x - 80 * s, ch);
+      g.fill();
+      for (let a = 0; a < 5; a++) for (let b = 0; b < 2; b++) {
+        g.fillStyle = '#fffbe8';
+        g.beginPath();
+        g.arc(x + (a - 2) * 13 * s, y + (b - 0.5) * 13 * s, 4.6 * s, 0, Math.PI * 2);
+        g.fill();
+      }
+      glow(g, x, y, 150 * s, '#fff3cc', 0.8);
     }
   }
 
@@ -820,63 +891,113 @@ export class Round {
       y = SY(c.y),
       w = c.w * s;
     if (c.crushed) {
+      if (c.kind === 'tanker') fire(g, x + w * 0.4, y - 14 * s, (16 + 5 * Math.sin(c.ct * 9)) * s, c.ct + c.x);
       // squash from full height to flat over a moment
       const k = Math.min(1, c.ct / 0.12);
       const h = c.h * s * (1 - (1 - CRUSHED) * k);
-      g.fillStyle = '#222';
-      g.fillRect(x + w * 0.12, y - 6 * s, w * 0.18, 6 * s);
-      g.fillRect(x + w * 0.7, y - 6 * s, w * 0.18, 6 * s);
-      g.fillStyle = c.color;
-      g.beginPath();
-      g.moveTo(x, y - 3 * s);
-      const n = 6;
-      for (let i = 0; i <= n; i++) g.lineTo(x + (w * i) / n, y - h + ((i * 37) % 5) * s * 0.8);
-      g.lineTo(x + w, y - 3 * s);
-      g.closePath();
-      g.fill();
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.fillRect(x, y - 4 * s, w, 4 * s);
-      g.fillStyle = 'rgba(190,230,255,0.8)';
-      for (let i = 0; i < 4; i++) g.fillRect(x + w * (0.2 + i * 0.17), y - h + 2 * s, 5 * s, 2 * s);
+      shadow(g, x + w / 2, y, w * 0.6, 7 * s, 0.7);
+      for (const q of [0.2, 0.78]) {
+        g.fillStyle = '#19181c';
+        g.beginPath();
+        g.ellipse(x + w * q, y - 4 * s, 9 * s, 5 * s, q - 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      const n = 12;
+      const wreck: [number, number][] = [[x - 2 * s, y - 3 * s]];
+      for (let i = 0; i <= n; i++) wreck.push([x + (w * i) / n, y - h - (((i * 37) % 7) - 3) * s * 0.8]);
+      wreck.push([x + w + 2 * s, y - 3 * s]);
+      const hull = new Path2D();
+      wreck.forEach((p, i) => (i ? hull.lineTo(...p) : hull.moveTo(...p)));
+      hull.closePath();
+      solid(g, hull, paint(g, c.color, y - h - 3 * s, y), 5 * s, 0.3);
+      // creases in the steel and broken glass
+      g.save();
+      g.clip(hull);
+      for (let i = 0; i < 9; i++) {
+        const q = x + (w * ((i * 29) % 90)) / 90;
+        g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.5)';
+        g.lineWidth = 1.3 * s;
+        g.beginPath();
+        g.moveTo(q, y - h);
+        g.lineTo(q + ((i * 13) % 11 - 5) * s, y - h * 0.5);
+        g.lineTo(q + ((i * 7) % 9 - 4) * s, y);
+        g.stroke();
+      }
+      g.restore();
+      g.fillStyle = 'rgba(205,230,240,0.85)';
+      for (let i = 0; i < 12; i++) g.fillRect(x + w * (((i * 31) % 100) / 100), y - h * (0.1 + ((i * 17) % 10) / 14), 1.8 * s, 1.3 * s);
       return;
     }
     const h = c.h * s;
+    shadow(g, x + w / 2, y, w * 0.6, 7 * s, 0.75);
+    const coat = paint(g, c.color, y - h, y - 3 * s);
+    const pane = glass(g, y - h, y - h * 0.5);
     const wheel = (fx: number, r: number) => {
-      g.fillStyle = '#1a1a1a';
-      g.beginPath();
-      g.arc(x + w * fx, y - r, r, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#999';
-      g.beginPath();
-      g.arc(x + w * fx, y - r, r * 0.45, 0, Math.PI * 2);
-      g.fill();
+      tire(g, x + w * fx, y - r, r * 1.08);
     };
     if (c.kind === 'bus') {
-      g.fillStyle = c.color;
+      g.fillStyle = coat;
       rounded(g, x, y - h, w, h - 5 * s, 6 * s);
       g.fill();
       g.fillStyle = '#222';
       g.fillRect(x, y - h * 0.45, w, 3 * s);
-      g.fillStyle = '#bfe6ff';
+      g.fillStyle = pane;
       for (let i = 0; i < 7; i++) g.fillRect(x + w * 0.06 + i * w * 0.13, y - h + 6 * s, w * 0.09, h * 0.3);
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      for (const q of [0.3, 0.38]) g.fillRect(x, y - h * q, w, 1.2 * s);
+      g.fillStyle = '#ffe9b0';
+      g.fillRect(x + w - 3 * s, y - h * 0.28, 3 * s, 5 * s);
       wheel(0.15, 7 * s);
       wheel(0.82, 7 * s);
       return;
     }
+    if (c.kind === 'tanker') {
+      // a steel tank with a red band, and the cab in front
+      g.fillStyle = '#26262b';
+      g.fillRect(x, y - 9 * s, w, 5 * s);
+      const tank = new Path2D();
+      tank.roundRect(x, y - h, w * 0.76, h - 8 * s, h * 0.42);
+      const steel = g.createLinearGradient(0, y - h, 0, y - 8 * s);
+      steel.addColorStop(0, '#9aa2aa');
+      steel.addColorStop(0.25, '#f2f5f7');
+      steel.addColorStop(0.6, '#8b939b');
+      steel.addColorStop(1, '#474d54');
+      solid(g, tank, steel, 5 * s, 0.35);
+      g.fillStyle = 'rgba(190,40,28,0.85)';
+      g.fillRect(x + w * 0.3, y - h + 1 * s, w * 0.16, h - 10 * s);
+      g.fillStyle = '#ffd23f';
+      g.beginPath();
+      g.moveTo(x + w * 0.38, y - h * 0.86);
+      g.lineTo(x + w * 0.435, y - h * 0.46);
+      g.lineTo(x + w * 0.325, y - h * 0.46);
+      g.fill();
+      g.fillStyle = '#1b1b1f';
+      g.fillRect(x + w * 0.374, y - h * 0.72, 1.8 * s, h * 0.14);
+      g.fillRect(x + w * 0.374, y - h * 0.54, 1.8 * s, h * 0.05);
+      g.fillStyle = coat;
+      rounded(g, x + w * 0.79, y - h * 0.82, w * 0.21, h * 0.82 - 5 * s, 4 * s);
+      g.fill();
+      g.fillStyle = pane;
+      g.fillRect(x + w * 0.87, y - h * 0.74, w * 0.1, h * 0.26);
+      wheel(0.12, 6.5 * s);
+      wheel(0.26, 6.5 * s);
+      wheel(0.88, 6.5 * s);
+      return;
+    }
     if (c.kind === 'van') {
-      g.fillStyle = c.color;
+      g.fillStyle = coat;
       rounded(g, x, y - h, w * 0.8, h - 4 * s, 5 * s);
       g.fill();
       rounded(g, x + w * 0.7, y - h * 0.6, w * 0.3, h * 0.6 - 4 * s, 4 * s);
       g.fill();
-      g.fillStyle = '#bfe6ff';
+      g.fillStyle = pane;
       g.fillRect(x + w * 0.62, y - h + 5 * s, w * 0.14, h * 0.32);
       wheel(0.2, 6 * s);
       wheel(0.8, 6 * s);
       return;
     }
     // a sedan: body, then a cabin with windows
-    g.fillStyle = c.color;
+    g.fillStyle = coat;
     rounded(g, x, y - h * 0.55, w, h * 0.55 - 4 * s, 4 * s);
     g.fill();
     g.beginPath();
@@ -885,7 +1006,7 @@ export class Round {
     g.lineTo(x + w * 0.72, y - h);
     g.lineTo(x + w * 0.82, y - h * 0.55);
     g.fill();
-    g.fillStyle = '#bfe6ff';
+    g.fillStyle = pane;
     g.beginPath();
     g.moveTo(x + w * 0.28, y - h * 0.58);
     g.lineTo(x + w * 0.35, y - h * 0.92);
@@ -896,6 +1017,23 @@ export class Round {
     g.lineTo(x + w * 0.69, y - h * 0.92);
     g.lineTo(x + w * 0.77, y - h * 0.58);
     g.fill();
+    // door line, handle, lamps and sills
+    g.strokeStyle = 'rgba(0,0,0,0.45)';
+    g.lineWidth = 0.9 * s;
+    g.beginPath();
+    g.moveTo(x + w * 0.52, y - h * 0.92);
+    g.lineTo(x + w * 0.52, y - 5 * s);
+    g.moveTo(x + w * 0.3, y - h * 0.55);
+    g.lineTo(x + w * 0.31, y - 5 * s);
+    g.moveTo(x + w * 0.02, y - h * 0.3);
+    g.lineTo(x + w * 0.98, y - h * 0.3);
+    g.stroke();
+    g.fillStyle = '#d9dce0';
+    g.fillRect(x + w * 0.45, y - h * 0.42, 6 * s, 1.4 * s);
+    g.fillStyle = '#fff3cf';
+    g.fillRect(x + w - 4 * s, y - h * 0.46, 4 * s, 4 * s);
+    g.fillStyle = '#b01c1c';
+    g.fillRect(x, y - h * 0.46, 3 * s, 4 * s);
     wheel(0.2, 6 * s);
     wheel(0.8, 6 * s);
   }
@@ -907,92 +1045,118 @@ export class Round {
     g.rotate(-a);
     g.scale(s, s);
     // local coordinates: y down on screen, so flip the physics offsets
-    // suspension struts
-    g.strokeStyle = '#ddd';
-    g.lineWidth = 4;
+    // axles, coil springs and shocks
     for (const [lx, ly] of WHEELS) {
-      g.beginPath();
-      g.moveTo(lx, -ly);
-      g.lineTo(lx * 0.7, 2);
-      g.stroke();
-    }
-    // chassis
-    g.fillStyle = '#333';
-    g.fillRect(-46, -2, 92, 10);
-    // body
-    g.fillStyle = color;
-    rounded(g, -52, -22, 104, 22, 6);
-    g.fill();
-    // cab
-    g.beginPath();
-    g.moveTo(-20, -22);
-    g.lineTo(-14, -42);
-    g.lineTo(18, -42);
-    g.lineTo(30, -22);
-    g.closePath();
-    g.fill();
-    g.fillStyle = '#bfe6ff';
-    g.beginPath();
-    g.moveTo(-12, -24);
-    g.lineTo(-8, -38);
-    g.lineTo(16, -38);
-    g.lineTo(25, -24);
-    g.closePath();
-    g.fill();
-    // flames decal
-    g.fillStyle = 'rgba(255,210,63,0.9)';
-    g.beginPath();
-    g.moveTo(-48, -10);
-    g.quadraticCurveTo(-30, -20, -24, -12);
-    g.quadraticCurveTo(-18, -18, -8, -10);
-    g.quadraticCurveTo(-20, -4, -48, -6);
-    g.fill();
-    // bumper and light
-    g.fillStyle = '#ccc';
-    g.fillRect(48, -10, 8, 8);
-    g.fillStyle = '#fff6a0';
-    g.fillRect(46, -18, 6, 5);
-    // exhaust flames when boosting
-    if (boost) {
-      g.fillStyle = '#4fc8ff';
-      g.beginPath();
-      g.moveTo(-52, -14);
-      g.lineTo(-80 - Math.random() * 16, -9);
-      g.lineTo(-52, -4);
-      g.fill();
-    }
-    // wheels
-    for (const [lx, ly] of WHEELS) {
-      g.save();
-      g.translate(lx, -ly);
-      g.rotate(spin);
-      g.fillStyle = '#151515';
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.fill();
-      // treads
-      g.strokeStyle = '#3a3a3a';
-      g.lineWidth = 4;
-      for (let i = 0; i < 10; i++) {
-        const t = (i / 10) * Math.PI * 2;
+      const top = 2,
+        bot = -ly;
+      for (const o of [-7, 9]) {
+        g.strokeStyle = '#8f949c';
+        g.lineWidth = 3;
         g.beginPath();
-        g.moveTo(Math.cos(t) * (r - 5), Math.sin(t) * (r - 5));
-        g.lineTo(Math.cos(t) * r, Math.sin(t) * r);
+        g.moveTo(lx, bot);
+        g.lineTo(lx * 0.72 + o, top);
+        g.stroke();
+        g.strokeStyle = o < 0 ? '#c23a2a' : '#d8a628';
+        g.lineWidth = 2;
+        g.beginPath();
+        for (let i = 0; i <= 10; i++) {
+          const k = i / 10;
+          g.lineTo(lx + (lx * 0.72 + o - lx) * k + (i % 2 ? 4 : -4), bot + (top - bot) * k);
+        }
         g.stroke();
       }
-      g.fillStyle = '#bbb';
-      g.beginPath();
-      g.arc(0, 0, r * 0.42, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#666';
-      for (let i = 0; i < 5; i++) {
-        const t = (i / 5) * Math.PI * 2;
-        g.beginPath();
-        g.arc(Math.cos(t) * r * 0.25, Math.sin(t) * r * 0.25, 2, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
     }
+    // tube chassis
+    g.strokeStyle = '#17181c';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(-50, 6);
+    g.lineTo(50, 6);
+    g.moveTo(-34, 6);
+    g.lineTo(-20, -4);
+    g.lineTo(18, -4);
+    g.lineTo(34, 6);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.3)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(-50, 4);
+    g.lineTo(50, 4);
+    g.stroke();
+    // pickup body with the wheel arches cut out
+    const body = new Path2D();
+    body.moveTo(-55, -20);
+    body.lineTo(-22, -21);
+    body.lineTo(-15, -42);
+    body.quadraticCurveTo(-13, -45, -8, -45);
+    body.lineTo(12, -45);
+    body.quadraticCurveTo(17, -45, 20, -41);
+    body.lineTo(30, -25);
+    body.lineTo(51, -21);
+    body.quadraticCurveTo(57, -19, 57, -10);
+    body.lineTo(56, -2);
+    for (const cx of [38, -38]) {
+      body.lineTo(cx + 17, -1);
+      body.arc(cx, 2, 17, -0.15, Math.PI + 0.15, true);
+      body.lineTo(cx - 17, -1);
+    }
+    body.lineTo(-56, -3);
+    body.closePath();
+    solid(g, body, paint(g, color, -46, 2), 7, 0.24);
+    // airbrushed flames
+    g.save();
+    g.clip(body);
+    const fl = g.createLinearGradient(56, 0, -30, 0);
+    fl.addColorStop(0, '#ffe58a');
+    fl.addColorStop(0.5, 'rgba(255,140,30,0.85)');
+    fl.addColorStop(1, 'rgba(200,40,10,0)');
+    g.fillStyle = fl;
+    g.beginPath();
+    g.moveTo(60, -20);
+    for (let i = 0; i < 5; i++) {
+      g.quadraticCurveTo(44 - i * 14, -22 + i * 2.4, 22 - i * 13, -17 + i * 2.6);
+      g.quadraticCurveTo(34 - i * 13, -14 + i * 2.4, 42 - i * 13, -14 + i * 2.6);
+    }
+    g.lineTo(60, 0);
+    g.fill();
+    g.restore();
+    // windows, roll cage and driver
+    const win = new Path2D('M-13 -26 L-8 -41 L12 -41 L16 -38 L24 -26 Z');
+    solid(g, win, glass(g, -41, -26), 2);
+    g.fillStyle = '#14151a';
+    g.fillRect(3, -41, 2.4, 15);
+    g.fillStyle = 'rgba(20,16,16,0.75)';
+    g.beginPath();
+    g.arc(10, -31, 4.4, 0, Math.PI * 2);
+    g.fill();
+    // door, handle, grille, bumper and lamps
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.lineWidth = 0.9;
+    g.beginPath();
+    g.moveTo(-15, -26);
+    g.lineTo(-14, -4);
+    g.lineTo(13, -4);
+    g.lineTo(25, -25);
+    g.stroke();
+    g.fillStyle = '#dfe2e6';
+    g.fillRect(-9, -19, 7, 1.8);
+    solid(g, tube([[54, -4], [60, -5], [60, -12]], [5, 5, 4]), '#c4c8ce', 2, 0.4);
+    g.fillStyle = '#fff6d6';
+    g.fillRect(52, -18, 4, 5);
+    glow(g, 58, -15, 26, '#fff0c0', 0.7);
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = '#1b1c20';
+      g.fillRect(-10 + i * 7, -50, 5, 5);
+      g.fillStyle = '#fff2c4';
+      g.fillRect(-6.6 + i * 7, -49, 1.8, 3);
+    }
+    // chrome stacks, with real flames when boosting
+    solid(g, tube([[-24, -14], [-25, -38], [-29, -44]], [4, 4, 4.4]), '#b9bdc4', 1.6, 0.4);
+    if (boost) {
+      for (let i = 0; i < 7; i++) puff(g, -58 - i * 6 + Math.random() * 3, -8 + (Math.random() - 0.5) * 5, 13 - i * 1.5, i < 2 ? '#dff2ff' : i < 4 ? '#5ab4ff' : '#ff8a2a', 0.8);
+      glow(g, -70, -8, 50, '#6ab8ff', 0.8);
+    }
+    for (const [lx, ly] of WHEELS) tire(g, lx, -ly, r, spin, 16);
     g.restore();
   }
 

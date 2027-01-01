@@ -17,9 +17,9 @@ export const PH = 16;
 export const HR = 52;
 const BR = 9;
 
-export interface Paddle { id: number; x: number; stun: number; wide: number; wait: number; spcCd: number; seenSpc: number; seenUse: number; seenAtk: boolean }
+export interface Paddle { id: number; x: number; stun: number; wide: number; wait: number; spcCd: number; seenSpc: number; seenUse: number; seenAtk: boolean; /** Seconds of laser left. */ laser: number; zap: number }
 export interface Ball { id: number; owner: number; x: number; y: number; vx: number; vy: number; held: boolean; fire: number; extra: boolean }
-export interface Drop { id: number; x: number; y: number; kind: 'tk' | 'wide' | 'multi' }
+export interface Drop { id: number; x: number; y: number; kind: 'tk' | 'wide' | 'multi' | 'laser' | 'net' }
 
 export interface BreakerState {
   pads: Map<number, Paddle>;
@@ -28,6 +28,12 @@ export interface BreakerState {
   sparks: { id: number; x: number; y: number; vx: number }[];
   drops: Drop[];
   heart: { x: number; hp: number; max: number; hit: number; t: number; cd: number; phase: number };
+  lasers: { id: number; x: number; y: number; owner: number }[];
+  /** A safety net along the bottom that catches this many balls. */
+  net: number;
+  /** From level 2, shards circle the Heart and bounce balls away until they break. */
+  guards: { a: number; hp: number }[];
+  lv: number;
   done: boolean;
 }
 
@@ -39,24 +45,36 @@ export function stepPaddle(x: number, mx: number, w: number, dt: number) {
   return Math.max(w / 2, Math.min(FW - w / 2, x + mx * 950 * dt));
 }
 
+/** Milo drew five different walls. '.' is a gap, b a bomb brick, g a gift, # a tough one. */
+const WALLS = [
+  null, // level 1: the plain wall
+  ['xx.xx.xx.xx.xx.xx.', '#b.#b.#b.#b.#b.#b.', 'xx.xx.xx.xx.xx.xx.', 'gx.gx.gx.gx.gx.gx.', 'xx.xx.xx.xx.xx.xx.', 'x#.x#.x#.x#.x#.x#.', 'xx.xx.xx.xx.xx.xx.'],
+  ['........##........', '......xxbbxx......', '....xxxxggxxxx....', '..##xxxxxxxxxx##..', '....xxxxggxxxx....', '......xxbbxx......', '........##........'],
+  ['#x#x#x#x#x#x#x#x#x', 'x................x', '#.xbxxgxxxxgxxbx.#', 'x.x............x.x', '#.xxxxgxbbxgxxxx.#', 'x................x', '#x#x#x##..##x#x#x#'],
+  ['bxxxxb......bxxxxb', 'x####x......x####x', 'x#gg#x.xxxx.x#gg#x', 'x####x.xbbx.x####x', 'bxxxxb.xxxx.bxxxxb', '..................', 'xxxxxxxx..xxxxxxxx'],
+];
+
 export function newBreaker(s: State): BreakerState {
+  const lv = s.prog.lv.breaker + 1;
   const bricks = new Uint8Array(COLS * ROWS);
+  const wall = WALLS[(lv - 1) % WALLS.length];
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (wall) { bricks[r * COLS + c] = { x: 1, '#': 2, b: 3, g: 4 }[wall[r][c]] ?? 0; continue; }
     // a heart-shaped hole in the middle of the wall, and tough bricks on the top two rows
     const mid = Math.abs(c - (COLS - 1) / 2);
     if (r >= 3 && r <= 4 && mid < 1) continue;
     bricks[r * COLS + c] = r < 2 ? 2 : 1;
   }
   const n = Math.max(1, s.players.filter((p) => !p.bot).length);
-  const hp = 24 + 10 * n;
-  const st: BreakerState = { pads: new Map(), balls: [], bricks, sparks: [], drops: [], heart: { x: FW / 2, hp, max: hp, hit: 0, t: 0, cd: 4, phase: 0 }, done: false };
+  const hp = 24 + 10 * n + 8 * (lv - 1);
+  const st: BreakerState = { pads: new Map(), balls: [], bricks, sparks: [], drops: [], heart: { x: FW / 2, hp, max: hp, hit: 0, t: 0, cd: 4, phase: 0 }, lasers: [], net: 0, guards: Array.from({ length: Math.min(5, lv - 1) }, (_, i) => ({ a: (i / Math.min(5, lv - 1)) * Math.PI * 2, hp: 3 })), lv, done: false };
   s.players.forEach((p, i) => breakerJoin(s, st, p, i));
   return st;
 }
 
 export function breakerJoin(s: State, st: BreakerState, p: Player, i = st.pads.size) {
   const x = FW / 2 + ((i % 8) - 3.5) * 150;
-  st.pads.set(p.id, { id: p.id, x, stun: 0, wide: 0, wait: 0, spcCd: 0, seenSpc: p.input.spc, seenUse: p.input.use, seenAtk: !!p.input.atk });
+  st.pads.set(p.id, { id: p.id, x, stun: 0, wide: 0, wait: 0, spcCd: 0, seenSpc: p.input.spc, seenUse: p.input.use, seenAtk: !!p.input.atk, laser: 0, zap: 0 });
   st.balls.push({ id: s.nid++, owner: p.id, x, y: PY - BR - 1, vx: 0, vy: 0, held: true, fire: 0, extra: false });
 }
 
@@ -64,7 +82,7 @@ const sfx = (s: State, n: string) => s.events.push({ k: 'sfx', s: n });
 
 export function stepBreaker(s: State, st: BreakerState, dt: number) {
   const hz = st.heart;
-  const speed = 560 + hz.phase * 50;
+  const speed = 560 + hz.phase * 50 + Math.min(120, (st.lv - 1) * 15);
   // paddles
   for (const p of s.players) {
     let pd = st.pads.get(p.id);
@@ -72,6 +90,10 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
     const inp = p.input;
     if (pd.stun > 0) pd.stun -= dt;
     if (pd.wide > 0) pd.wide -= dt;
+    if (pd.laser > 0 && !st.done) {
+      pd.laser -= dt; pd.zap -= dt;
+      if (pd.zap <= 0) { pd.zap = 0.3; for (const o of [-1, 1]) st.lasers.push({ id: s.nid++, x: pd.x + o * padWidth(s, pd.wide > 0) * 0.42, y: PY - 6, owner: p.id }); s.events.push({ k: 'sfx', s: 'laser', p: p.id }); }
+    }
     if (pd.spcCd > 0) pd.spcCd -= dt;
     const w = padWidth(s, pd.wide > 0);
     if (pd.stun <= 0) pd.x = stepPaddle(pd.x, inp.mx, w, dt);
@@ -119,6 +141,7 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
       if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx); }
       if (b.x > FW - BR) { b.x = FW - BR; b.vx = -Math.abs(b.vx); }
       if (b.y < BR) { b.y = BR; b.vy = Math.abs(b.vy); }
+      if (st.net > 0 && b.vy > 0 && b.y > FH - 14) { st.net--; b.y = FH - 14; b.vy = -Math.abs(b.vy); sfx(s, 'spring'); }
       if (b.y > FH + 30) { lost = true; break; }
       // paddles
       if (b.vy > 0 && b.y + BR >= PY && oy + BR <= PY + 8) {
@@ -145,6 +168,17 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
           const bx0 = BX0 + c * BRW, bx1 = bx0 + BRW, by0 = BY0 + r * BRH, by1 = by0 + BRH;
           if (ox + BR <= bx0 || ox - BR >= bx1) { b.vx = -b.vx; b.x = ox; } else { b.vy = -b.vy; b.y = oy; }
         }
+      }
+      // the shards around the Heart
+      for (const g of st.guards) {
+        const [gx, gy] = guardAt(st, g);
+        const ex = b.x - gx, ey = b.y - gy, ed = Math.hypot(ex, ey);
+        if (g.hp <= 0 || ed > 18 + BR || ed < 0.01) continue;
+        const nx = ex / ed, ny = ey / ed, dot = b.vx * nx + b.vy * ny;
+        if (dot < 0) { b.vx -= 2 * dot * nx; b.vy -= 2 * dot * ny; }
+        b.x = gx + nx * (19 + BR); b.y = gy + ny * (19 + BR);
+        g.hp -= b.fire > 0 ? 3 : 1;
+        if (g.hp <= 0) { s.events.push({ k: 'boom', x: gx, y: gy, r: 40, c: 0 }); st.drops.push({ id: s.nid++, x: gx, y: gy, kind: 'laser' }); } else sfx(s, 'brick');
       }
       // the Heart
       const dx = b.x - hz.x, dy = b.y - HEART_Y, d = Math.hypot(dx, dy);
@@ -177,6 +211,17 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
       st.sparks.push({ id: s.nid++, x: hz.x, y: HEART_Y + HR, vx: (tgt.x - hz.x) / time });
     }
   }
+  for (const g of st.guards) g.a += dt * 1.3;
+  // lasers from the paddles
+  st.lasers = st.lasers.filter((l) => {
+    l.y -= 900 * dt;
+    if (l.y < 0 || st.done) return false;
+    const c = Math.floor((l.x - BX0) / BRW), r = Math.floor((l.y - BY0) / BRH);
+    if (c >= 0 && r >= 0 && c < COLS && r < ROWS && st.bricks[r * COLS + c]) { hitBrick(s, st, c, r, 1); return false; }
+    for (const g of st.guards) { const [gx, gy] = guardAt(st, g); if (g.hp > 0 && Math.hypot(l.x - gx, l.y - gy) < 20) { g.hp--; if (g.hp <= 0) s.events.push({ k: 'boom', x: gx, y: gy, r: 40, c: 0 }); return false; } }
+    if (Math.hypot(l.x - hz.x, l.y - HEART_Y) < HR) { hurtHeart(s, st, 0.5, l.owner); return false; }
+    return true;
+  });
   const sk: BreakerState['sparks'] = [];
   for (const sp of st.sparks) {
     sp.x += sp.vx * dt; sp.y += 240 * dt;
@@ -199,6 +244,8 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
         if (Math.abs(d.x - pd.x) > padWidth(s, pd.wide > 0) / 2 + 10) continue;
         gone = true;
         if (d.kind === 'tk') { s.prog.tickets += 3; s.events.push({ k: 'pick', p: pd.id, what: 'ticket' }); }
+        else if (d.kind === 'laser') { pd.laser = 7; s.events.push({ k: 'pick', p: pd.id, what: 'key' }); }
+        else if (d.kind === 'net') { st.net = Math.min(6, st.net + 3); s.events.push({ k: 'pick', p: pd.id, what: 'heart' }); }
         else if (d.kind === 'wide') { pd.wide = 12; s.events.push({ k: 'pick', p: pd.id, what: 'heart' }); }
         else {
           const mine = st.balls.find((b) => b.owner === pd.id && !b.held) ?? { x: pd.x, y: PY - 40 };
@@ -213,23 +260,38 @@ export function stepBreaker(s: State, st: BreakerState, dt: number) {
   st.drops = dk;
 }
 
+const guardAt = (st: BreakerState, g: { a: number }): [number, number] => [st.heart.x + Math.cos(g.a) * 96, HEART_Y + Math.sin(g.a) * 78];
+
 function hitBrick(s: State, st: BreakerState, c: number, r: number, dmg: number) {
   const i = r * COLS + c;
   const x = BX0 + (c + 0.5) * BRW, y = BY0 + (r + 0.5) * BRH;
-  st.bricks[i] = Math.max(0, st.bricks[i] - dmg);
+  const was = st.bricks[i];
+  // only tough bricks take more than one hit
+  st.bricks[i] = was === 2 && dmg < 2 ? 1 : 0;
+  if (was === 3) {
+    // a bomb brick takes its neighbours with it (and sets off other bombs)
+    s.events.push({ k: 'boom', x, y, r: 95, c: 3 });
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const c2 = c + dc, r2 = r + dr;
+      if (c2 >= 0 && r2 >= 0 && c2 < COLS && r2 < ROWS && st.bricks[r2 * COLS + c2]) hitBrick(s, st, c2, r2, 9);
+    }
+  }
+  if (was === 4) { const k = ['laser', 'net', 'multi', 'wide'] as const; st.drops.push({ id: s.nid++, x, y, kind: k[Math.floor(Math.random() * 4)] }); return; }
   if (st.bricks[i]) { sfx(s, 'brick'); return; }
   s.events.push({ k: 'boom', x, y, r: 18, c: r < 2 ? 3 : r % 2 ? 4 : 1 });
   const roll = Math.random();
   if (roll < 0.1) st.drops.push({ id: s.nid++, x, y, kind: 'tk' });
   else if (roll < 0.15) st.drops.push({ id: s.nid++, x, y, kind: 'wide' });
   else if (roll < 0.2) st.drops.push({ id: s.nid++, x, y, kind: 'multi' });
+  else if (roll < 0.23) st.drops.push({ id: s.nid++, x, y, kind: 'laser' });
+  else if (roll < 0.26) st.drops.push({ id: s.nid++, x, y, kind: 'net' });
 }
 
 function hurtHeart(s: State, st: BreakerState, dmg: number, owner: number) {
   const hz = st.heart;
   hz.hp -= dmg;
   hz.hit = 0.15;
-  s.events.push({ k: 'hit', x: hz.x, y: HEART_Y - HR, d: dmg });
+  s.events.push({ k: 'hit', x: hz.x, y: HEART_Y - HR, d: Math.ceil(dmg) });
   const f = hz.hp / hz.max;
   if ((hz.phase === 0 && f < 0.66) || (hz.phase === 1 && f < 0.33)) {
     hz.phase++;
@@ -237,7 +299,7 @@ function hurtHeart(s: State, st: BreakerState, dmg: number, owner: number) {
     let grown = 0;
     for (let k = 0; k < 200 && grown < 14; k++) {
       const i = Math.floor(Math.random() * COLS * ROWS);
-      if (!st.bricks[i]) { st.bricks[i] = 1; grown++; }
+      if (!st.bricks[i]) { st.bricks[i] = st.lv > 1 && grown % 5 === 0 ? 3 : 1; grown++; }
     }
     s.events.push({ k: 'say', who: 'Glitch Heart', text: hz.phase === 1 ? 'Why… does everyone… leave?' : 'I just… wanted… someone… to PLAY with me!' });
   }
@@ -246,14 +308,17 @@ function hurtHeart(s: State, st: BreakerState, dmg: number, owner: number) {
     st.done = true;
     st.bricks.fill(0);
     st.sparks = [];
+    st.lasers = [];
+    st.guards = [];
+    s.prog.lv.breaker = Math.max(s.prog.lv.breaker, st.lv);
     for (const b of st.balls) { b.held = true; b.vx = 0; b.vy = 0; }
     st.balls = st.balls.filter((b) => !b.extra);
     s.events.push({ k: 'die', x: hz.x, y: HEART_Y + 40, e: 'heart' });
     s.events.push({ k: 'win' });
-    s.prog.tickets += 80;
+    s.prog.tickets += 80 + 20 * (st.lv - 1);
     const who = s.players.find((p) => p.id === owner);
     if (!s.prog.finale) { s.prog.finale = true; s.events.push({ k: 'scene', id: 'heart_win' }); }
-    else s.events.push({ k: 'say', who: 'Tokens', text: `${who?.name ?? 'Someone'} landed the last hit! +80 tickets. Press Use to go home.` });
+    else s.events.push({ k: 'say', who: 'Tokens', text: `${who?.name ?? 'Someone'} landed the last hit! +${80 + 20 * (st.lv - 1)} tickets, and Milo drew a level ${st.lv + 1}. Press Use to go home.` });
   }
 }
 
@@ -267,16 +332,24 @@ export interface BreakerView {
   dr: [id: number, x: number, y: number, kind: number][];
   pd: [id: number, wide: number, stun: number, spc: number][];
   done: boolean;
+  lv: number;
+  net: number;
+  ls: [id: number, x: number, y: number][];
+  gd: [x: number, y: number, hp: number][];
 }
 
 export function breakerView(st: BreakerState): BreakerView {
   return {
     bk: Array.from(st.bricks).join(''),
-    hz: [Math.round(st.heart.x), st.heart.hp, st.heart.max, st.heart.hit > 0 ? 1 : 0],
+    hz: [Math.round(st.heart.x), Math.ceil(st.heart.hp), st.heart.max, st.heart.hit > 0 ? 1 : 0],
     bl: st.balls.map((b) => [b.id, Math.round(b.x), Math.round(b.y), b.owner, b.fire > 0 ? 1 : 0, b.held ? 1 : 0]),
     spk: st.sparks.map((p) => [p.id, Math.round(p.x), Math.round(p.y)]),
-    dr: st.drops.map((d) => [d.id, Math.round(d.x), Math.round(d.y), d.kind === 'tk' ? 0 : d.kind === 'wide' ? 1 : 2]),
+    dr: st.drops.map((d) => [d.id, Math.round(d.x), Math.round(d.y), d.kind === 'tk' ? 0 : d.kind === 'wide' ? 1 : d.kind === 'multi' ? 2 : d.kind === 'laser' ? 3 : 4]),
     pd: [...st.pads.values()].map((p) => [p.id, p.wide > 0 ? 1 : 0, p.stun > 0 ? 1 : 0, Math.round(Math.max(0, p.spcCd) * 10) / 10]),
     done: st.done,
+    lv: st.lv,
+    net: st.net,
+    ls: st.lasers.map((l) => [l.id, Math.round(l.x), Math.round(l.y)]),
+    gd: st.guards.filter((g) => g.hp > 0).map((g) => { const [x, y] = guardAt(st, g); return [Math.round(x), Math.round(y), g.hp]; }),
   };
 }

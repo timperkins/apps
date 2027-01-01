@@ -591,6 +591,17 @@ export class Game {
   questsDone() {
     return QUESTS.filter((q) => this.quests[q.id].s === 'done').length;
   }
+  /** Where to go next: finish a quest that's ready, then one you have, then the closest person who needs help. */
+  nextStop(): { x: number; y: number; text: string } | null {
+    if (this.bossActive || this.flags.gloomRisen || this.flags.mazeRisen) return null; // the quest list already says where
+    const at = (id: string | undefined, text: string) => { const p = PLACES.find((q) => q.id === id); return p && { x: p.tx * T, y: p.ty * T, text: `${text} ${p.name}` }; };
+    const near = (l: ({ x: number; y: number; text: string } | undefined | '')[]) =>
+      l.filter((s) => !!s).sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
+    const of = (s: QStatus) => QUESTS.filter((q) => this.quests[q.id].s === s);
+    return near(of('ready').map((q) => at(q.place, `Tell ${q.giver} in`)))
+      ?? near(of('active').map((q) => q.target && at(q.target, 'Go to')))
+      ?? near(of('avail').map((q) => at(q.place, `${q.giver} needs help in`))) ?? null;
+  }
   private accept(q: QuestDef) {
     const st = this.quests[q.id];
     st.s = 'active';
@@ -782,7 +793,7 @@ export class Game {
   private reminder(q: QuestDef) {
     const st = this.quests[q.id];
     switch (q.kind) {
-      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map (M).`;
+      case 'rescue': return `Please hurry! ${q.captive} is in a cage at ${this.world.place(q.target!).name}. Check your map.`;
       case 'clear': return `There are still ${this.campAlive(q.target!)} knights at ${this.world.place(q.target!).name}.`;
       case 'kills': return `You have defeated ${st.p} of 8 knights.`;
       case 'fetch': return 'The compass should be near the Old Lighthouse, on the north-west coast.';

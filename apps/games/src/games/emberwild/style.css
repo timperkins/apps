@@ -152,3 +152,5 @@
   .ew-slot { width: 38px; height: 38px; }
   .ew-slot .ew-ico { width: 26px; height: 26px; }
 }
+
+@media (pointer: coarse) { .ew-toast { bottom: auto; top: 150px; } }

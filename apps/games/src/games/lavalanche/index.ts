@@ -4,6 +4,7 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
+import { clicker } from '../../hub/mods/clicker';
 import {
   BOMB_MAX_GAP, BOMB_MIN_GAP, ERUPT_MIN, OBSIDIAN_BONUS, PERKS, STAGES, WORKERS, type WorkerId,
 } from './data';
@@ -59,7 +60,7 @@ const game: GameModule = {
           <div class="lv-tabs">
             <button data-tab="workers" class="on">Workers</button>
             <button data-tab="upgrades">Upgrades <span class="lv-badge" hidden></span></button>
-            <button data-tab="erupt">🌋 Eruption</button>
+            <button data-tab="erupt">🌋 Eruption <span class="lv-badge lv-erupt-badge" hidden>!</span></button>
           </div>
           <div class="lv-amounts">
             <span>Buy</span>${AMOUNTS.map((a) => `<button data-amt="${a}">${a === 'max' ? 'Max' : '×' + a}</button>`).join('')}
@@ -76,7 +77,7 @@ const game: GameModule = {
     const canvas = $<HTMLCanvasElement>('.lv-canvas');
     const scene = new Scene(canvas);
     const lavaEl = $('.lv-lava'), lpsEl = $('.lv-lps'), stageEl = $('.lv-stage-name'), frenzyEl = $('.lv-frenzy'), tipEl = $('.lv-tip');
-    const workersEl = $('.lv-workers'), upgradesEl = $('.lv-upgrades'), eruptEl = $('.lv-erupt'), badgeEl = $('.lv-badge'), modal = $('.lv-modal');
+    const workersEl = $('.lv-workers'), upgradesEl = $('.lv-upgrades'), eruptEl = $('.lv-erupt'), badgeEl = $('.lv-badge'), eruptBadge = $('.lv-erupt-badge'), modal = $('.lv-modal');
     const amountsEl = $('.lv-amounts');
 
     let tab: 'workers' | 'upgrades' | 'erupt' = 'workers';
@@ -85,6 +86,16 @@ const game: GameModule = {
     let bombIn = BOMB_MIN_GAP * 0.5;
     let lastStage = g.stage();
     let fingerAcc = 0;
+
+    const boost = clicker({
+      stage: canvas.parentElement!, thing: 'lava', raider: { name: 'Ice golem', skin: '#a8dcff', shirt: '#5a9ae0', legs: '#2f5f9a' },
+      have: () => g.s.lava, made: () => g.s.allLava, perSec: () => g.lps(), perTap: () => g.clickValue(),
+      earn: (n) => g.earn(n), lose: (n) => { g.s.lava = Math.max(0, g.s.lava - n); },
+      tap: () => { const c = scene.crater(g); scoopAt(c.x + (Math.random() - 0.5) * c.base, c.y + (scene.ground - c.y) * (0.3 + Math.random() * 0.5)); },
+      fmt: (n) => fmt(n), changed: () => drawPanel(),
+    });
+    g.income = boost.income;
+    g.tapPower = boost.tapPower;
 
     // ---------- saving ----------
     function save() {
@@ -167,11 +178,15 @@ const game: GameModule = {
 
     // ---------- eruption tab ----------
     let eruptKey = '';
+    /** Time to erupt: everything would get at least 20% faster, or a perk unlocks. */
+    const worthIt = () => g.canErupt() && (g.eruptBoost() >= 1.2 || PERKS.some((p) => p.need > g.s.obsidian && p.need <= g.s.obsidian + g.eruptGain()));
+    const faster = () => `${Math.max(1, Math.round((g.eruptBoost() - 1) * 100))}% faster`;
     function drawErupt() {
       const gain = g.eruptGain();
       const ready = g.canErupt();
       const need = Math.max(0, ERUPT_MIN - g.s.runLava);
-      const key = [g.s.obsidian, gain, ready, need > 0 ? fmt(need) : '', g.s.eruptions].join('|');
+      eruptBadge.hidden = !worthIt();
+      const key = [g.s.obsidian, gain, worthIt(), ready, need > 0 ? fmt(need) : '', g.s.eruptions].join('|');
       if (key === eruptKey) return;
       eruptKey = key;
       eruptEl.innerHTML = `
@@ -180,8 +195,10 @@ const game: GameModule = {
           <div>Everything makes <b>+${fmt(g.s.obsidian * OBSIDIAN_BONUS * 100)}%</b> lava</div>
           ${g.s.eruptions ? `<div class="lv-dim">Mega Eruptions so far: ${g.s.eruptions}</div>` : ''}
         </div>
-        <p>A <b>Mega Eruption</b> blows the whole volcano up! You lose your lava, workers and upgrades, but you get
-        <b>obsidian</b>. Each obsidian makes everything ${OBSIDIAN_BONUS * 100}% faster, forever.</p>
+        <p class="lv-good">${ready ? `👍 <b>Starting over is how you get rich!</b> Erupt now and everything goes <b>${faster()}</b>, forever.${worthIt() ? '' : ' It gets even better if you wait a little.'}`
+          : '👍 <b>An eruption is a good thing!</b> You start over, but much faster each time.'}</p>
+        <p>A <b>Mega Eruption</b> blows the whole volcano up! You trade your lava, workers and upgrades for
+        <b>obsidian</b>, which you never lose. Each obsidian makes everything ${OBSIDIAN_BONUS * 100}% faster, forever.</p>
         <button class="lv-big-btn ${ready ? 'can' : ''}" data-b="erupt" ${ready ? '' : 'disabled'}>
           🌋 MEGA ERUPTION ${ready ? `<small>Get ${fmt(gain)} obsidian</small>` : need > 0
             ? `<small>Make ${fmt(need)} more lava this run</small>` : `<small>Make more lava to get your next obsidian</small>`}
@@ -201,7 +218,7 @@ const game: GameModule = {
       stageEl.textContent = `🌋 ${STAGES[g.stage()].name}`;
       frenzyEl.hidden = g.s.frenzy <= 0;
       if (g.s.frenzy > 0) frenzyEl.textContent = `🔥 LAVA FRENZY ×7 · ${Math.ceil(g.s.frenzy)}s`;
-      const tip = g.s.clicks < 8 ? 'Click the volcano to scoop lava!' : g.totalWorkers() === 0 ? 'Buy a Scoop Salamander. It scoops lava for you!' : '';
+      const tip = g.s.clicks < 8 ? `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the volcano to scoop lava!` : g.totalWorkers() === 0 ? 'Buy a Scoop Salamander. It scoops lava for you!' : worthIt() && tab !== 'erupt' ? `🌋 Ready to erupt! Everything will go ${faster()}` : '';
       tipEl.textContent = tip;
       tipEl.hidden = !tip;
       $<HTMLButtonElement>('[data-b="mute"]').textContent = isMuted() ? '🔇' : '🔊';
@@ -234,6 +251,7 @@ const game: GameModule = {
     // ---------- input ----------
     function scoopAt(x: number, y: number) {
       const v = g.scoop();
+      boost.tapped();
       sfx('scoop');
       scene.addFloat(x, y - 10, v);
       scene.splash(x, y, 5);
@@ -292,7 +310,8 @@ const game: GameModule = {
         case 'erupt':
           if (!g.canErupt()) return;
           return openModal(`<h2>🌋 Mega Eruption?</h2>
-            <p>You will lose your <b>${fmt(g.s.lava)} lava</b>, all your workers and all your upgrades.</p>
+            <p>Good choice! Your next volcano grows <b>${faster()}</b>.</p>
+            <p>You trade in your <b>${fmt(g.s.lava)} lava</b>, all your workers and all your upgrades.</p>
             <p>You will get <b>🖤 ${fmt(g.eruptGain())} obsidian</b>, so everything makes
             <b>+${fmt((g.s.obsidian + g.eruptGain()) * OBSIDIAN_BONUS * 100)}%</b> lava from now on.</p>
             <div class="lv-card-btns"><button class="lv-big-btn" data-b="close">Not yet</button>
@@ -357,6 +376,7 @@ const game: GameModule = {
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       g.tick(dt);
+      if (modal.hidden) boost.step(dt);
       if (g.perk('fingers')) {
         fingerAcc += dt * 5;
         while (fingerAcc >= 1) {
@@ -394,6 +414,7 @@ const game: GameModule = {
 
     return () => {
       save();
+      boost.stop();
       cancelAnimationFrame(raf);
       ro.disconnect();
       removeEventListener('keydown', onKey);

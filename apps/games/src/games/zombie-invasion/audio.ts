@@ -62,6 +62,10 @@ export function sound(name: string) {
     case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'square', 0.08, 1, i * 0.12)); break;
     case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(f, 0.35, 'triangle', 0.15, 1, i * 0.2)); break;
     case 'groan': { const f = 150 + Math.random() * 60; tone(f, 0.45, 'triangle', 0.05, 0.85); break; } // a silly 'uhh', not a scary growl
+    case 'cure': [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, 1, i * 0.07)); break;
+    case 'toss': tone(500, 0.16, 'sine', 0.07, 1.8); break;
+    case 'tap': tone(1200, 0.04, 'square', 0.04, 0.7); tone(1200, 0.04, 'square', 0.04, 0.7, 0.12); break;
+    case 'sing': [523, 659, 784, 659, 880, 784, 1046].forEach((f, i) => tone(f, 0.28, 'sine', 0.1, 1.02, i * 0.16)); break;
     case 'giant': [196, 147, 110].forEach((f, i) => tone(f, 0.3, 'triangle', 0.12, 1, i * 0.2)); break;
   }
 }

@@ -4,7 +4,8 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { Game, type Input, type SaveData, type Voice } from './game';
-import { Renderer } from './render';
+import { Renderer, type IslandFriend, type IslandSeen } from './render';
+import { together } from '../../net/together';
 import { weaponName, BAG_SIZE, QUESTS } from './data';
 import { isMuted, setMuted, sfx } from './audio';
 import { gameFinished, gameStarted } from '../../lab';
@@ -38,7 +39,7 @@ function writeSlot(n: number, g: Game) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const CONTROLS = `
-  <div class="ni-keys">
+  <div class="ni-keys for-keys">
     <div><b>WASD / arrows</b> walk</div>
     <div><b>Left click / Space</b> swing your sword</div>
     <div><b>Hold right click</b> draw your bow, let go to shoot</div>
@@ -47,6 +48,16 @@ const CONTROLS = `
     <div><b>Hit a tree</b> for an apple (4 hits chops it down) · <b>H</b> eat an apple</div>
     <div><b>Q</b> switch sword · <b>1-9</b> pick a weapon</div>
     <div><b>I</b> bag · <b>M</b> map · <b>Esc</b> menu</div>
+  </div>
+  <div class="ni-keys for-touch">
+    <div><b>Stick</b> walk</div>
+    <div><b>⚔️</b> swing your sword</div>
+    <div><b>Hold 🏹</b> draw your bow, let go to shoot</div>
+    <div><b>E</b> talk · open · light · pull</div>
+    <div><b>V</b> pick up weapons, arrows, apples and more</div>
+    <div><b>Hit a tree</b> for an apple (4 hits chops it down) · <b>🍎</b> eat an apple</div>
+    <div><b>🔄</b> switch sword</div>
+    <div><b>🎒</b> bag · <b>🗺️</b> map · <b>⏸</b> menu</div>
   </div>`;
 
 const game: GameModule = {
@@ -72,6 +83,41 @@ const game: GameModule = {
     const cv = el.querySelector('canvas')!;
     const ui = el.querySelector<HTMLDivElement>('.ni-ui')!;
     const touchEl = el.querySelector<HTMLDivElement>('.ni-touch')!;
+
+    // friends explore the same island, each on their own adventure, and help each other out
+    const friends = together<IslandSeen>(el, {
+      game: 'a-new-island-2', unit: ' ⭐', onChange: () => { if (screen !== 'title') friends.playing(true); },
+      mix: (a, b, f) => ({ ...b, x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }),
+    });
+    friends.listen('quest', (from) => {
+      if (screen === 'title') return;
+      g.player.arrows += 5;
+      g.player.apples += 2;
+      friends.say(`${from.name} finished a quest! You get 5 arrows and 2 apples.`);
+    });
+    let quests = 0, wasPlaying = false, helpT = 0, restT = 0;
+    /** Tells friends where you are. Their swings hurt your knights, and standing together heals you. */
+    function withFriends(dt: number) {
+      const p = g.player, on = screen !== 'title';
+      if (on !== wasPlaying) { wasPlaying = on; quests = g.questsDone(); friends.playing(on); }
+      rd.friends = on ? friends.others().filter((o): o is IslandFriend => !!o.view) : [];
+      if (!on) return;
+      const q = g.questsDone();
+      if (q === quests + 1) friends.send('quest');
+      quests = q;
+      friends.score(q);
+      friends.share({ x: p.x, y: p.y, face: p.face, mov: p.moving, sw: p.swingT > 0 });
+      if (screen !== 'play' || g.cut) return;
+      helpT -= dt; restT += dt;
+      if (helpT <= 0) for (const f of rd.friends) {
+        if (!f.view.sw) continue;
+        const k = g.knights.find((n) => Math.hypot(n.x - f.view.x, n.y - f.view.y) < 52);
+        if (k) { g.hitKnight(k, 2, f.view.x, f.view.y); helpT = 0.35; }
+      }
+      const near = rd.friends.some((f) => Math.hypot(f.view.x - p.x, f.view.y - p.y) < 60);
+      if (!near) restT = 0;
+      else if (restT > 5) { restT = 0; if (p.hp > 0) p.hp = Math.min(p.maxHearts * 4, p.hp + 1); }
+    }
 
     let g = new Game();
     let rd = new Renderer(cv, g);
@@ -118,7 +164,7 @@ const game: GameModule = {
             <button class="ni-btn ghost" data-a="exit">Back to games</button>
           </div>
           ${CONTROLS}
-          <p class="ni-note">Plays with a keyboard and mouse, or with the touch buttons on a phone.</p>
+          <p class="ni-note"><span class="for-keys">Plays with a keyboard and mouse, or with the touch buttons on a phone.</span><span class="for-touch">Use the stick and the buttons.</span></p>
         </div>`);
       } else if (screen === 'menu') {
         const can = g.canSave();
@@ -508,6 +554,7 @@ const game: GameModule = {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      withFriends(dt);
       if (screen === 'title') {
         // the island drifts by behind the title
         g.cam.x = g.world.crash.px + Math.sin(now / 9000) * 900;
@@ -558,6 +605,7 @@ const game: GameModule = {
     raf = requestAnimationFrame(frame);
 
     return () => {
+      friends.close();
       cancelAnimationFrame(raf);
       try {
         if ('speechSynthesis' in window) speechSynthesis.cancel();

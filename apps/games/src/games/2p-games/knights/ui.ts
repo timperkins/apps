@@ -8,6 +8,7 @@ import { HERO_HP,
 } from './sim';
 import { Renderer, RING, artUrl, loadArt, type Overlay } from './render';
 import { gameFinished } from '../../../lab';
+import { roundOver } from '../../../hub/ocoins';
 
 type ToHost = { t: 'in'; i: Input } | { t: 'cmd'; c: Cmd };
 /** 's' comes on the fast lane without its one-time parts; 'o' brings those (sounds, toasts) on the reliable channel. */
@@ -483,6 +484,7 @@ export function startGame(root: HTMLElement, match: Match): () => void {
       const won = s.over === myTeam;
       play(won ? 'win' : 'lose');
       gameFinished(won ? 'win' : 'loss');
+      roundOver(won, match.solo ? [0, 0, 1, 2][match.botLevel] : 0);
       showEnd(won ? `🏆 ${TEAM_NAMES[s.over]} team wins! You won!` : `${TEAM_NAMES[s.over]} team wins.`);
     }
   }

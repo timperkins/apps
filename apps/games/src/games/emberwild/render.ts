@@ -1,4 +1,5 @@
 // Draws Emberwild: a 3/4 top-down view with block faces, day and night, and a fogged map.
+import { drawBlocky, folk, myLook, gait } from '../../hub/blocky';
 import { B, G, ITEMS, RECIPES, isWater, type ItemId } from './data';
 import { drawItem } from './art';
 import type { Creature, Game } from './game';
@@ -958,7 +959,6 @@ export class Renderer {
     const x = g.px, y = g.py;
     const blink = g.invuln > 0 && Math.floor(t * 16) % 2 === 0;
     if (blink) return;
-    const walk = g.moving ? Math.sin(t * 14) : 0;
     const fx = Math.cos(g.face), fy = Math.sin(g.face);
     c.save();
     if (g.swimming) {
@@ -990,55 +990,10 @@ export class Renderer {
       c.lineTo(x + 0.6, y - 1.1);
       c.stroke();
     }
-    // cape behind when facing down/sideways
-    c.fillStyle = '#c4462f';
-    if (fy > -0.3) {
-      c.beginPath();
-      c.moveTo(x - 0.2, y - 0.5);
-      c.lineTo(x + 0.2, y - 0.5);
-      c.lineTo(x + 0.26 - fx * 0.15, y + 0.08);
-      c.lineTo(x - 0.26 - fx * 0.15, y + 0.08);
-      c.fill();
-    }
-    // legs
-    c.fillStyle = '#3e3a5a';
-    c.fillRect(x - 0.15, y - 0.05, 0.12, 0.26 + walk * 0.05);
-    c.fillRect(x + 0.03, y - 0.05, 0.12, 0.26 - walk * 0.05);
-    // body (friends wear their own color)
-    c.fillStyle = g.active.slot ? PLAYER_COLORS[g.active.slot] : '#2f8a74';
-    c.beginPath();
-    c.roundRect(x - 0.22, y - 0.5, 0.44, 0.5, 0.1);
-    c.fill();
-    c.fillStyle = '#7a5130';
-    c.fillRect(x - 0.22, y - 0.12, 0.44, 0.07);
-    if (fy <= -0.3) {
-      c.fillStyle = '#c4462f';
-      c.beginPath();
-      c.moveTo(x - 0.22, y - 0.5);
-      c.lineTo(x + 0.22, y - 0.5);
-      c.lineTo(x + 0.26, y + 0.1);
-      c.lineTo(x - 0.26, y + 0.1);
-      c.fill();
-    }
-    // head
-    c.fillStyle = '#f0c7a0';
-    c.beginPath();
-    c.arc(x, y - 0.7, 0.22, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#e0b04a';
-    c.beginPath();
-    if (fy <= -0.3) c.arc(x, y - 0.72, 0.23, 0, Math.PI * 2);
-    else {
-      c.arc(x, y - 0.78, 0.23, Math.PI, 0);
-      c.lineTo(x + 0.23, y - 0.7);
-      c.lineTo(x - 0.23, y - 0.7);
-    }
-    c.fill();
-    if (fy > -0.3) {
-      c.fillStyle = '#2a2a2a';
-      c.fillRect(x - 0.1 + fx * 0.07, y - 0.7, 0.05, 0.06);
-      c.fillRect(x + 0.05 + fx * 0.07, y - 0.7, 0.05, 0.06);
-    }
+    // your own character (friends wear their own color) in the red cape of the wilds
+    const slot = g.active.slot;
+    const who = g.active === g.me ? myLook() : { ...folk(slot + 40), shirt: PLAYER_COLORS[slot] ?? '#2f8a74' };
+    drawBlocky(c, x, y + 0.24, 1.2, { ...who, cape: who.cape ?? '#c4462f' }, { walk: g.swimming || g.gliding ? undefined : gait('ember' + slot, x, y, t, 1.2), look: fx, back: fy <= -0.3 && Math.abs(fx) < 0.8, wind: -fx * 0.5, noShadow: true });
     c.restore();
     // swing
     if (g.swing > 0) {
