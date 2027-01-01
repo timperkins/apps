@@ -4,6 +4,7 @@ import type { Sfx } from './audio';
 import { bossBody, foeBody, makeHunter, muzzle } from './cast';
 import { Slug, Pip, type Body } from './creatures';
 import { ARMOR, bossReward, CHEST, DROPS, GUNS, LOOT, lootCount, PACKS, PLANETS, ROCKETS, toughness, type Boss, type FoeKind, type LootId, type Move, type Planet } from './data';
+import { Eyes, Mist, Storm, Watcher } from './dread';
 import { disposeScene, Fx, glow } from './fx';
 import type { Input } from './input';
 import { add, ball, makePlayerShip, mat, neon, Rig, type Action } from './models';
@@ -22,6 +23,8 @@ export interface Ctx {
 export interface Mode {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  /** How dark the edges of the picture are, and how red. */
+  mood: [dread: number, hurt: number];
   update(dt: number): void;
   resize(w: number, h: number): void;
   dispose(): void;
@@ -41,14 +44,14 @@ const KINDS: Record<FoeKind, Kind> = {
   beast: { hp: 24, speed: 3.6, keep: 9, r: 1.15, h: 1.25, rest: [0.9, 1.6], moves: ['charge'] },
 };
 const BOSSES: Record<Boss['body'], Omit<Kind, 'hp' | 'moves'>> = {
-  rustjaw: { speed: 2.6, keep: 8, r: 1, h: 1.9, rest: [1.2, 1.8] },
-  tusk: { speed: 4, keep: 10, r: 2, h: 1.9, rest: [0.9, 1.4] },
-  viss: { speed: 4.6, keep: 8, r: 0.8, h: 1.5, rest: [0.9, 1.5] },
-  cinder: { speed: 4, keep: 9, r: 0.75, h: 1.4, rest: [0.9, 1.4] },
-  zik: { speed: 3.6, keep: 11, r: 0.8, h: 1.5, rest: [1.3, 2.1] },
-  zak: { speed: 3.8, keep: 5, r: 0.85, h: 1.5, rest: [1.2, 2] },
-  guard: { speed: 3, keep: 6, r: 1.15, h: 2.1, rest: [1.1, 1.8] },
-  glub: { speed: 2.2, keep: 12, r: 2.1, h: 2.4, rest: [1, 1.6] },
+  rustjaw: { speed: 2.6, keep: 8, r: 1.15, h: 2.25, rest: [1.2, 1.8] },
+  tusk: { speed: 4, keep: 10, r: 2.2, h: 2.2, rest: [0.9, 1.4] },
+  viss: { speed: 4.6, keep: 8, r: 0.85, h: 1.8, rest: [0.9, 1.5] },
+  cinder: { speed: 4, keep: 9, r: 0.8, h: 1.6, rest: [0.9, 1.4] },
+  zik: { speed: 3.6, keep: 11, r: 0.85, h: 1.7, rest: [1.3, 2.1] },
+  zak: { speed: 3.8, keep: 5, r: 0.9, h: 1.7, rest: [1.2, 2] },
+  guard: { speed: 3, keep: 6, r: 1.25, h: 2.35, rest: [1.1, 1.8] },
+  glub: { speed: 2.2, keep: 12, r: 2.4, h: 2.8, rest: [1, 1.6] },
 };
 
 class Foe {
@@ -56,7 +59,7 @@ class Foe {
   face = 0;
   hp: number;
   max: number;
-  state: 'sleep' | 'walk' | 'move' | 'rest' | 'dead' = 'sleep';
+  state: 'sleep' | 'rise' | 'walk' | 'move' | 'rest' | 'dead' = 'sleep';
   t = 0;
   cool: number;
   move: Move | 'burst' = 'burst';
@@ -71,6 +74,8 @@ class Foe {
   dir = V();
   strafe = Math.random() < 0.5 ? -1 : 1;
   speed = 0;
+  /** A boss gets faster when it's half beaten. */
+  rage = false;
   /** Which camp it came from. */
   camp = -1;
   constructor(public body: Body, public kind: Kind, public type: FoeKind, tough: number, public power: number, public color: string, public boss?: Boss) {
@@ -102,6 +107,21 @@ export class Hunt implements Mode {
   private chests: Chest[];
   private camps: Camp[];
   private time = 0;
+  mood: Mode['mood'] = [1, 0];
+  private hemi: THREE.HemisphereLight;
+  private mist: Mist;
+  private eyes: Eyes;
+  private watcher: Watcher;
+  private storm = new Storm();
+  /** Follows your eyes around in the dark. */
+  private lamp = new THREE.SpotLight('#e4ecff', 95, 34, 0.5, 0.75, 1.25);
+  /** 1 is pitch black, for a boss's entrance. */
+  private gloom = 0;
+  private scare = 5;
+  private ship: THREE.Object3D;
+  /** Which side the camera sees a boss from, so no rock is in the way. */
+  private side = 0.55;
+  private beat = 0;
 
   // player
   rig: Rig;
@@ -159,14 +179,21 @@ export class Hunt implements Mode {
     const { save, ui } = ctx;
     const p = (this.planet = PLANETS[index]);
     this.scene.environment = ctx.env;
-    this.scene.environmentIntensity = 0.7;
     this.sun = lights(this.scene, p.theme);
+    this.hemi = this.scene.children.find((c) => c instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
+    this.scene.add(this.lamp, this.lamp.target);
     this.sky = sky(this.scene, p.theme.skyTop, p.theme.skyLow);
     this.fx = new Fx(this.scene);
     const place = buildField(this.scene, p.theme, p.moon, p.moonRing);
     ({ solids: this.solids, chests: this.chests, camps: this.camps } = place);
     if (p.theme.specks) this.specks = new Specks(this.scene, p.theme.specks, p.theme.speckRise ?? 0.2);
-    const ship = makePlayerShip();
+    this.mist = new Mist(this.scene, new THREE.Color(p.theme.fog).lerp(new THREE.Color(p.theme.skyLow), 0.45).getStyle());
+    this.eyes = new Eyes(this.scene, ['#ff3a14', '#8ae4ff', '#d0ff2a', '#ff5a14', '#ff5ae0', '#ff1e1e'][index]);
+    this.watcher = new Watcher(this.scene, this.solids, (at) => {
+      this.fx.burst(t1.copy(at).setY(1.4), '#1a181e', 34, 2.2, 0.22, 1, 0);
+      this.ctx.sfx.whisper();
+    });
+    const ship = (this.ship = makePlayerShip());
     ship.position.set(0, 1.15, -8);
     ship.rotation.y = 0.9;
     ship.traverse((o) => {
@@ -296,7 +323,35 @@ export class Hunt implements Mode {
     this.fx.update(dt);
     this.specks?.update(dt, this.time, this.pos);
     this.pip?.update(dt);
+    this.haunt(dt);
     this.view(dt);
+  }
+
+  /** Everything that only wants to scare you. */
+  private haunt(dt: number) {
+    const { sfx } = this.ctx;
+    const won = this.phase === 'won';
+    const calm = !this.dead && !won && !this.foes.some((f) => f.state !== 'dead' && f.state !== 'sleep');
+    this.mist.update(dt, this.pos, this.camera);
+    this.eyes.update(dt, this.pos);
+    if (this.watcher.update(dt, this.pos, this.yaw, calm && this.phase === 'camps')) sfx.sting();
+    sfx.heat(!calm && !won);
+    if ((this.scare -= dt) < 0 && !won && !this.dead) {
+      this.scare = rnd(8, 16);
+      const k = Math.random();
+      if (k < 0.34) {
+        this.storm.strike();
+        sfx.thunder();
+      } else if (calm) (k < 0.5 ? sfx.whisper() : k < 0.68 ? sfx.howl() : k < 0.84 ? sfx.creak() : sfx.growl());
+    }
+    // you hear your own heart when you're almost out
+    const weak = !this.dead && !won && this.hp <= Math.max(2, this.maxHp * 0.3);
+    if (weak && (this.beat -= dt) < 0) {
+      this.beat = 0.82;
+      sfx.heart();
+    }
+    const pulse = weak ? 0.45 + 0.35 * Math.max(0, Math.sin((this.beat / 0.82) * Math.PI)) : 0;
+    this.mood[1] += (pulse - this.mood[1]) * (1 - Math.exp(-8 * dt));
   }
 
   // ---------- player ----------
@@ -520,10 +575,11 @@ export class Hunt implements Mode {
     f.pos.set(x, 0, z);
     this.keepOut(f.pos, f.kind.r);
     f.face = awake ? Math.atan2(this.pos.x - x, this.pos.z - z) : Math.random() * 6;
-    f.state = awake ? 'walk' : 'sleep';
+    f.state = awake ? 'rise' : 'sleep';
     if (awake) {
-      this.fx.ring(t1.set(f.pos.x, 0.06, f.pos.z), 1.8, '#ff6a4a');
-      this.fx.fireball(t1.setY(1.2), 3.4, '#ff8a5a', 0.4);
+      // claws its way out of the ground
+      f.pos.y = -f.kind.h * 2;
+      this.fx.ring(t1.set(f.pos.x, 0.06, f.pos.z), 1.8, '#ff3a24', 0.9);
     }
     this.scene.add(f.body.root);
     this.foes.push(f);
@@ -549,8 +605,18 @@ export class Hunt implements Mode {
     this.ctx.sfx.hit();
     if (at) this.fx.burst(at, f.type === 'robot' ? '#ffb05a' : '#ffe0a0', 4, 4, 0.07, 0.35);
     if (f.hp <= 0) this.kill(f);
+    else if (f.boss && !f.rage && f.hp < f.max / 2) {
+      f.rage = true;
+      this.storm.strike();
+      this.shake = 1;
+      this.ctx.sfx.thunder();
+      this.ctx.sfx.scream();
+      this.fx.ring(t1.copy(f.pos).setY(0.08), 7, '#ff2a1a', 0.7);
+      this.ctx.ui.banner(`${f.boss.name} is furious!`);
+    }
   }
   private wake(f: Foe) {
+    this.ctx.sfx.shriek();
     for (const o of this.foes) if (o.state === 'sleep' && flat(o.pos, f.pos) < 16) {
       o.state = 'walk';
       this.text(o.pos, '!', 'alert', o.kind.h * 2);
@@ -611,13 +677,25 @@ export class Hunt implements Mode {
       if (d < 15 && !this.dead) this.wake(f);
       return;
     }
+    if (f.state === 'rise') {
+      const k = Math.min(1, f.t / 1.15);
+      f.pos.y = -f.kind.h * 2 * (1 - k) ** 1.6;
+      if (Math.random() < dt * 30) this.fx.burst(t1.set(f.pos.x + rnd(-0.5, 0.5), 0.1, f.pos.z + rnd(-0.5, 0.5)), '#3a2c26', 3, 3.2, 0.16, 0.6);
+      if (k >= 1) {
+        f.pos.y = 0;
+        f.state = 'walk';
+      }
+      b.pose(dt, 0, 'windup', k);
+      this.show(f);
+      return;
+    }
     const to = Math.atan2(this.pos.x - f.pos.x, this.pos.z - f.pos.z);
     let act: Action = 'none';
     let at = 0;
     let go = 0;
     if (f.state === 'walk') {
       // come close, then circle around
-      f.cool -= dt;
+      f.cool -= dt * (f.rage ? 1.35 : 1);
       const near = d - f.kind.keep;
       let a = to;
       if (near < 1.5) a = to + f.strafe * (near < -2 ? 2.4 : 1.5);
@@ -1184,8 +1262,9 @@ export class Hunt implements Mode {
       this.spawn(k, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, awake).camp = i;
     });
     if (awake) {
-      this.ctx.ui.banner('More are coming!');
-      this.ctx.sfx.warn();
+      this.ctx.ui.banner('They rise from the ground!');
+      this.ctx.sfx.growl();
+      this.ctx.sfx.shriek();
     }
   }
   /** An arrow at the edge of the screen toward something you can't see, or above it when you can. */
@@ -1231,56 +1310,71 @@ export class Hunt implements Mode {
       this.show(f);
     });
     this.yaw = a;
+    const lead = this.stars[0];
+    const clear = (s: number) => [1, 0.6, 0.3].every((k) => !this.solids.some((o) => o.h > 1 && !(o.z === -8 && !o.x) && Math.hypot(lead.pos.x + Math.sin(lead.face + s) * 9 * k - o.x, lead.pos.z + Math.cos(lead.face + s) * 9 * k - o.z) < o.r + 0.6));
+    this.side = [0.55, -0.55, 0.95, -0.95, 0.15, 1.4, -1.4].find(clear) ?? 0.55;
+    this.ship.visible = false;
     this.intro = 0;
     this.phase = 'boss';
     ui.hud(false);
-    ui.cinema(true, defs.map((b) => b.name).filter((n) => n !== 'Iron Bodyguard').join(' and '));
+    ui.cinema(true, defs.map((b) => b.name).filter((n) => n !== 'Iron Bodyguard').join(' and '), this.planet.boss.taunt);
     sfx.hum(0);
     sfx.music('off');
   }
-  /** The boss drops out of the sky and shows off while the camera moves in close. */
+  /** Pitch black, heavy steps, two glowing eyes. Then lightning shows you what it is. */
   private entrance(dt: number) {
     const { input, sfx, ui } = this.ctx;
     const T0 = this.intro;
     const T = (this.intro += dt);
     const lead = this.stars[0];
     const slug = lead.body instanceof Slug;
-    const fall = 0.55;
+    const show = 1.9;
+    const now = (t: number) => T0 < t && T >= t;
+    this.gloom = T < show ? 0.96 : Math.max(0.15, 0.96 - (T - show) * 1.1);
+    const walk = clamp(T / 1.5, 0, 1);
     for (const f of this.stars) {
-      f.pos.y = slug && f === lead ? Math.max(0, 1 - T / 1.4) ** 2 * 14 : Math.max(0, 1 - T / fall) * 16;
-      f.body.pose(dt, 0, T < fall ? 'leap' : T < fall + 0.35 ? 'slam' : T > 1.3 && T < 2.5 ? 'cheer' : 'none', 0.4);
+      // walks out of the dark, toward you
+      const back = (1 - walk) * 4.5;
+      f.pos.set(f.from.x - Math.sin(f.face) * back, 0, f.from.z - Math.cos(f.face) * back);
+      f.body.pose(dt, walk < 1 ? 0.45 : 0, T > show && T < show + 1.5 ? 'cheer' : 'none', 0.4);
       this.show(f);
     }
-    if (T0 < fall && T >= fall) {
-      sfx.slam();
-      this.shake = 1;
-      for (const f of this.stars) {
-        this.fx.burst(t1.copy(f.pos).setY(0.2), '#cbb090', 24, 7, 0.22, 0.8);
-        this.fx.ring(t1.setY(0.08), 6, '#ffb08a', 0.6);
-      }
+    if (now(0.25) || now(0.85) || now(1.45)) {
+      sfx.step();
+      this.shake = 0.5;
     }
-    if (T0 < 1.35 && T >= 1.35) slug ? sfx.slug() : sfx.roar();
+    if (now(show)) {
+      this.storm.strike();
+      sfx.thunder(true);
+      slug ? sfx.slug() : sfx.scream();
+      this.shake = 1.2;
+      for (const f of this.stars) this.fx.burst(t1.copy(f.pos).setY(0.2), '#4a3c36', 24, 5, 0.1, 0.8);
+    }
+    if (now(show + 0.9)) sfx.speak(this.planet.boss.taunt, true);
     this.fx.update(dt);
     this.specks?.update(dt, this.time, lead.pos);
     this.rig.root.visible = false;
     const mid = t1.set(0, 0, 0);
     for (const f of this.stars) mid.addScaledVector(f.pos, 1 / this.stars.length);
     const h = lead.kind.h;
-    const k = 1 - (1 - clamp(T / 3, 0, 1)) ** 2;
-    const a = lead.face + 0.55 - k * 0.4;
-    const far = (h * 2.5 + (this.stars.length > 1 ? 2 : 0) - k * 0.6) * (this.camera.aspect < 0.8 ? 1.55 : 1);
-    this.camera.position.set(mid.x + Math.sin(a) * far, 0.5 + k * h * 0.5, mid.z + Math.cos(a) * far);
+    const k = 1 - (1 - clamp(T / 4.4, 0, 1)) ** 2;
+    const a = lead.face + this.side * (1 - k * 0.5);
+    const far = (h * 2.5 + (this.stars.length > 1 ? 2 : 0) + (lead.boss!.body === 'tusk' ? 4.2 : 0) - k * 0.6) * (this.camera.aspect < 0.8 ? 1.55 : 1);
+    this.camera.position.set(mid.x + Math.sin(a) * far, 0.45 + k * h * 0.28, mid.z + Math.cos(a) * far);
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 1.8);
       this.camera.position.y += rnd(-1, 1) * this.shake * 0.12;
     }
     this.camera.lookAt(mid.x, h * 1.02, mid.z);
+    this.mist.update(dt, mid, this.camera);
     this.light(mid);
-    if (T < 3.3 && !(T > 0.9 && (input.pressed('a') || input.pressed('c')))) return;
+    if (T < 5 && !(T > 2.4 && (input.pressed('a') || input.pressed('c')))) return;
     this.intro = -1;
+    this.gloom = 0;
+    this.ship.visible = true;
     this.rig.root.visible = true;
     for (const f of this.stars) {
-      f.pos.y = 0;
+      f.pos.copy(f.from);
       f.state = 'walk';
       f.cool = 1.2 + this.stars.indexOf(f);
     }
@@ -1310,9 +1404,20 @@ export class Hunt implements Mode {
     out.y = Math.max(out.y, landHeight(out.x, out.z) + 0.8);
     return out;
   }
+  private litAt = 0;
   private light(at: THREE.Vector3) {
     this.sky.position.copy(this.camera.position);
-    // the light comes from where the sun is painted, but higher
+    const lit = 1 - this.gloom;
+    const bolt = this.storm.update(Math.min(0.05, this.time - this.litAt));
+    this.litAt = this.time;
+    const t = this.planet.theme;
+    this.sun.intensity = t.sunPower * 1.25 * lit + bolt * 3.4;
+    this.hemi.intensity = t.ambientPower * (0.06 + 0.94 * lit) + bolt * 1.5;
+    this.scene.environmentIntensity = 0.42 * (0.05 + 0.95 * lit) + bolt * 0.3;
+    const u = (this.sky.material as THREE.ShaderMaterial).uniforms;
+    u.flash.value = bolt;
+    this.mood[0] = 1 - bolt * 0.5;
+    // the light comes from where the moon is painted, but higher
     this.sun.position.set(at.x + 15, at.y + 26, at.z - 24);
     this.sun.target.position.copy(at);
   }
@@ -1328,6 +1433,10 @@ export class Hunt implements Mode {
     this.camera.lookAt(this.pos.x + Math.sin(this.yaw) * 5 - Math.cos(this.yaw) * 0.55, this.pos.y + 1.35, this.pos.z + Math.cos(this.yaw) * 5 + Math.sin(this.yaw) * 0.55);
     this.camera.updateMatrixWorld();
     this.light(t1.set(this.pos.x + Math.sin(this.yaw) * 7, 0, this.pos.z + Math.cos(this.yaw) * 7));
+    // the lamp on your helmet points where you look
+    const h = this.pos.y + 1.75;
+    this.lamp.position.set(this.pos.x + Math.sin(this.yaw) * 0.5, h, this.pos.z + Math.cos(this.yaw) * 0.5);
+    this.lamp.target.position.set(this.pos.x + Math.sin(this.yaw) * 11, h - 1.1, this.pos.z + Math.cos(this.yaw) * 11);
     const l = this.lock;
     if (l && l.state !== 'dead' && l.state !== 'sleep' && !this.dead) {
       const c = this.screen(l.center);
@@ -1338,6 +1447,7 @@ export class Hunt implements Mode {
 
   dispose() {
     this.ctx.sfx.hum(0);
+    this.ctx.sfx.heat(false);
     disposeScene(this.scene);
   }
 }

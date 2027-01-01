@@ -25,19 +25,19 @@ export function arm(r: Rig, gun: number) {
   }
 }
 
-const LIZARD: Look = { kind: 'human', scale: 0.98, main: '#5b4a36', dark: '#33291f', trim: '#7d6a4a', skin: '#6f8f3a', eye: '#ffd21a', hood: '#4a3b2b' };
-const RIDER: Look = { ...LIZARD, scale: 0.8, main: '#7a3a26', hood: '#5c2a1c', skin: '#8f7a3a' };
+const LIZARD: Look = { kind: 'human', scale: 0.98, main: '#2a2426', dark: '#151214', trim: '#4f4438', skin: '#9fab8c', eye: '#d8ff2a', hood: '#1d191d', creepy: true };
+const RIDER: Look = { ...LIZARD, scale: 0.8, main: '#3a1c18', hood: '#2a1412', skin: '#a8a08a' };
 const ROBOTS: Look[] = [
-  { kind: 'robot', scale: 0.98, main: '#9a5a34', dark: '#3d2a20', trim: '#7a4024', eye: '#ff2416' },
-  { kind: 'robot', scale: 1.02, main: '#8a6a52', dark: '#352a26', trim: '#9c4a26', eye: '#ff2416', bulk: 1.12 },
+  { kind: 'robot', scale: 0.98, main: '#4a3830', dark: '#1a1616', trim: '#5a3222', eye: '#ff2416', skull: '#b3a88c', creepy: true },
+  { kind: 'robot', scale: 1.02, main: '#34343a', dark: '#141416', trim: '#5e2c1c', eye: '#ff2416', bulk: 1.12, skull: '#948a74', creepy: true },
 ];
 const BEASTS: BeastLook[] = [
-  { hide: '#8a6a4c', plate: '#5c4636', horn: '#d8c8a4', eye: '#ffb01e', scale: 0.92, rider: RIDER },
-  { hide: '#6f7a86', plate: '#3f4a58', horn: '#e4e0d4', eye: '#7adfff', scale: 0.92, rider: { ...RIDER, main: '#40566e', hood: '#33475c', skin: '#7f9a8a' } },
-  { hide: '#5e7a48', plate: '#3b4a30', horn: '#d6cf9c', eye: '#ffe01e', scale: 0.92, rider: { ...RIDER, main: '#4f5a2e', hood: '#3f4a26' } },
-  { hide: '#5a3a34', plate: '#2c2020', horn: '#d08a4a', eye: '#ff5a1e', scale: 0.95, rider: { ...RIDER, main: '#3a2422', hood: '#2a1a1a', skin: '#a0502e' } },
-  { hide: '#7a5a96', plate: '#46326a', horn: '#d8c0ff', eye: '#ff7ae0', scale: 0.95, rider: { ...RIDER, main: '#4a3a6e', hood: '#3a2c5a', skin: '#8a7ab8' } },
-  { hide: '#8a5a44', plate: '#c08a30', horn: '#f0e0b8', eye: '#ff3a1e', scale: 1, rider: { ...RIDER, main: '#5a1c2a', hood: '#4a1420' } },
+  { hide: '#33292a', plate: '#a89c82', horn: '#c8bc9c', eye: '#ff3a14', scale: 0.95, rider: RIDER },
+  { hide: '#3a4450', plate: '#a8b4bc', horn: '#dce4e8', eye: '#6ae4ff', scale: 0.95, rider: { ...RIDER, main: '#1e2c3a', hood: '#16202c' } },
+  { hide: '#26301f', plate: '#8a906a', horn: '#b8b488', eye: '#c8ff1e', scale: 0.95, rider: { ...RIDER, main: '#262c18', hood: '#1a2012' } },
+  { hide: '#241a1a', plate: '#6a4a3c', horn: '#a86a3c', eye: '#ff4a0e', scale: 0.98, rider: { ...RIDER, main: '#2a1614', hood: '#1a0e0e', skin: '#a0705c' } },
+  { hide: '#30243e', plate: '#8a78a8', horn: '#c0a8e0', eye: '#ff4ad8', scale: 0.98, rider: { ...RIDER, main: '#281e3c', hood: '#1c142c', skin: '#a8a0b8' } },
+  { hide: '#2c1c1e', plate: '#a8803c', horn: '#d8c89c', eye: '#ff1e0e', scale: 1.02, rider: { ...RIDER, main: '#3a0e1a', hood: '#240810' } },
 ];
 
 const gunFor = (color: string, kind = 0) => {
@@ -54,15 +54,15 @@ export function foeBody(kind: FoeKind, planet: number): Body {
 }
 
 export function bossBody(b: Boss): Body {
-  if (b.body === 'glub') return new Slug(1.05);
-  if (b.body === 'tusk') return new Beast({ hide: '#c6d4de', plate: '#5f7c96', horn: '#eef6ff', eye: '#5ae0ff', scale: 1.75 });
+  if (b.body === 'glub') return new Slug(1.25);
+  if (b.body === 'tusk') return new Beast({ hide: '#262629', plate: '#b8c0c4', horn: '#eef6ff', eye: '#5ae0ff', scale: 2.05 });
   const looks: Record<string, [Look, number, boolean]> = {
-    rustjaw: [{ kind: 'robot', scale: 1.8, main: '#a5542a', dark: '#33231c', trim: '#6e3a22', eye: '#ff1e10', bulk: 1.35, spikes: '#8d7a6a', horns: 2 }, 2, false],
-    viss: [{ kind: 'human', scale: 1.5, main: '#2f4a2a', dark: '#1c2a1a', trim: '#b89a3a', skin: '#4fae3a', eye: '#ffe600', hood: '#22381f', crown: '#e0b040', cape: '#26401f' }, 0, true],
-    cinder: [{ kind: 'human', scale: 1.3, main: '#2a1a18', dark: '#141012', trim: '#2c2a30', helmet: '#25232a', stripe: '#ff5a14', eye: '#ff7a1e', armor: true, shine: 0.8, bulk: 1.18 }, 3, false],
-    zik: [{ kind: 'robot', scale: 1.45, main: '#3f7f96', dark: '#182630', trim: '#8adfff', eye: '#4adfff', bulk: 1.1, horns: 2 }, 2, false],
-    zak: [{ kind: 'robot', scale: 1.45, main: '#8f3f7c', dark: '#2a1828', trim: '#ff9ae0', eye: '#ff5ad0', bulk: 1.25, spikes: '#e0a8d0' }, 0, true],
-    guard: [{ kind: 'robot', scale: 2, main: '#4a4650', dark: '#1a1820', trim: '#d8a63a', eye: '#ffb02e', bulk: 1.45, spikes: '#d8a63a', crown: undefined }, 3, false],
+    rustjaw: [{ kind: 'robot', scale: 2.15, main: '#5e3424', dark: '#1c1412', trim: '#43221a', eye: '#ff1e10', bulk: 1.35, spikes: '#a89c84', horns: 4, skull: '#c4b894', headScale: 1.25, creepy: true }, 2, false],
+    viss: [{ kind: 'human', scale: 1.8, main: '#18201a', dark: '#0c100d', trim: '#6a5a2a', skin: '#a4bc94', eye: '#e8ff00', hood: '#0e140f', crown: '#8a7434', cape: '#101812', creepy: true }, 0, true],
+    cinder: [{ kind: 'human', scale: 1.55, main: '#1a0e0e', dark: '#141012', trim: '#2c2a30', helmet: '#25232a', stripe: '#ff5a14', eye: '#ff7a1e', armor: true, shine: 0.8, bulk: 1.18, horns: 4, cape: '#1c0806' }, 3, false],
+    zik: [{ kind: 'robot', scale: 1.65, main: '#1e3c4a', dark: '#0c141a', trim: '#3c7c94', eye: '#4adfff', bulk: 1.1, horns: 2, skull: '#a4bcc4', creepy: true }, 2, false],
+    zak: [{ kind: 'robot', scale: 1.65, main: '#441c3c', dark: '#160c16', trim: '#8c3c78', eye: '#ff5ad0', bulk: 1.25, spikes: '#c8a0bc', skull: '#c4a4bc', creepy: true }, 0, true],
+    guard: [{ kind: 'robot', scale: 2.25, main: '#2c2a32', dark: '#0e0d12', trim: '#8a6a2a', eye: '#ff7a1e', bulk: 1.45, spikes: '#a88438', skull: '#8c8270', headScale: 1.15, creepy: true }, 3, false],
   };
   const [look, gun, two] = looks[b.body];
   const r = new Rig(look);

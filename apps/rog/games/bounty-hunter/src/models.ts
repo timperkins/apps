@@ -110,6 +110,10 @@ export interface Look {
   helmet?: C;
   /** Stripes on the helmet and lamps on the armor. */
   stripe?: C;
+  /** A robot with a bare skull for a head. */
+  skull?: C;
+  /** Hunches over, and its head tilts and jerks. */
+  creepy?: boolean;
 }
 
 const bodies = new Map<string, THREE.Object3D[][]>();
@@ -169,6 +173,8 @@ export class Rig {
   private flashT = 0;
   private t = Math.random() * 9;
   private phase = 0;
+  private jerk = Math.random() * 2;
+  private tilt = 0;
   /** Guns in both hands, or one long gun held with both. */
   hold: 'one' | 'two' | 'long' = 'one';
 
@@ -381,6 +387,9 @@ export class Rig {
       add(this.head, ball(0.021), mat('#141008', 0, 0.2), 0.05 * s, 0.172, 0.082).scale.set(0.8, 0.85, 1);
       const eye = add(this.head, ball(0.0165), neon(L.eye), 0.056 * s, 0.173, 0.089, false);
       eye.scale.set(0.8, 0.8, 1);
+      const gl = glow(L.eye, 0.12, 0.7);
+      gl.position.set(0.064 * s, 0.173, 0.11);
+      this.head.add(gl);
       const slit = add(this.head, box(0.004, 0.026, 0.01), mat('#050505', 0, 0.3), 0.0665 * s, 0.173, 0.098, false);
       slit.rotation.y = 0.75 * s;
       add(this.head, loft([[-0.04, 0.006, 0.008], [0, 0.012, 0.014], [0.05, 0.005, 0.006]], 10), ridge, 0.05 * s, 0.196, 0.078).rotation.set(1.35, 0, 0);
@@ -476,9 +485,10 @@ export class Rig {
       add(hand, handShape(k * 1.12), dark, 0, 0.012, 0).scale.x = -s;
     }
 
-    // head: a helmet with a sunk visor
     add(this.upper, cyl(0.036 * k, 0.045 * k, 0.12, 14), dark, 0, 0.6, 0);
     for (const s of [-1, 1]) rod(this.upper, 0.008, 0.13, 0.045 * s, 0.6, 0.01);
+    if (L.skull) return this.skullHead(L.skull);
+    // head: a helmet with a sunk visor
     add(this.head, loft([[0.0, 0.05, 0.062, 0.014], [0.03, 0.072, 0.086, 0.012], [0.12, 0.086, 0.1], [0.2, 0.082, 0.098, -0.006], [0.25, 0.055, 0.068, -0.012], [0.268, 0.018, 0.022, -0.014]], 32, { power: 0.82 }), main, 0, 0, 0);
     add(this.head, loft([[0.112, 0.08, 0.04], [0.12, 0.086, 0.046], [0.162, 0.086, 0.046], [0.17, 0.08, 0.04]], 28, { power: 0.8 }), mat('#0b0b0e', 0.4, 0.2), 0, 0, 0.06);
     add(this.head, box(0.118, 0.013, 0.008), neon(L.eye), 0, 0.142, 0.106, false);
@@ -488,6 +498,44 @@ export class Rig {
     for (let i = 0; i < 4; i++) add(this.head, box(0.034, 0.006, 0.01), dark, 0, 0.045 + i * 0.013, 0.1);
     for (const s of [-1, 1]) add(this.head, cyl(0.026, 0.03, 0.02, 16), trim, 0.088 * s, 0.12, -0.01).rotation.z = Math.PI / 2;
     add(this.head, cyl(0.003, 0.005, 0.13, 6), steel, 0.088, 0.21, -0.02);
+  }
+
+  /** Old bone, black eye holes with a light far inside, and too many teeth. */
+  private skullHead(color: C) {
+    const bone = mat(color, 0, 0.62, false, 'leather');
+    const hole = mat('#040304', 0, 0.9);
+    const tooth = mat('#d8ccaa', 0, 0.4);
+    const h = this.head;
+    add(h, loft([[0.085, 0.05, 0.06, 0.02], [0.11, 0.07, 0.088, 0.006], [0.15, 0.088, 0.108, -0.008], [0.2, 0.094, 0.116, -0.016], [0.25, 0.075, 0.095, -0.022], [0.285, 0.03, 0.04, -0.026], [0.292, 0.006, 0.008, -0.026]], 32, { power: 0.9 }), bone);
+    // face: brow, cheekbones and the upper jaw
+    add(h, loft([[0.045, 0.036, 0.03, 0.062], [0.075, 0.046, 0.038, 0.062], [0.11, 0.064, 0.036, 0.056], [0.14, 0.05, 0.03, 0.06], [0.18, 0.066, 0.03, 0.062], [0.2, 0.05, 0.02, 0.06]], 26), bone);
+    for (const s of [-1, 1]) {
+      const e = add(h, ball(0.03), hole, 0.036 * s, 0.146, 0.083);
+      e.scale.set(1, 1.08, 0.55);
+      e.rotation.z = 0.3 * s;
+      add(h, ball(0.0105), neon(this.look.eye), 0.035 * s, 0.144, 0.101, false);
+      const g = glow(this.look.eye, 0.13, 0.75);
+      g.position.set(0.035 * s, 0.144, 0.115);
+      h.add(g);
+      const brow = add(h, loft([[-0.036, 0.006, 0.008], [0, 0.012, 0.012], [0.036, 0.007, 0.008]], 10), bone, 0.04 * s, 0.18, 0.092);
+      brow.rotation.z = Math.PI / 2 + 0.42 * s;
+      add(h, ball(0.02), bone, 0.058 * s, 0.1, 0.06).scale.set(0.8, 0.7, 1.3);
+      add(h, loft([[-0.055, 0.007, 0.014], [0.055, 0.008, 0.02]], 10), bone, 0.064 * s, 0.045, 0.01).rotation.x = -0.25;
+    }
+    for (const s of [-1, 1]) {
+      const n = add(h, new THREE.ConeGeometry(0.009, 0.03, 6), hole, 0.007 * s, 0.106, 0.094);
+      n.rotation.z = -0.25 * s;
+      n.scale.z = 0.5;
+    }
+    // the jaw hangs open
+    add(h, loft([[-0.055, 0.02, 0.018, 0.05], [-0.045, 0.04, 0.034, 0.042], [-0.022, 0.05, 0.046, 0.032], [-0.008, 0.046, 0.042, 0.03]], 22), bone);
+    add(h, ball(0.04), hole, 0, 0.018, 0.04).scale.set(0.9, 0.9, 0.9);
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.29;
+      const [x, z] = [Math.sin(a) * 0.04, Math.cos(a) * 0.036];
+      add(h, new THREE.ConeGeometry(0.0058, 0.026, 5), tooth, x, 0.036, 0.056 + z, false).rotation.x = Math.PI;
+      if (i && i < 6) add(h, new THREE.ConeGeometry(0.0052, 0.022, 5), tooth, x * 0.95, 0.002, 0.04 + z, false);
+    }
   }
 
   private extras(k: number) {
@@ -564,6 +612,10 @@ export class Rig {
       twist -= 0.25;
     }
     let crouch = 0.03 + breathe * 0.4;
+    if (this.look.creepy) {
+      lean += 0.2;
+      crouch += 0.05;
+    }
     let fast = 16;
     let legs: 'run' | 'hang' | 'sit' = 'run';
     this.body.rotation.x = 0;
@@ -644,6 +696,11 @@ export class Rig {
     go(this.armL.rotation, 'z', aLz);
     go(this.foreL.rotation, 'x', fL);
     go(this.handL.rotation, 'x', wL);
+    if (this.look.creepy && action !== 'dead' && (this.jerk -= dt) < 0) {
+      this.jerk = Math.random() < 0.35 ? 0.09 : 0.5 + Math.random() * 2.2;
+      this.tilt = (Math.random() - 0.5) * 1.1;
+    }
+    this.head.rotation.z += (this.tilt - this.head.rotation.z) * (1 - Math.exp(-26 * dt));
     this.head.rotation.y = -this.upper.rotation.y * 0.8;
     this.head.rotation.x = -this.upper.rotation.x * 0.7 + (action === 'none' ? breathe : 0);
     this.hips.position.y = 0.93 - crouch + Math.abs(Math.cos(this.phase)) * 0.05 * (legs === 'run' ? speed : 0);

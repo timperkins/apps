@@ -4,7 +4,9 @@ A ROG game from an idea Roger told out loud. Served at `rog.trom.dev/bounty-hunt
 
 Big Glub, a giant slug on a flying throne, takes your little alien friend Pip. You put on shiny armor and a jetpack and catch his bosses, one on each planet, until you reach him.
 
-1. **Hunt**: each planet has three camps with two waves of bad guys: rusty robots, sneaky lizards in cloaks, and riders on armored beasts. Then the boss drops in. Tall rocks have a treasure chest on top, for the jetpack.
+It is meant to be creepy, without blood: every planet is at night, with mist, lightning, eyes in the dark, and the Watcher, a tall hooded shape that only moves closer while you look away (it never hurts you).
+
+1. **Hunt**: each planet has three camps with two waves of bad guys: skull-faced robots, pale lizards in cloaks, and riders on armored beasts. The second wave claws its way out of the ground. Then the boss walks out of the dark, and gets faster at half health. Tall rocks have a treasure chest on top, for the jetpack.
 2. **Treasure**: everyone you beat drops something. Every 10th bad guy (counted across hunts) drops a special gem, a clump of emerald, ruby, gold and silver crystals.
 3. **Sell** it all to the trader at camp, then **shop** for better armor, blasters, jetpacks and wrist rockets.
 4. A boss you caught can be hunted again: tougher, with more treasure. Each win adds a star to the poster.
@@ -16,6 +18,7 @@ Controls: stick or WASD to walk, SHOOT (Space or click) aims by itself, hold FLY
 - `src/data.ts`: every name, price, planet and boss. `src/save.ts`: money, treasure and progress, kept in localStorage. Both are free of drawing and covered by `tests/`.
 - `src/hunt.ts`: everything on a planet. `src/camp.ts`: home base and the opening story. `src/main.ts`: menus and the order of things.
 - `src/models.ts` (people, robots), `src/creatures.ts` (beasts, Glub, Pip), `src/treasure.ts` (the gem and loot), `src/cast.ts` (who looks like what), `src/places.ts` (planets): all made in code, no image files. `src/photo.ts` takes the menu pictures from the same 3D models.
-- `src/audio.ts`: sounds and music made with Web Audio, and spoken lines through the browser's speech.
+- `src/dread.ts`: mist, eyes, the Watcher and lightning. How dark a planet is sits in its theme in `src/data.ts`.
+- `src/audio.ts`: sounds and music made with Web Audio (a broken music box at camp, a heartbeat on the hunt, war drums for a boss), and spoken lines through the browser's speech.
 
 `npm run dev`, then `?step` exposes `window.game` so a script can move time itself (dev only). Checks: `npm test` and `npm run build`.

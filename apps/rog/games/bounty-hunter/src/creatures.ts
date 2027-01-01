@@ -105,6 +105,9 @@ export class Beast implements Body {
       for (let i = 0; i < 4; i++) add(this.jaw, new THREE.ConeGeometry(0.018, 0.075, 6), tooth, s * (0.14 - i * 0.015), 0.02, 0.2 + i * 0.09);
       add(h, ball(0.045), mat('#150f0a', 0, 0.2), s * 0.235, 0.1, 0.24);
       add(h, ball(0.033), neon(L.eye), s * 0.252, 0.102, 0.255, false);
+      const gl = glow(L.eye, 0.34, 0.7);
+      gl.position.set(s * 0.28, 0.105, 0.28);
+      h.add(gl);
       add(h, ball(0.022), mat('#120b08', 0, 0.5), s * 0.07, -0.05, 0.8);
       // horns sweep out, then forward
       const c = new THREE.CatmullRomCurve3([[0.2, 0.18, 0.05], [0.42, 0.26, 0.1], [0.5, 0.28, 0.4], [0.4, 0.38, 0.72]].map(([x, y, z]) => new THREE.Vector3(x * s, y, z)));
@@ -223,12 +226,12 @@ export class Slug implements Body {
   constructor(scale = 1) {
     const r = this.root;
     r.add(this.hover);
-    const skin = new THREE.MeshPhysicalMaterial({ color: '#7d8a3c', roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.25, bumpScale: 1.2 });
+    const skin = new THREE.MeshPhysicalMaterial({ color: '#56643a', roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.25, bumpScale: 1.2 });
     const base = mat('#ffffff', 0, 0.5, false, 'leather');
     skin.map = base.map;
     skin.normalMap = base.normalMap;
     const belly = skin.clone();
-    belly.color.set('#c2a86a');
+    belly.color.set('#94846a');
     const gold = mat('#d8a63a', 0.95, 0.22);
     const dark = mat('#2a2226', 0.7, 0.4, false, 'panel');
     // throne: a wide dish with a back like a rising sun
@@ -284,10 +287,13 @@ export class Slug implements Body {
       this.stalks.push(st);
       add(st, loft([[0, 0.15, 0.15], [0.25, 0.09, 0.09], [0.6, 0.075, 0.075], [0.74, 0.13, 0.13]], 16), skin);
       add(st, ball(0.19), mat('#e9d9a0', 0, 0.15), 0, 0.84, 0.03);
-      add(st, ball(0.12), neon('#ff9a1e'), 0, 0.84, 0.115, false).scale.z = 0.8;
+      add(st, ball(0.12), neon('#ff2a10'), 0, 0.84, 0.115, false).scale.z = 0.8;
       add(st, box(0.2, 0.035, 0.06), mat('#090606', 0, 0.2), 0, 0.84, 0.21, false);
       const lid = add(st, new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, 1.2), skin, 0, 0.84, 0.03);
       lid.rotation.x = 0.15;
+      const gl2 = glow('#ff3a1a', 0.9, 0.6);
+      gl2.position.set(0, 0.84, 0.26);
+      st.add(gl2);
       // stubby arms with rings
       const arm = new THREE.Group();
       arm.position.set(0.92 * s, 1.35, 0.35);
@@ -296,6 +302,16 @@ export class Slug implements Body {
       add(arm, loft([[-0.72, 0.1, 0.1], [-0.5, 0.12, 0.12], [-0.1, 0.2, 0.2], [0.1, 0.18, 0.18]], 16), skin);
       for (const y of [-0.42, -0.5]) add(arm, new THREE.TorusGeometry(0.135, 0.028, 8, 22), gold, 0, y, 0).rotation.x = Math.PI / 2;
       for (const x of [-0.07, 0, 0.07]) add(arm, new THREE.CapsuleGeometry(0.04, 0.12, 4, 8), skin, x, -0.8, 0.02);
+    }
+    // rows of long crooked teeth
+    const tooth = mat('#cfc39a', 0, 0.35);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 0.108;
+      const k = Math.sqrt(1 - (x / 0.56) ** 2);
+      const long = 0.2 + (i % 2 ? 0.1 : 0);
+      const up = add(b, new THREE.ConeGeometry(0.042, long, 7), tooth, x, 1.92 + 0.11 * k - long * 0.42, 0.66 + 0.25 * k);
+      up.rotation.set(Math.PI - 0.1, 0, x * 0.4);
+      if (i % 2) add(b, new THREE.ConeGeometry(0.038, 0.19, 7), tooth, x * 0.9 + 0.05, 1.86 - 0.08 * k, 0.64 + 0.25 * k);
     }
     // chains and a crown
     for (const [y, rr] of [[1.62, 0.84], [1.5, 0.94]] as const) {
