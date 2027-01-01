@@ -16,6 +16,23 @@ const step = (b: Builder, r: () => number, max = 2) => {
   return b.height + dy > 13 ? -Math.abs(dy) : b.height + dy < 5 ? Math.abs(dy) : dy;
 };
 
+const SKY = 42;
+/** Bouncy clouds, a rainbow, and a long dive back down. Starts at the top of a tube. */
+function clouds(b: Builder, d: number) {
+  b.sky((c) => {
+    c.as('cloud').flat(8).check().flat(16);
+    for (let i = 0; i < 4; i++) c.gap(11 + d, i % 2 ? -0.5 : 0.5, { into: 'cloud', coins: 3, high: 4 }).flat(15);
+    c.gap(10, 0, { into: 'rainbow' }).flat(10).hill(3.5, 28, 13).coins(4).flat(4).boost().flat(8).bend(22, 14).flat(0.5);
+  });
+  b.gap(44, 7 - b.height, { coins: 8, high: 8, land: 26 }).flat(44).coins(4);
+}
+/** The sea floor. Starts and ends in a tube. */
+function seafloor(b: Builder, d: number, r: () => number) {
+  b.as('seabed').flat(26).swim(4.4 - d, r()).flat(28).coins(4);
+  b.gap(13 + d * 3, 0, { into: 'seabed', coins: 4, high: 3.5 }).flat(22).biter(3.2, r()).flat(24);
+  if (d > 0.3) b.swim(4 - d, r()).flat(26);
+}
+
 // d goes from 0 (first map) to 1 (last map)
 const PIECES: Record<string, Piece> = {
   road: (b, _, r) => { b.flat(8); drift(b, r); b.flat(8).coins(4); },
@@ -63,6 +80,40 @@ const PIECES: Record<string, Piece> = {
     b.flat(6);
   },
   wave: (b) => { b.flat(6).hill(3.2, 30, 11).hill(3.2, 30, 11).hill(3.2, 30, 11).flat(10).coins(3); },
+
+  // other worlds
+  dive: (b, d, r) => {
+    b.flat(14).dive((c) => {
+      c.tube((t) => t.flat(6).climb(-12 - t.height, 46, 12).flat(8));
+      seafloor(c, d, r);
+      c.tube((t) => t.flat(6).climb(19, 50, 12).flat(8));
+    });
+    b.as('ground').flat(18);
+  },
+  sky: (b, d) => {
+    b.flat(14).tube((t) => t.flat(6).climb(SKY - t.height, 64, 14).flat(8));
+    clouds(b, d);
+  },
+  seasky: (b, d, r) => {
+    b.flat(14).dive((c) => {
+      c.tube((t) => t.flat(6).climb(-12 - t.height, 46, 12).flat(8));
+      seafloor(c, d, r);
+      c.tube((t) => t.flat(6).climb(SKY + 12, 64, 14).flat(8));
+    });
+    clouds(b, d);
+  },
+
+  // other ways to travel
+  jet: (b, d, r) => { b.flat(16).jet(3 + Math.round(d * 2), r).flat(40); },
+  lift: (b, d, r) => {
+    b.flat(12).lift(15).flat(20).coins(4).crush(3.4 - d * 0.5, r()).flat(20).gap(18, 7 - b.height, { coins: 5, high: 3, land: 26 }).flat(24);
+  },
+  zip: (b) => {
+    if (b.height < 11) b.climb(11.5 - b.height, 28);
+    b.flat(24).zip(56, 6 - b.height).flat(24);
+  },
+  crush: (b, d, r) => { b.flat(22).crush(3.4 - d * 0.6, r()).flat(20).coins(3); },
+  crushes: (b, d, r) => { const p = r(); b.flat(22).crush(3.4 - d * 0.5, p).flat(13).crush(3.4 - d * 0.5, p + 0.2).flat(13).crush(3.4 - d * 0.5, p + 0.4).flat(18); },
 
   // blades
   saw: (b) => { b.flat(20).saw().arc().flat(18); },
@@ -126,60 +177,60 @@ const PIECES: Record<string, Piece> = {
 
 const M = (name: string, world: WorldId, pieces: string): MapDef => ({ name, world, pieces });
 export const MAPS: MapDef[] = [
-  M('First Ride', 'canyon', 'road hop leap crash blast loop'),
-  M('Saw Valley', 'canyon', 'road saw triple hills cannon saw loop'),
-  M('Shark Bay', 'ocean', 'wave hop shark crash leap blast loop'),
-  M('Into the Tube', 'ocean', 'road tube cliff saw tubeloop cannon hop'),
-  M('Rolling Rock', 'canyon', 'crash leap boulder bowl loop'),
-  M('Jungle Jump', 'jungle', 'stones bite crumble leap blast bite loop'),
-  M('Chomp River', 'jungle', 'road shark bite crumble cannon shark loop'),
-  M('Snow Day', 'snow', 'wave big crash saw bowl leap loop'),
-  M('Ice Pipes', 'snow', 'cliff tubehop saw tubeloop blast leap'),
-  M('Timber!', 'sawmill', 'crash saws bridge cannon pops triple'),
+  M('First Ride', 'canyon', 'road hop leap crash blast jet'),
+  M('Saw Valley', 'canyon', 'road saw triple zip cannon saw loop'),
+  M('Shark Bay', 'ocean', 'wave hop shark crash dive blast'),
+  M('Into the Tube', 'ocean', 'road cliff saw seasky hop'),
+  M('Rolling Rock', 'canyon', 'crash leap boulder lift zip'),
+  M('Jungle Jump', 'jungle', 'stones bite crumble zip blast bite jet'),
+  M('Chomp River', 'jungle', 'road shark bite dive crumble cannon'),
+  M('Snow Day', 'snow', 'wave big crash crush bowl sky'),
+  M('Ice Pipes', 'snow', 'cliff tubehop crush jet blast dive'),
+  M('Timber!', 'sawmill', 'crash saws lift cannon crushes triple'),
 
-  M('Double Loop', 'canyon', 'road big saw loops bowl saws'),
-  M('Shark Hop', 'ocean', 'shark stones cannon sharks tube big'),
-  M('Worm Road', 'canyon', 'bite wave bite crumble loop blast bites'),
-  M('Temple Run-Up', 'jungle', 'stones boulder crumble tube bite loop'),
-  M('Swing Time', 'sawmill', 'crash swing triple swing cannon high loop'),
-  M('City Lights', 'city', 'boost leap tube saws cliff loop big'),
-  M('Rooftop Rush', 'city', 'stones steps spring crumble loopleap cliff'),
-  M('Frozen Fangs', 'snow', 'shark bite tubeloop cannon sharks wave big'),
-  M('Lava Leap', 'volcano', 'road hop fire triple fire blast big'),
-  M('Hot Rocks', 'volcano', 'fire crumble boulder cannon fire loop'),
+  M('Double Loop', 'canyon', 'road big saw loops zip sky'),
+  M('Shark Hop', 'ocean', 'shark stones seasky sharks jet'),
+  M('Worm Road', 'canyon', 'bite wave lift crumble blast zip bites'),
+  M('Temple Run-Up', 'jungle', 'stones boulder crumble crushes sky'),
+  M('Swing Time', 'sawmill', 'crash swing triple crush swing cannon jet'),
+  M('City Lights', 'city', 'boost leap lift saws jet cliff big'),
+  M('Rooftop Rush', 'city', 'stones steps lift zip crumble sky'),
+  M('Frozen Fangs', 'snow', 'shark bite dive cannon crushes wave'),
+  M('Lava Leap', 'volcano', 'road fire triple jet fire blast zip'),
+  M('Hot Rocks', 'volcano', 'fire crumble boulder crush cannon jet'),
 
-  M('Swamp Snacks', 'swamp', 'bite crumble shark blast bites tube leap'),
-  M('Low Gravity', 'moon', 'wave leap cannon loop saw big bowl'),
-  M('Moon Worms', 'moon', 'bite big blast bites tubeloop triple'),
-  M('Saw Factory', 'sawmill', 'saws high cannon pops bladebridge row loop'),
-  M('Slide Rule', 'sawmill', 'slide triple swing crash slide tubehop leap'),
-  M('Coral Pipes', 'ocean', 'tubehop sharks tubeloops cannon shark big'),
-  M('Neon Loops', 'city', 'loops blast loopleap saws cliff bigloop'),
-  M('Avalanche', 'snow', 'bowl boulders cannon tubeloop leap'),
-  M('Big Teeth', 'jungle', 'feast crumble blast tube bites loopleap'),
-  M('Ring of Fire', 'volcano', 'fires triple loop cannon fires tubehop big'),
+  M('Swamp Snacks', 'swamp', 'bite crumble dive blast bites lift'),
+  M('Low Gravity', 'moon', 'wave leap sky cannon crush bowl'),
+  M('Moon Worms', 'moon', 'bite big blast jet lift triple'),
+  M('Saw Factory', 'sawmill', 'saws high crushes cannon pops zip row'),
+  M('Slide Rule', 'sawmill', 'slide triple lift crash slide jet swing'),
+  M('Coral Pipes', 'ocean', 'tubehop seasky sharks cannon dive'),
+  M('Neon Loops', 'city', 'loops blast zip crushes jet bigloop'),
+  M('Avalanche', 'snow', 'bowl boulders cannon lift sky'),
+  M('Big Teeth', 'jungle', 'feast dive blast zip bites triple'),
+  M('Ring of Fire', 'volcano', 'fires jet crush cannon fires lift big'),
 
-  M('Gator Gulch', 'swamp', 'sharks bites blast sawgap feast loops'),
-  M('Thunder Road', 'storm', 'boost swing cannon sawgap crumble loops saws'),
-  M('Night Shift', 'city', 'pops tubeloop swings spring sandwich cliff loop'),
-  M('The Drain', 'ocean', 'shark drain cannon sharks saws drain big'),
-  M('Canyon Crusher', 'canyon', 'sawgap boulders bigloop blast triple saws'),
-  M('Crater Jump', 'moon', 'spring cannon sawgap tubeloops blast bites'),
-  M('Blade Bridge', 'sawmill', 'bladebridge swings crumble sawgap cannon loops'),
-  M('Hungry Jungle', 'jungle', 'feast sawgap blast feast tube sharks loop'),
-  M('Magma Pipes', 'volcano', 'fires drain crumble sawgap cannon tubeloops leap'),
-  M('Blizzard', 'snow', 'swings sharks bowl slide bigloop pops big'),
+  M('Gator Gulch', 'swamp', 'sharks dive blast sawgap feast jet'),
+  M('Thunder Road', 'storm', 'boost swing sky crumble crushes saws'),
+  M('Night Shift', 'city', 'pops lift swings jet sandwich zip'),
+  M('The Drain', 'ocean', 'shark drain seasky saws dive big'),
+  M('Canyon Crusher', 'canyon', 'crushes boulders zip blast triple lift'),
+  M('Crater Jump', 'moon', 'spring cannon jet sky sawgap bites'),
+  M('Blade Bridge', 'sawmill', 'bladebridge lift swings crumble zip crushes'),
+  M('Hungry Jungle', 'jungle', 'feast dive blast feast jet sharks'),
+  M('Magma Pipes', 'volcano', 'fires drain crumble jet crushes cannon zip'),
+  M('Blizzard', 'snow', 'swings seasky bowl slide crushes big'),
 
-  M('Monster Marsh', 'swamp', 'feast boulders cannon feast tubeloop sawgap'),
-  M('Skyscraper Saws', 'city', 'sandwich spring steps swings cannon loopleap pops'),
-  M('Shark Storm', 'storm', 'sharks sawgap blast sharks bigloop feast big'),
-  M('Dark Side', 'moon', 'pops crumble sawgap cannon bites tubeloops loopleap'),
-  M('Inferno', 'volcano', 'fires boulders crumble blast fires loops sawgap'),
-  M('Buzz Buzz', 'sawmill', 'row sandwich cannon swings sawgap slide bladebridge'),
-  M('Deep Trouble', 'ocean', 'sharks drain feast blast loopleap sharks sawgap'),
-  M('Lightning Loops', 'storm', 'loops sawgap cannon bigloop swings tubeloops loopleap'),
-  M('Boulder Alley', 'storm', 'sawgap boulders cannon loops boulders feast'),
-  M('The Craziest Map', 'storm', 'sawgap feast cannon swings drain boulders blast loops crumble sharks tubeloops cannon big'),
+  M('Monster Marsh', 'swamp', 'feast boulders dive cannon feast zip'),
+  M('Skyscraper Saws', 'city', 'sandwich lift steps jet swings sky pops'),
+  M('Shark Storm', 'storm', 'sharks dive blast sharks jet feast'),
+  M('Dark Side', 'moon', 'pops crumble jet cannon crushes sky'),
+  M('Inferno', 'volcano', 'fires boulders jet blast fires lift zip'),
+  M('Buzz Buzz', 'sawmill', 'row sandwich lift crushes sawgap jet bladebridge'),
+  M('Deep Trouble', 'ocean', 'sharks seasky feast blast dive sawgap'),
+  M('Lightning Loops', 'storm', 'loops sawgap sky bigloop swings jet'),
+  M('Boulder Alley', 'storm', 'crushes boulders zip jet boulders feast'),
+  M('The Craziest Map', 'storm', 'sawgap seasky cannon crushes boulders jet lift swings zip dive loops sky big'),
 ];
 
 export function buildMap(i: number): Track {
@@ -197,5 +248,5 @@ export function buildMap(i: number): Track {
   });
   return b.end();
 }
-const HINT: Record<string, string> = { road: 'go', hop: 'jump', leap: 'flip', blast: 'blast', loop: 'loop' };
+const HINT: Record<string, string> = { road: 'go', hop: 'jump', leap: 'flip', blast: 'blast' };
 function hintFor(b: Builder, piece: string) { if (HINT[piece]) b.hint(HINT[piece]); }

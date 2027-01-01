@@ -82,6 +82,8 @@ let show = 0;
 const look = new THREE.Vector3();
 const eye = new THREE.Vector3();
 let cut = true;
+/** the camera is under water */
+let wet = false;
 const wreck = { bike: new THREE.Vector4(), man: new THREE.Vector4(), bikeV: new THREE.Vector4(), manV: new THREE.Vector4() };
 
 const def = () => BIKES.find((b) => b.id === save.bike) ?? BIKES[0];
@@ -100,6 +102,10 @@ function loadMap(i: number) {
   ride = new Ride(track, def());
   world = new World(track, theme, i + 1);
   things = new Things(world, ride, fx);
+  things.slam = (far) => { if (mode !== 'play' || far > 40) return; sfx.slam(1 - far / 45); shake = Math.max(shake, 0.6 * (1 - far / 40)); };
+  wet = false;
+  scene.background = null;
+  sfx.under(false);
   scene.add(world.group, things.group);
   if (LEVELS[level].plain) { plain(world.group); plain(things.group); }
   fx.clear();
@@ -226,6 +232,7 @@ const OUCH: Record<Crash, string[]> = {
   water: ['SPLASH!', 'Go faster, then jump at the edge'], blade: ['OUCH!', 'Jump over the blades'], fire: ['TOASTED!', 'Wait until the fire stops'],
   wall: ['BONK!', 'Jump a little sooner'], tube: ['MISSED!', 'You have to go in the tube'], landing: ['CRASH!', 'Land on your wheels'],
   eaten: ['CHOMP!', 'Something was hungry'], boulder: ['SQUASHED!', 'Throw TNT at the boulder'], gate: ['BONK!', 'Blow up the boulder to open the gate'],
+  crush: ['SQUASHED!', 'Wait until it goes up, then go'], mine: ['BOOM!', 'Hold go to rise, let go to sink'], fall: ['WHOOOOPS!', 'Bounce from cloud to cloud'],
 };
 
 // ---------- a frame
@@ -313,6 +320,16 @@ function happen(e: (typeof ride.events)[number]) {
       if (!quiet) { sfx.ring(rings % 3 || 3); stunt('RING!', STUNT.ring); }
       break;
     case 'close': if (!quiet) { sfx.close(); stunt('CLOSE CALL!', STUNT.close); } break;
+    case 'bounce':
+      if (!quiet) sfx.bounce();
+      fx.burst(16, s.x, s.y + 0.2, s.z, 4, { life: 0.7, size: 0.7, grow: 1, color: new THREE.Color('#ffffff'), alpha: 0.6, drag: 2 }, 1.5);
+      break;
+    case 'lift': if (!quiet) sfx.motor2(); break;
+    case 'zip': if (!quiet) { sfx.zip(); hint(touch ? 'Hold a round arrow to spin!' : 'Hold left to spin!', 2, false, false); } break;
+    case 'jet':
+      if (quiet) break;
+      if (e.on) { sfx.boost(); hint(touch ? 'Hold GO to fly up. Let go to sink!' : 'Hold the right arrow to fly up. Let go to sink!', 5, true); } else sfx.spring();
+      break;
     case 'check': things.check(e.i); if (!quiet) { sfx.check(); pop('CHECKPOINT!'); } break;
     case 'chase': if (!quiet) { hint('Boulder! Grab the TNT!', 5, true); } shake = 0.5; break;
     case 'tnt': if (!quiet) { sfx.check(); hint(touch ? 'Press the TNT button!' : 'Press T to throw the TNT!', 4, true); } break;
@@ -350,9 +367,10 @@ function crash(why: Crash, quiet: boolean) {
     if (world.theme.liquid === 'lava') { fx.burst(50, s.x, 0.4, s.z, 5, { life: 1, size: 0.5, color: new THREE.Color(world.theme.water).multiplyScalar(4), glow: true, fall: 13 }, 9); fx.burst(20, s.x, 0.6, s.z, 2, { life: 1.6, size: 1.2, grow: 2, color: new THREE.Color('#2a2422'), alpha: 0.6 }, 3); }
     else fx.splash(s.x, s.z, new THREE.Color(world.theme.foam), 1.3);
   } else fx.burst(24, s.x, s.y + 0.8, s.z, 7, { life: 0.5, size: 0.13, color: new THREE.Color(5, 3, 1), glow: true, fall: 12 }, 3);
+  if (why === 'mine') fx.boom(s.x + 0.8, s.y + 0.8, s.z);
   if (why === 'fire') fx.burst(20, s.x, s.y + 1, s.z, 2, { life: 1.4, size: 0.9, grow: 1.6, color: new THREE.Color('#26211e'), alpha: 0.7 }, 3);
   if (quiet) return;
-  if (why === 'water') sfx.splash(); else if (why === 'eaten') sfx.chomp(); else sfx.crash();
+  if (why === 'water') sfx.splash(); else if (why === 'eaten') sfx.chomp(); else if (why === 'mine') sfx.boom(); else if (why === 'crush') sfx.slam(1); else if (why === 'fall') sfx.close(); else sfx.crash();
   pop(OUCH[why][0], OUCH[why][1], true);
 }
 /** Bike and rider fly apart and bounce. */
@@ -365,7 +383,7 @@ function tumble(dt: number) {
     v.y -= 22 * dt;
     p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt; p.w += v.w * dt;
     const road = ride.below(p.x, p.y + 2);
-    const low = (road ? road.y : -4) + r - cy;
+    const low = (road ? road.y : ride.inSea(p.x) ? -19 : -4) + r - cy;
     if (p.y < low) { p.y = low; if (v.y < -4) fx.burst(6, p.x, low + 0.1, p.z, 2, { life: 0.6, size: 0.5, grow: 1.2, color: new THREE.Color(world.theme.road), alpha: 0.45 }, 1); v.y = Math.abs(v.y) * 0.45; v.x *= 0.7; v.z *= 0.6; v.w *= 0.55; }
     o.rotation.set(0, 0, p.w);
     o.position.set(p.x - Math.cos(p.w) * cx + Math.sin(p.w) * cy, p.y + cy - Math.sin(p.w) * cx - Math.cos(p.w) * cy, p.z);
@@ -397,14 +415,14 @@ function pose(dt: number) {
   const v = s.mode === 'air' ? s.vx : s.v;
   bike.roll(v * dt, s.mode === 'air' && gas ? 26 * dt : (v + (gas && v < 9 ? 7 : 0)) * dt);
   squat = Math.max(0, squat - dt * 3);
-  bike.pose(s.mode === 'air' ? (lean ? -lean : 0.15) : gas ? 0.25 : -0.2, squat, dt, s.mode === 'air' && s.big && !lean && Math.abs(s.spin) < 3 && s.air > 0.25 && s.vy > -12);
+  bike.pose(s.mode === 'air' ? (lean ? -lean : 0.15) : gas ? 0.25 : -0.2, squat, dt, s.mode === 'air' && (s.big || (s.jet >= 0 && !gas)) && !lean && Math.abs(s.spin) < 3 && s.air > 0.25 && s.vy > -12);
   if (s.mode !== 'air' && gas && s.v > 2 && s.v < 40 && !s.tube && !ride.pt(s.strip, s.s).loop && Math.random() < dt * (s.v < 12 ? 60 : 26)) {
     fx.add({ x: s.x - 0.9, y: s.y + 0.1, z: s.z + (Math.random() - 0.5) * 0.3, vx: -1 - Math.random() * 3, vy: 1 + Math.random() * 2.4, vz: (Math.random() - 0.5) * 2, life: 0.8, size: 0.3, grow: 1.6, color: new THREE.Color(world.theme.road), alpha: 0.42, drag: 1.2 });
   }
   if (s.big && s.mode === 'air') fx.add({ x: s.x - 0.8, y: s.y + 0.7, z: s.z + (Math.random() - 0.5) * 0.4, vx: s.vx * 0.2, vy: s.vy * 0.2, life: 1, size: 0.5, grow: 1.6, color: new THREE.Color('#cfc8bd'), alpha: 0.4 });
   if (s.boost > 0) for (let i = 0; i < 2; i++) fx.add({ x: s.x - Math.cos(s.ang) * 1.1 - Math.sin(s.ang) * 0.95, y: s.y - Math.sin(s.ang) * 1.1 + Math.cos(s.ang) * 0.95, z: s.z + 0.19, vx: s.vx * 0.5 - 5, vy: s.vy * 0.5 + Math.random(), vz: (Math.random() - 0.5), life: 0.25, size: 0.32, grow: 0.9, color: i ? new THREE.Color(1, 2, 6) : new THREE.Color(5, 2, 0.4), alpha: 0.8, glow: true });
 }
-const smooth = { yaw: 0, wheelie: 0, far: 1, side: 0, chase: 0, loop: 0 };
+const smooth = { yaw: 0, wheelie: 0, far: 1, side: 0, chase: 0, loop: 0, sky: 0 };
 
 function shoot(dt: number, real: number) {
   const s = ride.st;
@@ -450,6 +468,12 @@ function shoot(dt: number, real: number) {
       from.lerp(tall ? new THREE.Vector3(tx - 21, ty + 10, tz + 10) : new THREE.Vector3(tx - 15, ty + 6, tz + 12.5), smooth.chase);
       to.lerp(tall ? new THREE.Vector3(tx - 1.5, ty + 0.4, tz) : new THREE.Vector3(tx - 0.5, ty + 1.4, tz), smooth.chase);
     }
+    // up in the sky, look from lower down, so you see more of it
+    const up = ride.track.skies.some((z) => s.x > z.x0 - 5 && s.x < z.x1 + 12) ? 1 : 0;
+    smooth.sky += (up - smooth.sky) * Math.min(1, dt * 1.5);
+    if (cut) smooth.sky = up;
+    from.y -= smooth.sky * 2.4;
+    to.y += smooth.sky * 0.9;
     if (cut) { look.copy(to); eye.copy(from); cut = false; }
     look.x += (to.x - look.x) * Math.min(1, dt * 9);
     look.y += (to.y - look.y) * Math.min(1, dt * 5.5);
@@ -479,6 +503,12 @@ function loopCenter(id: number) {
 
 function weather(dt: number) {
   const a = world.theme.air;
+  if (dt > 0 && wet) {
+    // bubbles instead of weather
+    for (let i = 0; i < 2; i++) if (Math.random() < dt * 22) fx.add({ x: look.x + (Math.random() - 0.3) * 30, y: look.y - 5 + Math.random() * 8, z: look.z + 4 - Math.random() * 14, vx: Math.random() - 0.5, vy: 2 + Math.random() * 1.5, life: 3, size: 0.1 + Math.random() * 0.14, color: new THREE.Color('#e6fbff'), alpha: 0.7 });
+    if (Math.random() < dt * 26 && deadFor < 0) fx.add({ x: ride.st.x - 0.9, y: ride.st.y + 0.8, z: ride.st.z + 0.2, vx: 1, vy: 2.5, vz: Math.random() - 0.5, life: 1.6, size: 0.17 + Math.random() * 0.12, color: new THREE.Color('#e6fbff'), alpha: 0.8 });
+    return;
+  }
   if (!a || dt <= 0) return;
   const per = { snow: 90, rain: 170, ember: 34, dust: 12, leaf: 9 }[a];
   let n = per * dt;
@@ -494,6 +524,23 @@ function weather(dt: number) {
     else fx.add({ x, y: y + 4, z, vx: -1.5, vy: -1.4, vz: Math.sin(x), life: 4, size: 0.16, color: new THREE.Color(world.theme.grass ?? '#7a8a3a').multiplyScalar(1.3), alpha: 1 });
   }
   if (MAPS[map].world === 'storm' && Math.random() < dt * 0.14) { flash = 1; if (mode === 'play') sfx.thunder(); }
+}
+
+/** Under water everything turns blue and misty, and the sky is gone. */
+function sea() {
+  const now = camera.position.y < -0.2;
+  if (now === wet) return;
+  wet = now;
+  const t = world.theme;
+  const c = new THREE.Color(t.water).lerp(new THREE.Color('#1a86a8'), 0.55);
+  scene.fog = wet ? new THREE.Fog(c, 4, 62) : new THREE.Fog(t.fog, 60, t.far * 1.35);
+  scene.background = wet ? c : null;
+  world.sky.dome.visible = world.hills.visible = !wet;
+  air.intensity = wet ? 1.6 : t.stars || t.liquid === 'lava' ? 1 : 0.4;
+  sfx.under(wet && mode === 'play');
+  if (mode === 'play') sfx.splash();
+  const s = ride.st;
+  fx.splash(s.x + 2, s.z + 3, new THREE.Color(t.foam), 1);
 }
 
 function frame(real: number) {
@@ -512,6 +559,7 @@ function frame(real: number) {
   fx.update(moving);
   flash = Math.max(0, flash - dt * 2.4);
   shoot(Math.max(dt, 0.0001), dt);
+  sea();
   sun.position.set(look.x + world.theme.sun[0] * 60, look.y + world.theme.sun[1] * 60, look.z + world.theme.sun[2] * 60);
   sun.target.position.copy(look);
   sun.intensity = world.theme.power * (1 + flash * 1.5);

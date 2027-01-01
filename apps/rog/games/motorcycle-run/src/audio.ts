@@ -8,6 +8,7 @@ export class Sfx {
   private motor?: { a: OscillatorNode; b: OscillatorNode; low: BiquadFilterNode; gain: GainNode };
   private rumble?: GainNode;
   private band?: GainNode;
+  private wet?: BiquadFilterNode;
   private beat = 0;
   private nextBeat = 0;
   muted = read();
@@ -46,7 +47,10 @@ export class Sfx {
     f.frequency.value = 130;
     this.band = ctx.createGain();
     this.band.gain.value = 0;
-    this.band.connect(this.master);
+    this.wet = ctx.createBiquadFilter();
+    this.wet.type = 'lowpass';
+    this.wet.frequency.value = 18000;
+    this.band.connect(this.wet).connect(this.master);
     this.rumble = ctx.createGain();
     this.rumble.gain.value = 0;
     src.connect(f).connect(this.rumble).connect(this.master);
@@ -133,6 +137,8 @@ export class Sfx {
       if (tune) play('square', hz(52 + tune), 0.09, 0.2, 2600);
     }
   }
+  /** Under water the music sounds far away. */
+  under(on: boolean) { if (this.ctx && this.wet) this.wet.frequency.setTargetAtTime(on ? 420 : 18000, this.ctx.currentTime, 0.12); }
   /** Reads a line out loud, for players who can't read yet. */
   speak(text: string) {
     const s = window.speechSynthesis;
@@ -187,6 +193,10 @@ export class Sfx {
   flip(n: number) { [659, 784, 988, 1319].slice(0, 2 + n).forEach((f, i) => this.tone('square', f, f, 0.09, 0.18, i * 0.06)); }
   crash() { this.hiss(1100, 0.6, 1, 0.45); this.tone('square', 170, 45, 0.3, 0.35); this.hiss(3400, 5, 0.4, 0.5, 'bandpass', 0.06); }
   splash() { this.hiss(900, 0.5, 1, 0.9, 'lowpass'); this.hiss(2600, 0.7, 0.4, 0.7); }
+  bounce() { this.tone('sine', 220, 620, 0.35, 0.22); this.tone('triangle', 440, 1100, 0.12, 0.18, 0.02); }
+  slam(level: number) { this.hiss(180, 0.7, 1.4 * level, 0.5, 'lowpass'); this.tone('sine', 90, 30, 0.8 * level, 0.45); this.hiss(2600, 4, 0.3 * level, 0.25); }
+  motor2() { this.tone('sawtooth', 70, 150, 0.14, 1.3); this.tone('square', 105, 220, 0.06, 1.3); }
+  zip() { this.hiss(3200, 5, 0.5, 2, 'bandpass'); this.tone('sawtooth', 300, 900, 0.07, 1.6); }
   smash() { this.hiss(700, 0.8, 1, 0.22); this.hiss(2300, 2, 0.5, 0.12, 'bandpass', 0.03); this.tone('triangle', 240, 90, 0.3, 0.12); }
   ring(n: number) { const f = 988 * 2 ** (n / 6); this.tone('sine', f, f, 0.25, 0.3); this.tone('sine', f * 1.5, f * 1.5, 0.18, 0.4, 0.05); }
   close() { this.hiss(3000, 3, 0.5, 0.25); this.tone('sine', 900, 300, 0.15, 0.25); }

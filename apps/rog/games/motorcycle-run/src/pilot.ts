@@ -50,9 +50,10 @@ export class Pilot {
       let far = 0;
       while (t < this.ahead && r.st.mode !== 'crash') {
         const first = t < 0.6;
-        r.step({ go: first ? p.go : true, brake: first && p.brake, jump: p.jumpAt >= 0 && t >= p.jumpAt && t < p.jumpAt + 0.05, flip: 0, tnt: r.st.tnt > 0 && !r.st.tntHeld });
+        // with a rocket on, stay level after the first move
+        r.step({ go: first ? p.go : r.st.jet < 0 || r.st.vy < 0, brake: first && p.brake, jump: p.jumpAt >= 0 && t >= p.jumpAt && t < p.jumpAt + 0.05, flip: 0, tnt: r.st.tnt > 0 && !r.st.tntHeld });
         t += DT;
-        far += (r.st.mode === 'ground' ? r.st.v : r.st.vx) * DT;
+        far += (r.st.carry >= 0 || r.st.fuse > 0 ? 20 : r.st.mode === 'ground' ? r.st.v : r.st.vx) * DT;
       }
       const score = (r.st.mode === 'crash' ? t * 100 - 1000 : 0) + far - (p.jumpAt >= 0 ? 0.5 : 0);
       if (score > best) { best = score; this.plan = p; }

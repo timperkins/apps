@@ -7,7 +7,7 @@ export const TUBE_R = 2.6;
 /** How far a loop moves sideways, so the way in and the way out sit next to each other. */
 const LOOP_SHIFT = 6.4;
 
-export type Style = 'ground' | 'deck' | 'ramp' | 'loop' | 'tube' | 'crumble';
+export type Style = 'ground' | 'deck' | 'ramp' | 'loop' | 'tube' | 'crumble' | 'seabed' | 'cloud' | 'rainbow';
 
 export interface Pt {
   x: number; y: number; z: number;
@@ -20,12 +20,18 @@ export interface Pt {
   loop: number;
 }
 export interface Strip { pts: Pt[]; len: number }
-export type HazardKind = 'saw' | 'pop' | 'slide' | 'swing' | 'high' | 'fire' | 'shark' | 'biter';
+export type HazardKind = 'saw' | 'pop' | 'slide' | 'swing' | 'high' | 'fire' | 'shark' | 'biter' | 'swim' | 'mine' | 'crush';
 export interface Hazard { kind: HazardKind; x: number; y: number; z: number; r: number; period: number; phase: number }
 export interface Spot { strip: number; s: number; x: number; y: number; z: number }
 export interface Coin { x: number; y: number; z: number }
 /** A stretch where a boulder rolls after you, from x0 until a gate at x1. It takes `hits` sticks of TNT. */
 export interface Chase { x0: number; x1: number; hits: number; check: number }
+/** An elevator or a zipline: it takes the bike from the end of one strip to the start of the next. */
+export interface Carry { kind: 'lift' | 'zip'; from: Spot; to: Spot; time: number }
+/** A stretch you fly with a rocket: hold go to rise, let go to sink. */
+export interface Jet { x0: number; x1: number; y: number; z: number; land: number }
+/** Under the sea, or up in the clouds. */
+export interface Zone { x0: number; x1: number; y: number }
 /** Fly through it. */
 export interface Ring { x: number; y: number; z: number; a: number }
 export interface Mouth { strip: number; s: number; x: number; y: number }
@@ -46,6 +52,10 @@ export interface Track {
   cannons: Spot[];
   crates: Spot[];
   rings: Ring[];
+  carries: Carry[];
+  jets: Jet[];
+  dives: Zone[];
+  skies: Zone[];
   finish: Spot;
   length: number;
   gravity: number;
@@ -76,6 +86,10 @@ export class Builder {
   private cannons: Spot[] = [];
   private crateList: Spot[] = [];
   private rings: Ring[] = [];
+  private carries: Carry[] = [];
+  private jets: Jet[] = [];
+  private dives: Zone[] = [];
+  private skies: Zone[] = [];
 
   constructor(y = 6, private gravity = 22) {
     this.y = y;
@@ -260,6 +274,47 @@ export class Builder {
       this.rings.push({ x: this.x + l.vx * t, y: this.y + up + vy * t - (this.gravity * t * t) / 2 + 0.9, z: this.z, a: Math.atan2(vy - this.gravity * t, l.vx) });
     }
   }
+  /** An elevator up to a high road. */
+  lift(dy: number) { return this.carried('lift', 6, dy, 0.9 + Math.abs(dy) / 14); }
+  /** Hang from a cable, over the water. */
+  zip(dx: number, dy: number) {
+    const a = this.spot();
+    for (let i = 2; i < 9; i++) { const p = zipAt(a.x, a.y, a.x + dx, a.y + dy, i / 10); this.coinList.push({ x: p.x, y: p.y + 0.9, z: a.z }); }
+    return this.carried('zip', dx, dy, dx / 21);
+  }
+  private carried(kind: Carry['kind'], dx: number, dy: number, time: number) {
+    const from = this.spot();
+    this.gap(dx, dy, { into: kind === 'lift' ? 'deck' : 'ground' });
+    this.carries.push({ kind, from, to: this.spot(), time });
+    return this;
+  }
+  /** Strap on a rocket and fly `n` rows of mines. */
+  jet(n: number, r: () => number) {
+    const from = this.spot();
+    const row = 28;
+    const x1 = from.x + 24 + n * row;
+    let way = from.y + 3;
+    for (let i = 0; i < n; i++) {
+      const x = from.x + 30 + i * row;
+      const was = way;
+      // the way through is always up or down a bit from the last one
+      const move = i ? 3.5 + r() * 2.5 : 2;
+      way += way > 11 ? -move : way < 6.5 || r() < 0.5 ? move : -move;
+      way = Math.max(JET_LOW + 2, Math.min(JET_TOP - 3, way));
+      for (let y = JET_LOW; y < JET_TOP + 1; y += 2.5) if (Math.abs(y - way) > 3.9) this.hazards.push({ kind: 'mine', x: x + Math.sin(y * 9 + i) * 0.6, y, z: from.z, r: 0.85, period: 2.4, phase: r() });
+      for (let k = 1; k < 6; k++) this.coinList.push({ x: x - row + (k * row) / 5, y: was + (way - was) * ease(k / 5) + 0.9, z: from.z });
+    }
+    this.jets.push({ x0: from.x, x1, y: from.y, z: from.z, land: from.y });
+    return this.gap(x1 + 7 - from.x, 0);
+  }
+  /** Everything inside is under the sea. */
+  dive(inside: (b: this) => void) { const z = { x0: this.x, x1: 0, y: SEABED }; this.dives.push(z); inside(this); z.x1 = this.x; return this; }
+  /** Everything inside is up in the clouds. */
+  sky(inside: (b: this) => void) { const z = { x0: this.x, x1: 0, y: this.y }; this.skies.push(z); inside(this); z.x1 = this.x; return this; }
+  /** Something hungry that swims back and forth over the sea floor. */
+  swim(period = 4, phase = 0) { return this.hazard('swim', 1.05, period, phase); }
+  /** A huge block that slams down on the road. */
+  crush(period = 3.2, phase = 0) { return this.hazard('crush', 1.5, period, phase); }
   crates() { this.crateList.push(this.spot()); return this; }
 
   boost() { this.boosts.push(this.spot()); return this; }
@@ -274,11 +329,19 @@ export class Builder {
     return {
       strips: this.strips, hazards: this.hazards, coins: this.coinList, boosts: this.boosts, springs: this.springs,
       checks: this.checks, hints: this.hints, mouths: this.mouths, chases: this.chases, tnt: this.tnts,
-      blasts: this.blasts, cannons: this.cannons, crates: this.crateList, rings: this.rings, finish, length: finish.x, gravity: this.gravity,
+      blasts: this.blasts, cannons: this.cannons, crates: this.crateList, rings: this.rings,
+      carries: this.carries, jets: this.jets, dives: this.dives, skies: this.skies, finish, length: finish.x, gravity: this.gravity,
     };
   }
 }
 
+export const SEABED = -12;
+export const JET_LOW = 2.5;
+export const JET_TOP = 17;
+/** Where the hook is, u from 0 to 1: the cable hangs down a little in the middle. */
+export function zipAt(x0: number, y0: number, x1: number, y1: number, u: number) {
+  return { x: x0 + (x1 - x0) * u, y: y0 + (y1 - y0) * u + 1.1 - Math.sin(u * Math.PI) * 1.8 };
+}
 export const BLAST = { vx: 26, vy: 22 };
 export const CANNON = { vx: 32, vy: 22, up: 1.2 };
 /** You fly equally far on the moon, just lower and slower. */
@@ -310,6 +373,14 @@ export function hazardAt(h: Hazard, t: number): { x: number; y: number; z: numbe
     case 'shark': {
       const u = sharkUp(h, t);
       return { x: h.x, y: u < 0 ? -4 : -3 + (h.y + 5) * Math.sin(u * Math.PI), z: h.z, on: u >= 0 };
+    }
+    case 'swim': return { x: h.x + Math.sin(w) * 6, y: h.y + 0.9, z: h.z, on: true };
+    case 'mine': return { x: h.x, y: h.y + Math.sin(w) * 0.3, z: h.z, on: true };
+    case 'crush': {
+      // waits at the top, slams down, rests, and goes back up. y is its underside.
+      const c = ((w / (Math.PI * 2)) % 1 + 1) % 1;
+      const up = c < 0.52 ? 1 : c < 0.58 ? 1 - ((c - 0.52) / 0.06) ** 2 : c < 0.74 ? 0 : ease((c - 0.74) / 0.26);
+      return { x: h.x, y: h.y + 0.15 + up * 4.6, z: h.z, on: true };
     }
     case 'fire': return { x: h.x, y: h.y, z: h.z, on: Math.sin(w) > 0 };
   }
