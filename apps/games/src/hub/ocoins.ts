@@ -46,12 +46,12 @@ export function onOcoins(f: (n: number) => void) {
 
 // ---------- what a round pays ----------
 
-/** How a round ended. `level` is how good the bots were: 0 easy (or no bots), 1 medium, 2 hard, 3 super hard. */
+/** How a round ended. `won` is left out in games you can't win or lose. `level` is how good the bots were: 0 easy (or no bots), 1 medium, 2 hard, 3 super hard. */
 export interface Over { won?: boolean; level?: number }
 
 /** For games: a round just ended. Call it once, from the player's own screen. */
 export function roundOver(won?: boolean, level?: number) {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<Over>('games:over', { detail: { won: !!won, level } }));
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<Over>('games:over', { detail: { won, level } }));
 }
 
 const PER_MINUTE = 3, MAX_MINUTES = 40;

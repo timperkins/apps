@@ -246,6 +246,7 @@ const game: GameModule = {
       play('power');
       g = new Game(ship);
       if (takeBoost('ammo')) g.bombs += 3;
+      if (takeBoost('drone')) g.drones++;
       mode = 'play';
       if (!friends.others().some((o) => o.playing)) friends.send('go');
       friends.playing(true);

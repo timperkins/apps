@@ -8,7 +8,7 @@
 import { isPaused, realNow } from './mods/clock';
 import { onKey, onMove, onPress } from './mods/input';
 import { onGameEvent } from './mods/state';
-import { boostToast, takeDouble } from './boosts';
+import { boostToast, takeDouble, withUpgrades } from './boosts';
 import { addOcoins, OCOIN_NAME, OCOIN_SVG, payFor, type Over } from './ocoins';
 import type { GameResult } from '../stats';
 
@@ -50,11 +50,11 @@ function pay(ended: Over | null, quiet = false) {
   const n0 = payFor({ secs, wins, over: ended });
   if (!n0) return;
   const twice = takeDouble(n0 >= 5);
-  const n = n0 * (twice ? 2 : 1), mins = Math.floor(secs / 60);
+  const up = withUpgrades(n0 * (twice ? 2 : 1), !!ended, ended?.won), n = up.n, mins = Math.floor(secs / 60);
   secs = 0; wins = 0;
   addOcoins(n);
   if (quiet) return;
-  const why = [ended?.won ? 'You won!' : '', ended?.level ? ['', 'Medium bots', 'Hard bots', 'Super hard bots'][ended.level] : '', mins ? `${mins} min` : '', twice ? '2× boost' : ''].filter(Boolean).join(' · ');
+  const why = [ended?.won ? 'You won!' : '', ended?.level ? ['', 'Medium bots', 'Hard bots', 'Super hard bots'][ended.level] : '', mins ? `${mins} min` : '', twice ? '2× boost' : '', ...up.why].filter(Boolean).join(' · ');
   boostToast(`${OCOIN_SVG}<b>+${n}</b> ${OCOIN_NAME}${why ? `<small>${why}</small>` : ''}`);
 }
 
@@ -62,7 +62,7 @@ function pay(ended: Over | null, quiet = false) {
 function ending(o: Over) {
   if (!game) return;
   if (over) {
-    over.won ||= o.won;
+    if (o.won !== undefined) over.won = over.won || o.won;
     over.level = Math.max(over.level ?? 0, o.level ?? 0);
     return;
   }
@@ -85,7 +85,10 @@ export function startPay() {
   }, 1000);
   onGameEvent((k) => { if (k === 'win') wins++; });
   window.addEventListener('games:over', (e) => ending((e as CustomEvent<Over>).detail));
-  window.addEventListener('lab:finish', (e) => ending({ won: (e as CustomEvent<{ outcome?: string }>).detail.outcome === 'win' }));
+  window.addEventListener('lab:finish', (e) => {
+    const how = (e as CustomEvent<{ outcome?: string }>).detail.outcome;
+    ending({ won: how ? how === 'win' : undefined });
+  });
   window.addEventListener('games:result', (e) => {
     const r = (e as CustomEvent<GameResult>).detail;
     ending({ won: r.outcome === 'win', level: /hard/.test(r.mode ?? '') ? 2 : /medium|normal/.test(r.mode ?? '') ? 1 : 0 });
@@ -94,7 +97,7 @@ export function startPay() {
     const d = (e as CustomEvent<{ gameId: string; label: string; by?: number }>).detail;
     const [end, win] = ENDS[d.gameId] ?? [];
     if (!d.by || d.gameId !== game) return;
-    if (end?.test(d.label)) ending({ won: !!win?.test(d.label) });
+    if (end?.test(d.label)) ending({ won: win && win.test(d.label) });
     else if (over && win?.test(d.label)) over.won = true;
   });
   // Closing the page counts as leaving. The Esc menu sends games a made-up pagehide to save: that isn't leaving.

@@ -7,6 +7,7 @@ import { recordBest, recordStat } from '../../hub/account';
 import { getCharacter, onCharacterChange, randomCharacter, type Character } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { takeBoost } from '../../hub/boosts';
 import { together, TOGETHER_COLORS } from '../../net/together';
 import { makeAudio } from './audio';
 import { CYCLE, KINDS, meters, rng, THEMES } from './data';
@@ -132,7 +133,7 @@ const game: GameModule = {
     function play() {
       const company = friends.others().some((o) => o.view?.l?.some((t) => t[0][0] !== 'b'));
       if (!company) { sim.restart((Math.floor(sim.n / 3) + 1) * 3); friends.send('fresh', { n: sim.n }); }
-      playing = true; title.hidden = true; hud.hidden = false; begin(); sim.enter(friends.name); gfx.jump();
+      playing = true; title.hidden = true; hud.hidden = false; begin(); sim.enter(friends.name); if (sim.me && sim.phase === 'roll' && takeBoost('size')) sim.me.best = sim.me.r *= 1.7; gfx.jump();
       if (sim.phase === 'fight') say('⛄ Snowman fight!', 'You’re in the next town. Watch this one!', 4);
       else if (sim.phase === 'roll') say(`${THEMES[sim.n % 3].icon} ${THEMES[sim.n % 3].name}`, 'Roll into things to pick them up!', 3);
     }

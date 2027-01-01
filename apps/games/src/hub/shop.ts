@@ -1,7 +1,7 @@
-// The O-coin shop: texture packs you keep, and boosts that are used up after one game. It opens from the O-coins on the
+// The O-coin shop: upgrades and texture packs you keep, and boosts that are used up after one game. It opens from the O-coins on the
 // first page, and in a game from the Esc menu or the 🧩 page.
 import { GAMES } from '../games/registry';
-import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, DOUBLE, owned, type Boost } from './boosts';
+import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, DOUBLE, owned, priceOf, roomFor, upgrade, UPGRADES, type Boost } from './boosts';
 import { holdGame, releaseGame } from './escmenu';
 import { onTap } from './mods/tap';
 import { getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './ocoins';
@@ -28,9 +28,10 @@ export function openShop(gameId = '') {
 
   const price = (n: number) => `${OCOIN_SVG}${n}`;
   const boostRow = (b: Boost, game: string) => {
-    const n = boostsLeft(boostKey(game, b.id)), poor = getOcoins() < b.price;
+    const key = boostKey(game, b.id), n = boostsLeft(key);
+    const buy = (count: number) => `<button class="hub-btn small${count > 1 ? ' ghost' : ''}" data-boost="${b.id}" data-game="${game}" data-count="${count}" ${getOcoins() < priceOf(b, count) || !roomFor(key, count) ? 'disabled' : ''} aria-label="Buy ${count} ${esc(b.name)} for ${priceOf(b, count)} ${OCOIN_NAME}">${count > 1 ? `${count} for ` : ''}${price(priceOf(b, count))}</button>`;
     return `<li><i>${b.icon}</i><div><b>${esc(b.name)}</b><small>${esc(b.note)}${gameId && !b.now ? ' It waits for the next round to start.' : ''}</small>${n ? `<small class="oc-have">You have ${n}</small>` : ''}</div>
-      <button class="hub-btn small" data-boost="${b.id}" data-game="${game}" ${poor || n >= 9 ? 'disabled' : ''} aria-label="Buy ${esc(b.name)} for ${b.price} ${OCOIN_NAME}">${price(b.price)}</button></li>`;
+      <span class="oc-buy">${buy(1)}${buy(3)}</span></li>`;
   };
   const draw = () => {
     if (!box) return;
@@ -39,6 +40,12 @@ export function openShop(gameId = '') {
       <button class="rules-x" data-a="close" aria-label="Close">✕</button>
       <h2>${OCOIN_SVG} ${coins.toLocaleString('en-US')} ${OCOIN_NAME}</h2>
       <p class="oc-how">Finish any game to get more. Winning, harder bots and longer games pay the most.</p>
+      <h3>Upgrades you keep</h3>
+      <ul class="oc-list">${UPGRADES.map((u) => {
+        const n = upgrade(u.id), max = u.prices.length, full = n >= max;
+        return `<li><i>${u.icon}</i><div><b>${u.name}${max > 1 && n ? ` <span class="oc-lv">level ${n} of ${max}</span>` : ''}</b><small>${u.note(Math.max(1, n))}</small>${n && !full ? `<small class="oc-have">Next: ${u.note(n + 1)}</small>` : ''}</div>
+          <span class="oc-buy">${full ? '<em>✓ Yours</em>' : `<button class="hub-btn small" data-up="${u.id}" ${coins < u.prices[n] ? 'disabled' : ''} aria-label="Buy ${u.name} for ${u.prices[n]} ${OCOIN_NAME}">${price(u.prices[n])}</button>`}</span></li>`;
+      }).join('')}</ul>
       <h3>One-time boosts</h3>
       ${gameId ? '' : `<label class="oc-pick">For <select>${games.map((g) => `<option value="${g.id}"${g.id === shown ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select></label>`}
       <ul class="oc-list">${mine.map((b) => boostRow(b, shown)).join('')}${boostRow(DOUBLE, shown)}</ul>
@@ -64,15 +71,17 @@ export function openShop(gameId = '') {
     if (d.a === 'close') { closeShop(); before?.focus?.(); return; }
     if (d.boost) {
       const it = [...(BOOSTS[d.game!] ?? []), DOUBLE].find((x) => x.id === d.boost);
-      if (it) buyBoost(d.game!, it);
+      if (it) buyBoost(d.game!, it, Number(d.count));
     }
+    const up = UPGRADES.find((u) => u.id === d.up);
+    if (up) buyUpgrade(up);
     if (d.pack !== undefined) {
       const p = PACKS.find((x) => x.id === d.pack);
       if (!p || owned(p.id)) wearPack(d.pack);
       else buyPack(p.id, p.price);
     }
     draw();
-    box?.querySelector<HTMLElement>(d.boost ? `[data-boost="${d.boost}"]` : `[data-pack="${d.pack}"]`)?.focus();
+    box?.querySelector<HTMLElement>(d.up ? `[data-up="${d.up}"]` : d.boost ? `[data-boost="${d.boost}"][data-count="${d.count}"]` : `[data-pack="${d.pack}"]`)?.focus();
   });
   box.addEventListener('change', (e) => { shown = (e.target as HTMLSelectElement).value; draw(); });
   stop = onOcoins(draw);

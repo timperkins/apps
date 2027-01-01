@@ -6,6 +6,7 @@ import { LEVELS, type LevelDef } from './levels';
 import { isMuted, play, setMuted, startSiren, stopSiren, unlockAudio } from './audio';
 import * as D from './draw';
 import { recordBest, recordStat } from '../../hub/account';
+import { takeBoost } from '../../hub/boosts';
 import { nameTag, together } from '../../net/together';
 
 const TS = D.TS;
@@ -1574,6 +1575,7 @@ const game: GameModule = {
 
     function startLevel(i: number) {
       loadLevel(i);
+      if (takeBoost('kit')) for (const k of Object.keys(gad) as (keyof typeof gad)[]) gad[k] += 2;
       phase = 'intro';
       setPlayUi(false);
       over.className = 'sp-over dim';

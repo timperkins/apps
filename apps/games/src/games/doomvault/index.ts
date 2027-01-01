@@ -335,7 +335,10 @@ const game: GameModule = {
         toast: (msg) => toast(msg),
       });
       if (kept) run.restore(kept);
-      else if (takeBoost('cash')) run.p.gold += 60;
+      else {
+        if (takeBoost('cash')) run.p.gold += 60;
+        if (takeBoost('potion')) run.p.potions = 3;
+      }
       // handy for testing in the dev server only
       if (import.meta.env.DEV) (window as unknown as { __dv: Run }).__dv = run;
     }

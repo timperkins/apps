@@ -134,7 +134,7 @@ const game: GameModule = {
             outEl.hidden = true;
             watchId = -1;
             kills = lastKills = 0;
-            if (takeBoost('ammo')) send({ t: 'boost', b: 'ammo' });
+            for (const b of ['gun', 'ammo']) if (takeBoost(b)) send({ t: 'boost', b });
           }
           if (phase === 'fight' && was === 'start') { banner('FIGHT!', 'Grab a weapon!'); sound('go'); }
           drawTop();
