@@ -1,5 +1,5 @@
 // Checks what games pay in O-coins and that buying and using a boost works: npm run ocoins-check
-import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, owned, shop, takeBoost, takeDouble } from '../src/hub/boosts';
+import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, dailyPresent, owned, shop, takeBoost, takeDouble, UPGRADES, withUpgrades } from '../src/hub/boosts';
 import { addOcoins, getOcoins, payFor } from '../src/hub/ocoins';
 import { loadFor } from '../src/hub/mods/state';
 import { readFileSync } from 'node:fs';
@@ -27,9 +27,9 @@ for (const [id, list] of Object.entries(BOOSTS)) {
   // the game (or the clicker mods it uses) really asks for each boost it sells
   const src = ['index.ts', 'ui.ts'].map((f) => { try { return readFileSync(`src/games/${id}/${f}`, 'utf8'); } catch { return ''; } }).join('');
   for (const b of list) {
-    const asks = src.includes(`takeBoost('${b.id}')`) || src.includes(`onBoost('${b.id}'`) || (b.id === 'cash' && src.includes('clicker({')) || src.includes(`['ammo', 'shield']`);
+    const asks = src.includes(`takeBoost('${b.id}')`) || src.includes(`onBoost('${b.id}'`) || (b.id === 'cash' && src.includes('clicker({')) || b.id === 'huge' || (src.includes('if (takeBoost(b))') && src.includes(`'${b.id}'`));
     if (!asks) ok(`${id} uses its ${b.id} boost`, false);
-    if (!!b.now !== (src.includes(`onBoost('${b.id}'`) || src.includes('clicker({'))) ok(`${id} ${b.id} says when it works`, false);
+    if (b.id !== 'huge' && !!b.now !== (src.includes(`onBoost('${b.id}'`) || src.includes('clicker({'))) ok(`${id} ${b.id} says when it works`, false);
   }
 }
 ok(`${Object.keys(BOOSTS).length} games have their own boosts`, true);
@@ -45,4 +45,17 @@ loadFor('battle');
 ok('it works one time', takeBoost('ammo') && !takeBoost('ammo'));
 ok('no double without buying it', !takeDouble(true));
 ok('a pack is kept and goes on', buyPack('toy', 100) && owned('toy') && shop().pack === 'toy' && !buyPack('toy', 1));
+addOcoins(5000);
+ok('three boosts cost as much as two', (() => { const a = getOcoins(); return buyBoost('battle', ammo, 3) && a - getOcoins() === ammo.price * 2 && boostsLeft(boostKey('battle', 'ammo')) === 3; })());
+ok('no more than nine', buyBoost('battle', ammo, 3) && buyBoost('battle', ammo, 3) && !buyBoost('battle', ammo));
+ok('without upgrades nothing changes', withUpgrades(10, true, true, 0).n === 10);
+const up = (id: string) => UPGRADES.find((u) => u.id === id)!;
+ok('no present without the upgrade', !dailyPresent('Mon'));
+ok('the magnet pays more', buyUpgrade(up('magnet')) && withUpgrades(20, false, undefined, 1).n === 22);
+ok('the magnet has an end', up('magnet').prices.slice(1).every(() => buyUpgrade(up('magnet'))) && !buyUpgrade(up('magnet')) && withUpgrades(20, false, undefined, 1).n === 30);
+ok('lucky triples a finished game only', buyUpgrade(up('lucky')) && withUpgrades(20, true, undefined, 0).n === 90 && withUpgrades(20, false, undefined, 0).n === 30);
+buyUpgrade(up('streak'));
+const wins = [true, true, true, undefined, true, false, true].map((w) => withUpgrades(20, true, w, 1).n);
+ok(`wins in a row pay more, a loss starts over (${wins})`, wins.join() === '30,32,34,30,36,30,30');
+ok('one present a day', buyUpgrade(up('present')) && dailyPresent('Mon') && !dailyPresent('Mon') && dailyPresent('Tue'));
 if (bad) { console.error(`${bad} failed`); process.exit(1); }

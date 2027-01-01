@@ -330,8 +330,8 @@ const game: GameModule = {
       const maxSpice = Math.min(10, (save.spice[save.hero] ?? -1) + 1);
       const spice = Math.min(maxSpice, (save as unknown as { pickSpice?: number }).pickSpice ?? maxSpice);
       let uid = 1;
-      const bonus = takeBoost('cash') ? 100 : 0;
-      run = { hero: h.id, hp: h.hp - spice * 2, maxHp: h.hp - spice * 2, gold: 99 + bonus, deck: h.deck.map((id) => ({ id, up: false, uid: uid++ })), charms: [], act: 0, floor: 0, spice, choices: [], elites: 0, bosses: 0, fights: 0, nextUid: uid };
+      const bonus = takeBoost('cash') ? 100 : 0, health = h.hp - spice * 2 + (takeBoost('life') ? 15 : 0);
+      run = { hero: h.id, hp: health, maxHp: health, gold: 99 + bonus, deck: h.deck.map((id) => ({ id, up: false, uid: uid++ })), charms: [], act: 0, floor: 0, spice, choices: [], elites: 0, bosses: 0, fights: 0, nextUid: uid };
       run.choices = makeChoices();
       resetPerks();
       save.run = run; save.runs++; persist();

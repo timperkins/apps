@@ -323,8 +323,9 @@ export class Host {
         break;
       case 'boost':
         if (p.dead || this.phase !== 'start') return;
-        if (!p.slots.includes(W.pistol) && p.slots.length < SLOTS) p.slots.push(W.pistol);
-        p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX * 2);
+        { const big = m.b === 'gun', w = big ? W.bazooka : W.pistol;
+          if (!p.slots.includes(w) && p.slots.length < SLOTS) p.slots.push(w);
+          p.ammo = Math.min(AMMO_MAX, p.ammo + AMMO_BOX * (big ? 1 : 2)); }
         this.dirtyMe.add(p.id);
         break;
       case 'atk': {

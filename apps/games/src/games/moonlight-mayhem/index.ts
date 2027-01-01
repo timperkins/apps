@@ -381,6 +381,7 @@ const game: GameModule = {
       if (pal) { run.x = pal.x + 40; run.y = pal.y + 20; }
       save.totals.runs++; persist();
       if (takeBoost('life')) run.revives++;
+      if (takeBoost('reroll')) run.rerolls += 3;
       recordStat(GAME_ID, 'Nights played');
       hideOv(); mode = 'play'; pauseBtn.hidden = false;
     }

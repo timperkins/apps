@@ -10,10 +10,12 @@ import { advanced, offerCards, resetPerks, setSetting } from '../../hub/mods/sta
 import { playerName, recordBest, recordStat } from '../../hub/account';
 import { hubName } from '../../hub/name';
 import { roundOver } from '../../hub/ocoins';
+import { takeBoost } from '../../hub/boosts';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import {
   CARDS, CITIES, MAX_PLAYERS, PLAYER_COLORS, RESPAWN, ROLE_IDS, roleName, teamOf, World,
   type Input, type Slot, type Team, type Unit, type WorldEvent,
+  GROW_AT,
 } from './game';
 import { MONSTERS, portrait } from './monsters';
 import { VEHICLES, vehiclePortrait } from './vehicles';
@@ -544,6 +546,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     // handy for play-testing in a dev build
     if (import.meta.env.DEV) (window as unknown as { __st: World }).__st = world;
     const me = world.me;
+    if (me?.monster && mode !== 'friend' && takeBoost('size')) me.xp = Math.max(me.xp, GROW_AT[1]);
     const army = me ? !me.monster : false;
     const fireIcon = me?.role === 'tank' ? '💥' : me?.role === 'heli' ? '🚀' : me?.role === 'jet' ? '💣' : '👊';
     hud = el('div', 'st-hud');

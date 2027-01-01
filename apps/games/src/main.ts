@@ -13,7 +13,7 @@ import { pickWeather, startWeather } from './hub/weather';
 import { profilePage, showCredits, topBar, welcome } from './hub/ui';
 import { addOcoins, getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './hub/ocoins';
 import { openShop } from './hub/shop';
-import { boostToast } from './hub/boosts';
+import { boostToast, dailyPresent } from './hub/boosts';
 import { readyPack } from './hub/packs';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
@@ -540,6 +540,7 @@ async function route() {
   if (id === 'me') return profile();
   if (!entry) {
     launcher();
+    dailyPresent();
     if (left) askForChange(left.id, left.title);
     return;
   }

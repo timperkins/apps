@@ -696,6 +696,10 @@ export class Host {
       case 'boost':
         if (p.dead || this.phase !== 'start') return;
         if (m.b === 'shield') p.shield = Math.max(p.shield, SHIELD_MAX / 2);
+        else if (m.b === 'mats') p.mats = Math.min(MATS_MAX, p.mats + 200);
+        else if (m.b === 'heal') {
+          for (const id of ['medkit', 'juice']) { const i = p.slots.indexOf(null); if (i >= 0) p.slots[i] = this.one(id, 1, 2); }
+        }
         else {
           const i = p.slots.indexOf(null);
           if (i >= 0) p.slots[i] = this.one('pistol');

@@ -10,6 +10,7 @@ import { Renderer, SLOT_COLORS, portrait } from './render';
 import { isMuted, play, setMuted, unlockAudio } from './audio';
 import { recordBest, recordStat } from '../../hub/account';
 import { roundOver } from '../../hub/ocoins';
+import { takeBoost } from '../../hub/boosts';
 import { gameFinished, gameStarted } from '../../lab';
 
 const GAME_ID = 'monster-brawl';
@@ -418,6 +419,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const theme = netTheme ?? (prefs.arena === 'random' ? themes[Math.floor(Math.random() * 3)] : prefs.arena);
     const difficulty = netDiff ?? prefs.difficulty;
     game = new Game(picks, difficulty, theme);
+    if (net?.role !== 'friend' && takeBoost('life')) game.fighters[meIdx].lives++;
     gameStarted();
     friendIn.clear();
     evBuf = [];

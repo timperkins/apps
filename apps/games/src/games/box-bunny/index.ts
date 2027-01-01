@@ -6,6 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { roundOver } from '../../hub/ocoins';
+import { takeBoost } from '../../hub/boosts';
 import { nameTag, together } from '../../net/together';
 import { LEVELS } from './levels';
 
@@ -146,7 +147,7 @@ const game: GameModule = {
       }
       // floor that the bunny can't ever reach (outside the hedge) is drawn as grass too, so mark it
       moves = 0; history = []; hearts = []; confetti = [];
-      strong = perk('strong') * 2; hops = perk('hop') * 2;
+      strong = perk('strong') * 2 + (takeBoost('push') ? 2 : 0); hops = perk('hop') * 2;
       carrots = [];
       if (advanced()) {
         const free = reachable().filter((q) => !goals[q.r][q.c] && (q.r !== bunny.r || q.c !== bunny.c)).sort(() => Math.random() - 0.5);

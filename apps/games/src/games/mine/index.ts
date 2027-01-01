@@ -186,7 +186,7 @@ const game: GameModule = {
           } else {
             ensureArena(m.m, m.seed);
             if (where === 'arena') {
-              if (was !== 'arena' && takeBoost('cash')) send({ t: 'boost', b: 'cash' });
+              if (was !== 'arena') for (const b of ['cash', 'pick', 'armor']) if (takeBoost(b)) send({ t: 'boost', b });
               view.setStage(arenaStage!);
               yaw = Math.atan2(ARENA / 2 - m.x, ARENA / 2 - m.z); pitch = -0.1;
               selId = 'pick0';

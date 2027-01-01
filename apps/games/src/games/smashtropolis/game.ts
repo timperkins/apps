@@ -112,7 +112,7 @@ const HALF = (GRID * BLOCK) / 2; // 105
 const ROADS: number[] = Array.from({ length: GRID + 1 }, (_, k) => -HALF + k * BLOCK);
 const LIMIT = HALF + 18;
 const SCALES = [1, 1.45, 2, 2.7, 3.5];
-const GROW_AT = [0, 1800, 5500, 13000, 26000];
+export const GROW_AT = [0, 1800, 5500, 13000, 26000];
 const ALERT_AT = [0, 0.06, 0.18, 0.32, 0.46];
 const HELI_Y = 24;
 const JET_Y = 62;
