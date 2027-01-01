@@ -1,9 +1,9 @@
 // The mods that change what the mouse and keys do. Events are changed on their way to the game (at the window, before
 // anything else sees them), so no game has to know. Events made here go through the same path as real ones.
-import { modOn } from './state';
+import { modOn, modPicked } from './state';
 import { closest, hasAim } from './aim';
 import { hookFingers } from './fingers';
-import { onFrame, isPaused } from './clock';
+import { onFrame, isPaused, realNow } from './clock';
 
 type W = Window & typeof globalThis;
 const hooked = new WeakSet<Window>();
@@ -21,18 +21,19 @@ export const onKey = (f: (code: string) => void) => { keyFns.add(f); };
 /** Where the real pointer is, in its own window. */
 let last: { x: number; y: number; w: W; target: EventTarget; id: number; type: string } | null = null;
 let heldBtn = false, heldAt = 0, nextShot = 0, heldKey: { code: string; key: string; target: EventTarget; w: W; at: number } | null = null;
-let spot: { x: number; y: number; w: W; target: EventTarget; id: number; type: string } | null = null, nextClick = 0;
+/** The auto clicker is going: where the click that started it was, and the button it was on (if any). */
+let auto: { x: number; y: number; button: Element | null } | null = null, nextClick = 0;
 let making = false;
 const walking = new Map<string, { w: W; target: EventTarget; key: string; keyCode: number }>();
 
-function reset() { last = spot = heldKey = null; heldBtn = false; walking.clear(); }
+function reset() { last = auto = heldKey = null; heldBtn = false; walking.clear(); }
 
 const set = (o: object, k: string, v: unknown) => { try { Object.defineProperty(o, k, { value: v, configurable: true }); } catch { /* read only: leave it */ } };
 const inGame = (t: EventTarget | null) => {
   const el = t as Element | null;
   return !!el && !(el.closest?.('.rules-dim, .mods-tab, .hub-dim'));
 };
-const isControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a, input, select, textarea, label');
+const isControl = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('button, a, input, select, textarea, label, [role="button"]');
 
 /** Pulls a point toward the closest target. Returns null when nothing changes. */
 function bend(x: number, y: number, w: W, target: EventTarget | null) {
@@ -45,6 +46,8 @@ function bend(x: number, y: number, w: W, target: EventTarget | null) {
 }
 
 function onPointer(e: MouseEvent) {
+  // let go over a menu that just opened: still let go
+  if (!making && (e.type === 'pointerup' || e.type === 'pointercancel')) heldBtn = false;
   if (!live || busy() || !inGame(e.target)) return;
   const w = (e.view ?? window) as W;
   const down = e.type === 'pointerdown', up = e.type === 'pointerup' || e.type === 'pointercancel';
@@ -54,12 +57,14 @@ function onPointer(e: MouseEvent) {
     last = { ...p, target: e.target!, id: pe.pointerId, type: pe.pointerType };
     if (down) {
       heldBtn = pe.button === 0; heldAt = performance.now();
-      spot = !isControl(e.target) || (e.target as Element).closest('button') ? last : null;
+      const button = (e.target as Element).closest('button, [role="button"]');
+      if (pe.button === 0) auto = button || !isControl(e.target) ? { x: p.x, y: p.y, button } : null;
       nextClick = heldAt + 400;
+      if (auto && modPicked('autoclick') && !modOn('autoclick')) sayResting();
       for (const f of pressFns) f(p);
-    } else if (up) heldBtn = false;
-    else {
-      if (spot && !w.document.pointerLockElement && Math.hypot(p.x - spot.x, p.y - spot.y) > 70) spot = null;
+    } else if (!up) {
+      // a finger that slides is steering, not picking a spot to click
+      if (auto && pe.pointerType !== 'mouse' && Math.hypot(p.x - auto.x, p.y - auto.y) > 70) auto = null;
       for (const f of moveFns) f(p);
     }
   }
@@ -151,7 +156,40 @@ function mouse(a: At, kinds: string[], extra: MouseEventInit = {}) {
 }
 const alive = (t: EventTarget) => (t as Element).isConnected !== false;
 
+/** What the auto clicker clicks now: whatever is under the mouse. Games redraw their buttons and hide their menus, so it
+ *  looks again every time. It never presses a button you didn't press yourself. */
+function autoTarget(a: NonNullable<typeof auto>, at: At): Element | null {
+  const d = at.w.document;
+  if (d.pointerLockElement) return d.pointerLockElement;
+  const t = d.elementFromPoint(at.x, at.y);
+  if (!t || !inGame(t)) return null;
+  if (!isControl(t)) return t;
+  const b = t.closest('button, [role="button"]');
+  if (!b || !a.button) return null;
+  if (b === a.button) return t;
+  // the same button, drawn again in the same place
+  const again = !a.button.isConnected && b.classList[0] === a.button.classList[0] && Math.hypot(at.x - a.x, at.y - a.y) <= 70;
+  if (!again) return null;
+  a.button = b;
+  return t;
+}
+
+/** Strong mods rest while friends play along. Say so, or it looks broken. */
+let saidAt = -1e9;
+function sayResting() {
+  const now = realNow();
+  if (now - saidAt < 20000) return;
+  saidAt = now;
+  const el = document.createElement('div');
+  el.className = 'mods-rest';
+  el.setAttribute('role', 'status');
+  el.textContent = '🖱️ Auto clicker is resting, because someone is playing with you';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
 function frame() {
+  if (live && busy()) auto = null; // opening a menu stops the auto clicker until the next click
   if (!live || busy() || isPaused()) return;
   const now = performance.now();
   if (modOn('aim') && hasAim() && last && alive(last.target)) {
@@ -173,9 +211,10 @@ function frame() {
       key(h.w, h.target, 'keyup', h.code, h.key); key(h.w, h.target, 'keydown', h.code, h.key);
     }
   }
-  if (modOn('autoclick') && spot && !heldBtn && now > nextClick) {
+  if (modOn('autoclick') && auto && last && !heldBtn && now > nextClick) {
     nextClick = now + 110;
-    if (alive(spot.target)) mouse(spot, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']); else spot = null;
+    const target = autoTarget(auto, last);
+    if (target) mouse({ ...last, target }, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
   }
   if (walking.size && !modOn('autowalk')) stopWalking();
 }

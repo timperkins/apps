@@ -38,6 +38,7 @@ From Tim's message: "make all games with better graphics and funner and settings
 - **Looks** (`LOOKS` in `list.ts`): snow, confetti, retro pixels and more. They're just for show, so they have their own part at the bottom and don't count as mods.
 - **A game's own mods** go in `special.ts`; the game reads them with `modOn('id')` from `mods/state.ts` (safe in rules that run in Node).
 - **Aim assist**: a game calls `aimAt(() => [{ x, y }])` with its targets in page pixels (`onScreen()` turns a three.js spot into one) and stops it on exit. Without targets it helps with near-miss taps.
+- **Auto clicker** (`input.ts`; Tim: "mouse auto clicker does not work"): one click starts it and it clicks whatever is under the mouse, looking again each time because games redraw buttons and hide menus. It never presses a button the player didn't press themselves. Opening a menu stops it. While friends are playing it rests and says so.
 - **Fingers** (`fingers.ts`): an iPhone can number a finger below zero, which many games read as "no finger on the stick", so every finger is renumbered before a game sees it. It also stops the page sliding under a drag.
 - **Lobby** (`lobby.ts`): the 🧩 tab hides while you play and comes back when the game shows a menu button (Play, Host, Resume...). In games with no such button it stays, but gets slim after a few seconds. If a new game's menu isn't noticed, add its button's words to `MENU`.
 - **Fair play**: mods marked `power` rest while a WebRTC friend is connected.

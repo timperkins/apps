@@ -135,3 +135,6 @@
 @media (max-width: 560px) { .mods-note { font-size: 13.5px; } .mods-keys { font-size: 10.5px; } }
 .mods-list.show button { background: #4a3350; border-color: #33213a; }
 .mods-list.show button.on { background: #7a3f8a; border-color: #f0b0ff; }
+
+/* a strong mod was used while friends are playing */
+.mods-rest { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 2147483600; max-width: 86vw; padding: 10px 16px; border-radius: 14px; background: #1d2433ee; color: #fff; font: 700 15px/1.35 system-ui, sans-serif; text-align: center; pointer-events: none; }
