@@ -74,6 +74,7 @@ const game: GameModule = {
         <p>📖 The <b>words on the ground</b> tell you what to do. <b>RUN</b> means a boulder is coming, and the farther you get, the faster it is.</p>
         <p>🪙 Every stage you finish gives <b>gold</b>. Higher stages give <b>more gold</b>!</p>
         <p>🏃 Walking is always 100. Running starts at 165. Buy the <b>treadmill</b> in the shop and stand on it to get faster. <b>Click</b> on it for a bonus!</p>
+        <p>🤸 <b>Trampolines</b> bounce you up to the high keys. Press jump just before you land to go even <b>higher</b>.</p>
         <p>🎚️ Too fast to land? Pick one of your <b>4 speeds</b>. 🍯 <b>Sticky points</b> help you stop.</p>
         <p class="for-keys"><b>WASD or arrows</b> move. <b>Space</b> jumps. Hold <b>Shift, Q or E</b> to run. <b>1 to 4</b> pick a speed, <b>5</b> is MAX, <b>− and +</b> change it.</p>
         <p class="for-touch"><b>Drag</b> on the left to move. <b>🏃 RUN</b> turns running on and off, <b>⬆️ JUMP</b> jumps.</p><div class="ke-row"><button class="ke-big" data-a="close">OK</button></div>`;
@@ -99,6 +100,7 @@ const game: GameModule = {
       for (const e of sim.events.splice(0)) {
         if (e.k === 'jump') audio.play('jump');
         if (e.k === 'land') { audio.play('land'); if (sim.moving > 14) gfx.bump(0.12); }
+        if (e.k === 'boing') { audio.play('boing'); gfx.puff(sim.x, sim.y + 0.1, sim.d, '#ffe14a', 6, 4, 0.16); }
         if (e.k === 'cap') { audio.play('cap'); float(`+${short(e.n)}`); gfx.puff(sim.x, sim.y + 1, sim.d, '#ffd23f', 5, 4, 0.16); gameEvent('coin'); }
         if (e.k === 'stage') { audio.play('stage'); float(`Stage ${e.n} ✓  +${short(e.pay)} 🪙`, true); gameEvent('score'); recordStat(ID, 'Stages finished'); recordBest(ID, 'Farthest stage', e.n + 1); if (e.n % 5 === 0) offerCards('Checkpoint! Pick a card', CARDS, (id) => { if (id === 'life') sim.boost.lives++; }); }
         if (e.k === 'esc') { audio.play('esc'); gfx.bump(0.7); for (let i = 0; i < 4; i++) gfx.puff(sim.x + (i - 1.5) * 2, sim.y + 1, sim.d + i, ['#ff3d55', '#ffe14a', '#47c9ff', '#7df08a'][i], 16, 11, 0.4); say(`⚡ You escaped keyboard ${e.kb}!`, `+${short(e.pay)} gold. Keyboard ${e.kb + 1} is next, with faster boulders`, 4); recordStat(ID, 'Keyboards escaped'); gameEvent('win', 2); roundOver(true, Math.min(3, e.kb - 1)); friends.send('esc', e.kb); keep(); }

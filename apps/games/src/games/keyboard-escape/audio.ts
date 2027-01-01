@@ -32,6 +32,7 @@ export function makeAudio(muted: () => boolean) {
     key: () => clack(0.16), land: () => clack(0.34), jump: () => { clack(0.12); tone(330, 0.16, 'sine', 0.09, 620); }, cap: () => chime([988, 1319], 0.05, 0.08),
     stage: () => chime([523, 659, 784], 0.06, 0.09), esc: () => { clack(0.5); chime([523, 659, 784, 1047, 1319, 1568], 0.09, 0.12); }, out: () => { tone(420, 0.4, 'square', 0.06, 70); hiss(0.4, 0.2, 1400, 200); },
     sizzle: () => { hiss(0.7, 0.26, 3200, 700); tone(300, 0.35, 'sine', 0.13, 60); }, saved: () => chime([392, 784, 1175], 0.05, 0.1), chase: () => { tone(70, 0.9, 'sawtooth', 0.1, 45); hiss(0.8, 0.25, 260, 120); }, away: () => { hiss(0.9, 0.3, 900, 160); chime([659, 880], 0.1, 0.08); },
+    boing: () => { tone(150, 0.42, 'sine', 0.24, 620); tone(300, 0.3, 'triangle', 0.08, 1100, 0.03); },
     slam: () => { hiss(0.16, 0.24, 700, 200); tone(95, 0.2, 'sine', 0.22, 40); }, click: () => { clack(0.28); tone(700, 0.07, 'triangle', 0.07, 1000); }, buy: () => chime([659, 988, 1319], 0.05, 0.1), no: () => tone(190, 0.18, 'square', 0.05, 130), tap: () => clack(0.2), start: () => chime([392, 523, 784], 0.07, 0.1, 'square'),
   };
   const last: Record<string, number> = {};

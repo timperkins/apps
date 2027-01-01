@@ -159,6 +159,7 @@ From Tim's handwritten page: "a parkour with traps and more", with a training ro
 - **Gold** (Tim: "getting levels gives gold, higher levels = more gold"): a stage gives 5 × its number (`stagePay`, written on the ground where it starts), an ESC key gives 60 × the keyboard (`escapePay`), and the coins on the way are worth more farther on. It was called keycaps on the first day, so saves still say `caps`.
 - **Points to meters** (`metersOf`): even up to 165, then 16 times the points is twice as fast. Otherwise 25,000,000 would be 1,500 meters a second.
 - **The course** never ends and is the same for everybody (made from the stage number), so friends run side by side without sending it. Ten stages are one keyboard; stages 3, 6 and 10 are boulder chases, and 10 ends at the ESC key. The second arch in the training room starts at the farthest keyboard you got to.
+- **Trampolines** (Tim: "add trampoline to jump higher"): a `bounce` stage has two, and the keys after them are too high for a normal jump. Stage 4 is the first one, and there's one to play on in the training room. Pressing jump just before landing bounces higher (`BOING2`).
 - **The boulder** goes `7 + 0.35 × stage` meters a second. Keyboard 1 can be done without training, keyboard 2 can't. `needFor` is the number on the sign before it.
 - **Dust and lasers** (`Trail`): only while running. Gray and mostly see-through, darker with more speed, and blue lasers from 24,000,000 (`LASER`).
 - **Stopping** (`slip`): you slide farther the faster you go. 40 sticky points make you stop twice as fast.

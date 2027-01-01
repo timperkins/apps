@@ -104,5 +104,12 @@ export function boulder() {
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 export const spinner = (r: number) => solid(group(cyl(0.45, 0.55, 1.1, '#3a3560', 0, 0.55, 0), ball(0.42, '#ffcb3d', 0, 1.15, 0), ...Array.from({ length: 8 }, (_, i) => box(r / 4, 0.42, 0.42, i % 2 ? '#ffffff' : '#ff4d5e', -r + r / 8 + (i * r) / 4, 0.42, 0, 0.08))));
+/** A trampoline: a frame with springs, and the mat on its own so it can stretch. */
+export function trampoline(w: number, l: number) {
+  const g = new THREE.Group(), t = 0.5, hole = (s: number) => [-w / 2 + t / 2, w / 2 - t / 2].map((x) => box(t, 0.4, l, '#ff5f9e', x, -0.16, 0, 0.12)).concat([-l / 2 + t / 2, l / 2 - t / 2].map((z) => box(w, 0.4, t, '#ff5f9e', 0, -0.16 - s, z, 0.12)));
+  g.add(...hole(0.004)); for (const x of [-w / 2 + 0.4, w / 2 - 0.4]) for (const z of [-l / 2 + 0.4, l / 2 - 0.4]) for (let i = 0; i < 4; i++) g.add(part(new THREE.TorusGeometry(0.26, 0.07, 6, 14), '#dfe3f2', x, -0.5 - i * 0.24, z, Math.PI / 2));
+  const mat = solid(group(box(w - t * 2 + 0.1, 0.1, l - t * 2 + 0.1, '#3b2a86', 0, -0.08, 0, 0.03), ...[0, 1].map((i) => { const a = part(new THREE.ConeGeometry(0.75, 0.05, 3), '#ffe14a', 0, 0, 0.5 - i * 1); a.rotation.y = Math.PI; a.scale.set(1, 1, 0.8); return a; })));
+  return { frame: solid(g), mat };
+}
 /** Half a row of spikes, standing on y = 0. */
 export function spikes(w: number, l: number) { const g = new THREE.Group(), nx = 5, nz = 2; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) g.add(part(new THREE.ConeGeometry(0.42, 1.15, 8), '#ff4d5e', ((i + 0.5) / nx - 0.5) * w, 0.57, ((j + 0.5) / nz - 0.5) * l)); return solid(g); }
