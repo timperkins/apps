@@ -139,6 +139,7 @@ function input(): Input {
 }
 addEventListener('keydown', (e) => {
   sfx.unlock();
+  if (e.key === 'Shift' && !e.repeat) gift();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return; }
   if (mode === 'play') { if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys.add(e.code); again(); } }
 });
@@ -161,6 +162,15 @@ function pop(text: string, small = '', bad = false) {
   if (bad) d.className = 'bad';
   if (small) { const s = document.createElement('small'); s.textContent = small; d.append(s); }
   el.pop.replaceChildren(d);
+}
+/** The Shift key is a cheat: 100 coins, on any screen. */
+function gift() {
+  save.coins += 100;
+  store(save);
+  sfx.coin(12);
+  if (mode === 'garage') garage();
+  else for (const b of el.panel.querySelectorAll('.purse b')) b.textContent = String(save.coins);
+  pop('+100 coins!', `You have ${save.coins}`);
 }
 /** After a crash, any button gets you back on the bike right away. */
 function again() { if (mode === 'play' && deadFor > 0.35 && deadFor < WRECK) deadFor = WRECK; }
@@ -520,7 +530,7 @@ const ICON = {
 const star = (on: boolean, i = 0) => `<svg class="star${on ? ' on' : ''}" style="animation-delay:${0.25 + i * 0.3}s" viewBox="0 0 24 24"><path d="M12 2.2l3 6.4 7 .9-5.1 4.8 1.3 6.9L12 17.8l-6.2 3.4 1.3-6.9L2 9.5l7-.9z"/></svg>`;
 const stars = (n: number) => `<span class="stars">${[0, 1, 2].map((i) => star(i < n, i)).join('')}</span>`;
 const total = () => save.stars.reduce((a, b) => a + (b ?? 0), 0);
-const purse = () => `<div class="purse"><span>${star(true).replace('animation-delay', '--d')}${total()}</span><span><i class="coin"></i>${save.coins}</span></div>`;
+const purse = () => `<div class="purse"><span>${star(true).replace('animation-delay', '--d')}${total()}</span><span><i class="coin"></i><b>${save.coins}</b></span></div>`;
 function screen(cls: string, html: string, on: Record<string, (b: HTMLElement) => void>) {
   el.panel.className = cls;
   el.panel.innerHTML = html;

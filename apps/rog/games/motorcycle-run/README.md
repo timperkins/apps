@@ -6,7 +6,7 @@ Ride a motorcycle over 50 crazy maps in 10 worlds: jump the water and the blades
 
 Big stunts, in the spirit of classic browser stunt-bike games: barrels that blow you into the sky, cannons that shoot you over the sea, crates to smash, bridges that fall down behind you, cliffs, bowls and triple jumps.
 
-- **Controls:** phone: GO, STOP (hold it to back up), JUMP, two flip buttons, and TNT when you have some. Computer: right arrow or D to go, left arrow or A to stop and to backflip in the air, down arrow to front flip, space to jump, T for TNT, P to pause. Holding up to go and leaning with left and right works too. After a crash, any button gets you back right away.
+- **Controls:** phone: GO, STOP (hold it to back up), JUMP, two flip buttons, and TNT when you have some. Computer: right arrow or D to go, left arrow or A to stop and to backflip in the air, down arrow to front flip, space to jump, T for TNT, P to pause. Shift is a cheat that gives 100 coins. Holding up to go and leaning with left and right works too. After a crash, any button gets you back right away.
 - **Stars** are for time. Stunts take time off: each flip you land 0.5 seconds (and a boost), a close call with a blade 0.3, a ring 0.2. Stunts in a row make a combo, which pays coins. **Coins** buy bikes in the garage.
 - After 8 crashes on a new map, the pause screen offers to skip it.
 
