@@ -133,7 +133,8 @@ html, body {
 #cinema i:last-child { bottom: 0; transform: translateY(101%); }
 #cinema b { position: absolute; left: 6%; right: 6%; bottom: 14%; opacity: 0; font: 400 clamp(38px, 9vw, 84px)/0.95 var(--display); text-shadow: 0 3px 22px #000, 0 0 5px #000; }
 #cinema.on i { transform: none; }
-#cinema.on b { opacity: 1; transition: opacity 0.5s 1.2s; }
+#cinema b small { display: block; font: 700 clamp(20px, 3.6vw, 30px)/1.25 var(--body); color: #ffb9a8; margin-top: 8px; }
+#cinema.on b { opacity: 1; transition: opacity 0.3s 1.9s; }
 
 /* ---------- menus ---------- */
 #panel { position: fixed; inset: 0; overflow: auto; touch-action: pan-x pan-y; }
@@ -166,6 +167,8 @@ html, body {
 
 #panel.title { background: linear-gradient(90deg, #140c0acc, #140c0a00 62%); }
 #panel.title .in { display: grid; align-content: center; justify-items: start; gap: 18px; padding-left: max(6vw, var(--l)); }
+#panel.title h1 { animation: dying 7s steps(1) infinite; }
+@keyframes dying { 0%, 61%, 64%, 67%, 90%, 93%, 100% { opacity: 1; } 62%, 65%, 91% { opacity: 0.25; } }
 #panel h1 { font: 400 clamp(56px, 12.5vw, 150px)/0.84 var(--display); max-width: 5.2em; color: var(--gold); text-shadow: 0 4px 0 #7a3a10, 0 10px 34px #000; }
 #panel .keys { font-size: 16px; opacity: 0.85; text-shadow: 0 1px 4px #000; }
 
@@ -241,4 +244,4 @@ html, body {
   .item { grid-template-columns: 66px 1fr auto; }
   .item img { width: 66px; }
 }
-@media (prefers-reduced-motion: reduce) { .item.gem::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .item.gem::after, #panel.title h1 { animation: none; } }

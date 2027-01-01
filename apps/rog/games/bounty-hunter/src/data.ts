@@ -65,6 +65,8 @@ export interface Boss {
   /** Bolt color. */
   color: string;
   adds?: FoeKind;
+  /** What a deep voice says when this one comes out of the dark. */
+  taunt: string;
 }
 export interface Planet {
   name: string;
@@ -81,54 +83,55 @@ export interface Planet {
   moonRing?: string;
 }
 
-const base = { fogFar: 150, sunPower: 2.7 };
+// every planet is at night, and your helmet lamp is most of the light you get
+const base = { fogNear: 6, fogFar: 50, sunPower: 0.55, ambientPower: 0.42 };
 const R = 'robot' as const;
 const L = 'lizard' as const;
 const B = 'beast' as const;
 
 export const PLANETS: Planet[] = [
   {
-    name: 'Dusty Dunes', hello: 'Find the three camps. Then Rustjaw will come out.', reward: 200,
-    boss: { name: 'Rustjaw', body: 'rustjaw', hp: 170, moves: ['volley', 'slam', 'volley'], color: '#ff4a2a' },
+    name: 'Dusty Dunes', hello: 'Three camps are out there in the dark. Stay close to the light.', reward: 200,
+    boss: { name: 'Rustjaw', taunt: 'I can hear your little heart.', body: 'rustjaw', hp: 170, moves: ['volley', 'slam', 'volley'], color: '#ff4a2a' },
     camps: [[[R, R, R], [R, R, L, L]], [[R, R, L], [R, R, R, L]], [[L, L, R], [B, R, R]]],
-    theme: { ...base, floor: '#c79a62', floor2: '#a87a48', wall: '#9a6a48', accent: '#ffb45c', skyTop: '#4a78b4', skyLow: '#f4c78e', fog: '#dcae80', sun: '#ffe2b0', ambient: '#a9b8d8', ambientLow: '#8a6040', props: ['rock', 'spire', 'cactus'], propColor: '#a5734c', specks: '#ffe0b0', speckRise: 0.1 },
+    theme: { ...base, floor: '#a88a6a', floor2: '#7a5f4a', wall: '#6f5444', accent: '#ff7a3c', skyTop: '#090a16', skyLow: '#6e2a1c', fog: '#2b1816', sun: '#b8c4ec', ambient: '#5c628e', ambientLow: '#4a2a22', props: ['spire', 'deadtree', 'bones', 'rock'], propColor: '#6e4c3c', specks: '#c89a78', speckRise: 0.1 },
     moon: ['#c98a5a', '#8a5a48', '#ffcf9a'], moonRing: '#e8c8a0',
   },
   {
-    name: 'Frost Peak', hello: 'Brr! Three camps are hiding in the snow.', reward: 350,
-    boss: { name: 'Tuskarr', body: 'tusk', hp: 300, moves: ['charge', 'charge', 'slam', 'wave'], color: '#8adfff' },
+    name: 'Frost Peak', hello: 'Nobody who came here ever went home. Find the three camps.', reward: 350,
+    boss: { name: 'Tuskarr', taunt: 'You will freeze in the dark.', body: 'tusk', hp: 300, moves: ['charge', 'charge', 'slam', 'wave'], color: '#8adfff' },
     camps: [[[R, R, L], [R, R, B]], [[L, L, L], [R, R, L, L]], [[B, R, R], [B, B]]],
-    theme: { ...base, floor: '#e6eef6', floor2: '#b9cde0', wall: '#8496a8', accent: '#8adfff', skyTop: '#2f5590', skyLow: '#b4cde6', fog: '#9db8d4', fogFar: 135, sunPower: 2, sun: '#ffeed8', ambient: '#7f9cc8', ambientLow: '#4f6484', props: ['pine', 'ice', 'rock'], propColor: '#5b7f86', specks: '#ffffff', speckRise: -1.1 },
+    theme: { ...base, floor: '#c4d2e2', floor2: '#8fa4ba', wall: '#5f7082', accent: '#8adfff', skyTop: '#040812', skyLow: '#2c5068', fog: '#1a2c3a', sun: '#b4d0ff', sunPower: 0.42, ambient: '#4c6a94', ambientLow: '#25364a', props: ['pine', 'deadtree', 'ice', 'bones'], propColor: '#33484e', specks: '#dbe8f4', speckRise: -1.1 },
     moon: ['#dfeaf4', '#8fb0d0', '#bfe4ff'],
   },
   {
-    name: 'Jungle Moon', hello: 'Sneaky lizards live here. Watch for sparkles in the air.', reward: 550,
-    boss: { name: 'Viss the Sneaky', body: 'viss', hp: 480, moves: ['vanish', 'volley', 'vanish', 'adds'], color: '#b8ff4a', adds: 'lizard' },
+    name: 'Jungle Moon', hello: 'Do you feel that? Something in the trees is breathing.', reward: 550,
+    boss: { name: 'Viss the Sneaky', taunt: 'I am right behind you.', body: 'viss', hp: 480, moves: ['vanish', 'volley', 'vanish', 'adds'], color: '#b8ff4a', adds: 'lizard' },
     camps: [[[L, L, L], [L, L, L, R]], [[B, L, L], [L, L, R, R]], [[L, L, R, R], [B, L, L, L]]],
-    theme: { ...base, floor: '#5f7a3c', floor2: '#465c2c', wall: '#6a6a58', accent: '#b8ff4a', skyTop: '#2f6a7a', skyLow: '#d6e6a0', fog: '#9fb884', fogFar: 115, sun: '#fff0b8', ambient: '#9fc4a8', ambientLow: '#3f4a28', props: ['palm', 'mushroom', 'rock'], propColor: '#4f9a3c', specks: '#e8ffb0', speckRise: 0.25 },
+    theme: { ...base, floor: '#56683e', floor2: '#36442a', wall: '#4a4c40', accent: '#b8ff4a', skyTop: '#030c0a', skyLow: '#3e5c26', fog: '#15241a', fogFar: 42, sun: '#b4e0c0', ambient: '#4c7a62', ambientLow: '#26341c', props: ['deadtree', 'mushroom', 'palm', 'deadtree'], propColor: '#3a5c34', specks: '#c8ff8a', speckRise: 0.25 },
     moon: ['#4f7a4a', '#2f5a8a', '#8ac8ff'],
   },
   {
-    name: 'Lava World', hello: 'Captain Cinder is a bounty hunter too. A bad one!', reward: 800,
-    boss: { name: 'Captain Cinder', body: 'cinder', hp: 680, moves: ['rockets', 'volley', 'slam', 'spin'], color: '#ff6a1e' },
+    name: 'Lava World', hello: 'Captain Cinder hunts the hunters. Now it is hunting you.', reward: 800,
+    boss: { name: 'Captain Cinder', taunt: 'Run. I like it when you run.', body: 'cinder', hp: 680, moves: ['rockets', 'volley', 'slam', 'spin'], color: '#ff6a1e' },
     camps: [[[R, R, R, B], [R, R, L, L]], [[B, B], [R, R, R, R]], [[L, L, R, R], [B, B, R]]],
-    theme: { ...base, floor: '#4a3834', floor2: '#2c2222', wall: '#4b3a38', accent: '#ff5a1e', skyTop: '#2a1420', skyLow: '#e8602a', fog: '#7a3424', fogFar: 110, sun: '#ffb070', ambient: '#b08078', ambientLow: '#7a2c14', props: ['spire', 'rock', 'vent'], propColor: '#3c2e2e', specks: '#ff8a3c', speckRise: 1.2 },
+    theme: { ...base, floor: '#4a3a38', floor2: '#261e20', wall: '#3c2e2e', accent: '#ff5a1e', skyTop: '#090306', skyLow: '#9a2408', fog: '#320e0a', sun: '#ff9a78', ambient: '#8a4c48', ambientLow: '#6a1e0c', props: ['spire', 'deadtree', 'vent', 'bones'], propColor: '#2e2424', specks: '#ff7a2c', speckRise: 1.2 },
     moon: ['#c2401e', '#3a1a1c', '#ff8a4a'],
   },
   {
-    name: 'Crystal Moon', hello: 'Two robot twins are waiting. Zik and Zak!', reward: 1100,
-    boss: { name: 'Zik', body: 'zik', hp: 520, moves: ['volley', 'spin', 'rockets'], color: '#4adfff' },
-    second: { name: 'Zak', body: 'zak', hp: 520, moves: ['slam', 'charge', 'wave'], color: '#ff5ad0' },
+    name: 'Crystal Moon', hello: 'Listen. The twins are whispering your name.', reward: 1100,
+    boss: { name: 'Zik', taunt: 'We see you. We both see you.', body: 'zik', hp: 520, moves: ['volley', 'spin', 'rockets'], color: '#4adfff' },
+    second: { name: 'Zak', taunt: '', body: 'zak', hp: 520, moves: ['slam', 'charge', 'wave'], color: '#ff5ad0' },
     camps: [[[R, R, R, R], [B, L, L, L]], [[B, B, R], [R, R, L, L, L]], [[L, L, L, L], [B, B, R, R]]],
-    theme: { ...base, floor: '#6b5a86', floor2: '#4c3f68', wall: '#5c5078', accent: '#c88aff', skyTop: '#140e30', skyLow: '#8a5ab4', fog: '#5e4486', fogFar: 125, sun: '#f0dcff', ambient: '#a494e0', ambientLow: '#4a3070', props: ['crystal', 'rock', 'crystal'], propColor: '#b060ff', specks: '#e8c8ff', speckRise: 0.3 },
+    theme: { ...base, floor: '#5c4c78', floor2: '#3a2e54', wall: '#43385c', accent: '#c88aff', skyTop: '#05030e', skyLow: '#4c1c6c', fog: '#1e1030', sun: '#c8b8ff', ambient: '#6a58a8', ambientLow: '#341c50', props: ['crystal', 'deadtree', 'rock', 'crystal'], propColor: '#8a3ce0', specks: '#d8a8ff', speckRise: 0.3 },
     moon: ['#5ac0c8', '#6a4ab0', '#a8f0ff'], moonRing: '#d0b0ff',
   },
   {
-    name: "Glub's Palace", hello: 'This is it. Big Glub has Pip. Go get your friend back!', reward: 2000,
-    boss: { name: 'Big Glub', body: 'glub', hp: 1100, moves: ['volley', 'rockets', 'wave', 'spin', 'adds'], color: '#c04aff', adds: 'robot' },
-    second: { name: 'Iron Bodyguard', body: 'guard', hp: 620, moves: ['charge', 'slam', 'volley'], color: '#ffb02e' },
+    name: "Glub's Palace", hello: 'This is it. Big Glub has Pip, down there in the dark. Be brave.', reward: 2000,
+    boss: { name: 'Big Glub', taunt: 'Welcome to your bad dream, little hunter.', body: 'glub', hp: 1100, moves: ['volley', 'rockets', 'wave', 'spin', 'adds'], color: '#c04aff', adds: 'robot' },
+    second: { name: 'Iron Bodyguard', taunt: '', body: 'guard', hp: 620, moves: ['charge', 'slam', 'volley'], color: '#ffb02e' },
     camps: [[[R, R, R, R], [B, B, R, R]], [[L, L, L, L], [B, L, L, R, R]], [[B, B, B], [R, R, R, L, L]]],
-    theme: { ...base, floor: '#7d6a58', floor2: '#5a4a42', wall: '#6a5648', accent: '#ffb02e', skyTop: '#141230', skyLow: '#c86a5a', fog: '#6e4a56', fogFar: 130, sun: '#ffc48a', ambient: '#9890c8', ambientLow: '#5a3a30', props: ['statue', 'spire', 'rock'], propColor: '#8a6a4c', specks: '#ffd0a0', speckRise: 0.15 },
+    theme: { ...base, floor: '#6c5650', floor2: '#463438', wall: '#4c3a3c', accent: '#ffb02e', skyTop: '#06040c', skyLow: '#6a0e2c', fog: '#280d1a', sun: '#d8b8d8', ambient: '#70588c', ambientLow: '#461c28', props: ['statue', 'deadtree', 'spire', 'bones'], propColor: '#5a403c', specks: '#e0889c', speckRise: 0.15 },
     moon: ['#b08a5a', '#5a3a6a', '#ffb0c0'], moonRing: '#ffd8a0',
   },
 ];

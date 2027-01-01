@@ -108,7 +108,7 @@ export class Ui {
     e.hidden = false;
     e.firstElementChild!.textContent = who;
     e.lastElementChild!.textContent = text;
-    this.sfx.speak(text);
+    this.sfx.speak(text, who === 'Big Glub');
     clearTimeout(this.sayTimer);
     this.sayTimer = window.setTimeout(() => (e.hidden = true), secs * 1000);
   }
@@ -146,10 +146,11 @@ export class Ui {
     if (!on) $('#fade').className = '';
   }
   /** Black bars and a name, for a boss's entrance. */
-  cinema(on: boolean, name = '') {
+  cinema(on: boolean, name = '', taunt = '') {
     const e = $('#cinema');
     e.classList.toggle('on', on);
     e.querySelector('b')!.textContent = name;
+    if (taunt) e.querySelector('b')!.append(el('small', '', `"${taunt}"`));
   }
 
   /** Fills the menu layer and gives back the box to put things in. */

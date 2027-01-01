@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeHunter } from './cast';
 import { Pip, Slug } from './creatures';
 import type { LootId } from './data';
+import { Eyes, Mist, Storm, watcherBody } from './dread';
 import { disposeScene, Fx, glow } from './fx';
 import type { Ctx, Mode } from './hunt';
 import { add, box, cyl, makePlanet, makePlayerShip, mat, neon, Rig, type Look } from './models';
@@ -11,7 +12,7 @@ import { pipIsFree } from './save';
 import { noise3 } from './surfaces';
 import { Gem, makeLoot } from './treasure';
 
-const DUSK: Theme = { floor: '#b98a5c', floor2: '#96683f', wall: '#8f5f45', accent: '#ffb45c', skyTop: '#27305e', skyLow: '#f29a62', fog: '#b8785c', fogFar: 150, sun: '#ffc48a', sunPower: 2.9, ambient: '#97a0d8', ambientLow: '#7a4c38', props: ['spire', 'rock', 'cactus'], propColor: '#9c6448', specks: '#ffdca8', speckRise: 0.08 };
+const DUSK: Theme = { floor: '#b98a5c', floor2: '#96683f', wall: '#6a4a3e', accent: '#ffb45c', skyTop: '#080914', skyLow: '#5c2420', fog: '#281716', fogNear: 7, fogFar: 46, sun: '#aebcec', sunPower: 1.1, ambient: '#5a6296', ambientLow: '#4a2c24', ambientPower: 1, props: ['deadtree', 'spire', 'rock'], propColor: '#5c4036', specks: '#ffdca8', speckRise: 0.08 };
 const TRADER: Look = { kind: 'human', scale: 0.92, main: '#7a2f4a', dark: '#3a2430', trim: '#d8a63a', skin: '#5a9a8a', eye: '#ffd21a', hood: '#8a3a56' };
 
 export type View = 'title' | 'home' | 'sell' | 'shop' | 'map';
@@ -34,10 +35,19 @@ export class CampScene implements Mode {
   private fx: Fx;
   private specks: Specks;
   private sky: THREE.Mesh;
+  mood: Mode['mood'] = [0.85, 0, 0];
+  /** It stands behind you, and every flash of lightning brings it closer. */
+  private ghost = watcherBody();
+  private near = 0;
+  private mist: Mist;
+  private eyes: Eyes;
+  private storm = new Storm();
+  private bolt = 5;
+  private sun: THREE.DirectionalLight;
   private gem = new Gem(0.95, 9);
   private pile = new THREE.Group();
   private fire = glow('#ff8a3a', 1.6, 0.8);
-  private light = new THREE.PointLight('#ff8a4a', 14, 9);
+  private light = new THREE.PointLight('#ff8a4a', 26, 13, 1.7);
   private view: View = 'home';
   private at = new THREE.Vector3();
   private aim = new THREE.Vector3();
@@ -53,10 +63,9 @@ export class CampScene implements Mode {
   constructor(private ctx: Ctx) {
     const s = this.scene;
     s.environment = ctx.env;
-    s.environmentIntensity = 0.55;
-    const sun = lights(s, DUSK);
+    s.environmentIntensity = 0.5;
+    const sun = (this.sun = lights(s, DUSK));
     sun.position.set(-7, 9, 9);
-    sun.intensity = 2.1;
     this.sky = sky(s, DUSK.skyTop, DUSK.skyLow);
     this.fx = new Fx(s);
     this.ground();
@@ -86,12 +95,19 @@ export class CampScene implements Mode {
     });
     s.add(moon);
     this.specks = new Specks(s, DUSK.specks!, 0.08);
+    this.mist = new Mist(s, '#4a2c2a', 9);
+    // something watches from behind the rocks
+    this.eyes = new Eyes(s, '#ff3a1e', 9, 5, () => {
+      const a = Math.PI + (Math.random() - 0.5) * 1.7;
+      const d = 12 + Math.random() * 9;
+      return [Math.sin(a) * d, Math.cos(a) * d];
+    });
 
     this.trader.root.position.set(4.1, 0, -1.0);
     this.gem.root.position.set(1.7, 1.6, 0.35);
     this.fire.position.set(-1.9, 0.45, 0.9);
     this.light.position.set(-1.9, 0.9, 1.0);
-    s.add(this.trader.root, this.gem.root, this.pile, this.fire, this.light, this.pip.root);
+    s.add(this.ghost.root, this.trader.root, this.gem.root, this.pile, this.fire, this.light, this.pip.root);
     this.dress();
     this.restock();
     this.camera.position.set(...(VIEWS.home[0] as [number, number, number]));
@@ -217,11 +233,25 @@ export class CampScene implements Mode {
     this.trader.root.rotation.y = -0.1 + Math.sin(T * 0.7) * 0.12;
     this.gem.update(dt, this.camera);
     this.fire.scale.setScalar(1.5 + Math.sin(T * 13) * 0.14 + Math.sin(T * 21) * 0.1);
-    this.light.intensity = 13 + Math.sin(T * 13) * 2;
+    this.light.intensity = 26 + Math.sin(T * 13) * 4 + Math.sin(T * 31) * 2;
     if (Math.random() < dt * 9) this.fx.burst(new THREE.Vector3(-1.9, 0.3, 0.9), '#ff9a3a', 1, 0.5, 0.03, 1, -2);
     this.fx.update(dt);
     this.specks.update(dt, T, h.root.position);
     this.pip.update(dt);
+    this.eyes.update(dt, h.root.position);
+    if ((this.bolt -= dt) < 0) {
+      this.bolt = 6 + Math.random() * 5;
+      this.strike();
+    }
+    const k = this.storm.update(dt);
+    this.sun.intensity = 0.75 + k * 3;
+    const g = this.ghost.root;
+    g.visible = this.near > 0 && this.story < 0 && (this.view === 'title' || this.view === 'home');
+    const [gx, gz] = [[0, 0], [1.5, -11], [1.15, -6.5], [0.95, -3.2], [0.62, -1.05]][this.near];
+    g.position.set(gx, 0, gz);
+    g.rotation.y = Math.atan2(this.at.x - gx, this.at.z - gz);
+    this.ghost.head.rotation.z = this.near > 2 ? Math.sin(T * 0.6) * 0.45 : 0;
+    (this.sky.material as THREE.ShaderMaterial).uniforms.flash.value = k;
     if (this.story >= 0) this.tell(dt);
     else {
       this.pip.root.visible = pipIsFree(this.ctx.save);
@@ -253,6 +283,13 @@ export class CampScene implements Mode {
     this.camera.position.copy(this.at);
     this.camera.lookAt(this.aim);
     this.sky.position.copy(this.camera.position);
+    this.mist.update(dt, h.root.position, this.camera);
+  }
+  private strike() {
+    this.storm.strike();
+    this.near = (this.near + 1) % 5;
+    if (this.near === 4) this.ctx.sfx.sting();
+    this.ctx.sfx.thunder();
   }
 
   private shot(): [number[], number[]] {
@@ -271,8 +308,11 @@ export class CampScene implements Mode {
       ui.say(who, text, secs);
     };
     say(0, 0.4, 'You', 'This is Pip, my best friend!', 2.6);
-    if (this.told === 1 && s > 2.7 && s < 90) sfx.slug();
-    say(1, 2.7, 'Big Glub', 'Ha ha ha! That fluffy thing is mine now!', 3.4);
+    if (this.told === 1 && s > 2.7 && s < 90) {
+      sfx.slug();
+      this.strike();
+    }
+    say(1, 2.7, 'Big Glub', 'The little one comes with me. Into the dark.', 3.4);
     say(2, 6.4, 'Pip', 'Help! Help me!', 2);
     say(3, 9.2, 'You', "I'll catch every one of your bosses, Glub. I'm coming, Pip!", 4.4);
     const g = this.glub!;

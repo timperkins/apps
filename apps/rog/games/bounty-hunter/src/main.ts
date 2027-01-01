@@ -350,6 +350,11 @@ addEventListener('keydown', () => sfx.unlock());
 
 // ---------- loop ----------
 
+function draw() {
+  post.mood(...mode.mood);
+  post.render(mode.scene, mode.camera);
+}
+
 let last = 0;
 let slow = 0;
 function step(dt: number) {
@@ -361,7 +366,7 @@ function frame(now: number) {
   const raw = (now - last) / 1000;
   last = now;
   step(Math.min(0.05, raw));
-  post.render(mode.scene, mode.camera);
+  draw();
   // on a slow phone, draw fewer pixels, then skip the glow
   slow = raw > 0.028 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 2);
   if (slow > 70 && (ratio > 1 || post.on)) {
@@ -380,5 +385,5 @@ sfx.music('camp');
 void title();
 if (import.meta.env.DEV && location.search.includes('step')) {
   // play-testing: the test script moves time itself
-  Object.assign(window, { game: { ctx, step, input, store, hunt, home, market, shop, board, toCamp, get mode() { return mode; }, get paused() { return paused || still; }, renderer, draw: () => post.render(mode.scene, mode.camera) } });
+  Object.assign(window, { game: { ctx, step, input, store, hunt, home, market, shop, board, toCamp, get mode() { return mode; }, get paused() { return paused || still; }, renderer, draw } });
 } else requestAnimationFrame(frame);

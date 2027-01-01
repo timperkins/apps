@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { glow } from './fx';
+import { glow, glowTexture } from './fx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, ball, box, cyl, makePlanet, mat, neon } from './models';
 import { makeChest } from './treasure';
 import { loft } from './shapes';
 import { noise3, surface } from './surfaces';
 
-export type Prop = 'pine' | 'rock' | 'ice' | 'crystal' | 'spire' | 'mushroom' | 'palm' | 'cactus' | 'vent' | 'statue';
+export type Prop = 'pine' | 'rock' | 'ice' | 'crystal' | 'spire' | 'mushroom' | 'palm' | 'cactus' | 'vent' | 'statue' | 'deadtree' | 'bones';
 
 export interface Theme {
   floor: string;
@@ -17,10 +17,13 @@ export interface Theme {
   skyLow: string;
   fog: string;
   fogFar: number;
+  fogNear: number;
   sun: string;
   sunPower: number;
   ambient: string;
   ambientLow: string;
+  /** How bright the shadows are. */
+  ambientPower: number;
   props: Prop[];
   propColor: string;
   /** Slow drifting specks: snow, embers, dust. */
@@ -209,9 +212,9 @@ export function sky(scene: THREE.Scene, top: string, low: string) {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { a: { value: new THREE.Color(top) }, b: { value: new THREE.Color(low) }, cloud: { value: top === low ? 0 : 1 } },
+      uniforms: { a: { value: new THREE.Color(top) }, b: { value: new THREE.Color(low) }, cloud: { value: top === low ? 0 : 1 }, flash: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform vec3 a; uniform vec3 b; uniform float cloud; varying vec3 d;
+      fragmentShader: `uniform vec3 a; uniform vec3 b; uniform float cloud; uniform float flash; varying vec3 d;
         float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         float fb(vec2 p){ float v=0., s=.5; for(int i=0;i<5;i++){ v+=s*n(p); p=p*2.07+3.1; s*=.5; } return v; }
@@ -224,6 +227,7 @@ export function sky(scene: THREE.Scene, top: string, low: string) {
           c = mix(c, mix(b*1.12+.04, mix(a,b,.45)*.62, smoothstep(.35,.75,lit)), k*.72);
           float sun = max(0., dot(v, normalize(vec3(.45,.3,-1.))));
           c += b*(pow(sun,14.)*.4+pow(sun,220.)*1.3)*cloud;
+          c += vec3(.5,.58,.75)*flash*(.25+k*lit*1.6);
           gl_FragColor = vec4(c,1.);
           #include <colorspace_fragment>
         }`,
@@ -237,7 +241,7 @@ export function sky(scene: THREE.Scene, top: string, low: string) {
 }
 
 export function lights(scene: THREE.Scene, t: Theme): THREE.DirectionalLight {
-  scene.add(new THREE.HemisphereLight(t.ambient, t.ambientLow, 1.35));
+  scene.add(new THREE.HemisphereLight(t.ambient, t.ambientLow, t.ambientPower));
   const sun = new THREE.DirectionalLight(t.sun, t.sunPower * 1.25);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -250,7 +254,7 @@ export function lights(scene: THREE.Scene, t: Theme): THREE.DirectionalLight {
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
-  scene.fog = new THREE.Fog(t.fog, 34, t.fogFar);
+  scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar);
   scene.background = new THREE.Color(t.fog);
   return sun;
 }
@@ -363,6 +367,55 @@ export function makeProp(kind: Prop, t: Theme): THREE.Group {
     for (const s of [-1, 1]) {
       add(g, cyl(0.03, 0.04, 0.3, 8), gold, 0.12 * s, 5.02, 0.05);
       add(g, ball(0.08), neon('#ff9a1e'), 0.12 * s, 5.2, 0.05, false);
+    }
+  } else if (kind === 'deadtree') {
+    // bare and twisted, with branches like claws
+    const m = mat('#2a2322', 0, 1, false, 'bark');
+    const limb = (x: number, y: number, z: number, a: number, up: number, len: number, r: number, deep: number) => {
+      const pts = [new THREE.Vector3(x, y, z)];
+      for (let i = 0; i < 4; i++) {
+        a += (R() - 0.5) * 1.3;
+        up += (R() - 0.5) * 0.7;
+        const q = pts[i].clone();
+        q.x += Math.cos(a) * Math.cos(up) * len * 0.25;
+        q.y += Math.sin(up) * len * 0.25;
+        q.z += Math.sin(a) * Math.cos(up) * len * 0.25;
+        pts.push(q);
+      }
+      const c = new THREE.CatmullRomCurve3(pts);
+      const [n, e] = deep ? [10, 7] : [5, 4];
+      const t2 = new THREE.TubeGeometry(c, n, r, e);
+      const p = t2.attributes.position as THREE.BufferAttribute;
+      const v = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) {
+        const mid = c.getPointAt(i / n);
+        for (let j = 0; j <= e; j++) {
+          v.fromBufferAttribute(p, i * (e + 1) + j).sub(mid).multiplyScalar(1 - (i / n) * (deep ? 0.62 : 0.96)).add(mid);
+          p.setXYZ(i * (e + 1) + j, v.x, v.y, v.z);
+        }
+      }
+      t2.computeVertexNormals();
+      add(g, t2, m);
+      if (!deep) return;
+      for (let i = 0; i < (deep > 1 ? 5 : 3); i++) {
+        const q = c.getPointAt(0.5 + (i / 5) * 0.5);
+        limb(q.x, q.y, q.z, a + i * 2.3, 0.35 + R() * 0.5, len * (0.45 + R() * 0.2), r * 0.45, deep - 1);
+      }
+    };
+    limb(0, -0.1, 0, R() * 6, 1.45, 2.9 + R() * 0.9, 0.24, 2);
+  } else if (kind === 'bones') {
+    // the ribs of something huge
+    const m = mat('#b5aa90', 0, 0.75, false, 'leather');
+    const rib = (pts: number[][], r: number) => add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z))), 12, r, 7), m);
+    rib([[0, 0.05, -1.9], [0, 0.25, -0.9], [0, 0.3, 0.3], [0, 0.1, 1.5]], 0.13);
+    for (let i = 0; i < 6; i++) {
+      const z = -1.5 + i * 0.5;
+      const h = 1.2 + Math.sin(((i + 1) / 7) * Math.PI) * 1.1;
+      for (const s of [-1, 1]) {
+        if (R() < 0.12) continue;
+        rib([[0, 0.2, z], [0.75 * s, 0.35, z], [1.05 * s, h * 0.65, z + 0.1], [0.5 * s, h, z + 0.22]], 0.065);
+      }
+      add(g, ball(0.19), m, 0, 0.24, z).scale.z = 0.7;
     }
   }
   g.rotation.y = R() * 6;
@@ -483,7 +536,7 @@ export function buildField(scene: THREE.Scene, t: Theme, moon: [string, string, 
     const kind = any();
     const k = 1 + R() * 0.6;
     put(kind, x, z, k);
-    const [r, h] = kind === 'pine' || kind === 'palm' ? [0.4, 3] : kind === 'cactus' ? [0.45, 2.4] : kind === 'spire' ? [1.25, 3.4] : kind === 'rock' ? [1.15, 1.1] : kind === 'statue' ? [0.8, 4.4] : [1.05, 1.7];
+    const [r, h] = kind === 'pine' || kind === 'palm' || kind === 'deadtree' ? [0.4, 3] : kind === 'bones' ? [1.2, 1.7] : kind === 'cactus' ? [0.45, 2.4] : kind === 'spire' ? [1.25, 3.4] : kind === 'rock' ? [1.15, 1.1] : kind === 'statue' ? [0.8, 4.4] : [1.05, 1.7];
     solids.push({ x, z, r: r * k, h: h * k });
     i++;
   }
@@ -638,7 +691,7 @@ export class Specks {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 0.09, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, map: glowTexture(), size: 0.13, transparent: true, opacity: 0.8, depthWrite: false }));
     this.pts.frustumCulled = false;
     scene.add(this.pts);
   }
