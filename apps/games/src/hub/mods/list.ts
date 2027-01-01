@@ -31,7 +31,7 @@ const m = (group: Mod['group'], id: string, icon: string, name: string, note: st
 export const MODS: Mod[] = [
   m('play', 'aim', '🎯', 'Aim assist', 'Pulls your aim toward the closest target.', { power: true }),
   m('play', 'rapid', '🔫', 'Rapid fire', 'Hold the button down and it clicks super fast.', { power: true }),
-  m('play', 'autoclick', '🖱️', 'Auto clicker', 'Click a spot once and it keeps clicking there. Move away to stop.', { power: true }),
+  m('play', 'autoclick', '🖱️', 'Auto clicker', 'Click once and it keeps clicking wherever your mouse is. Open this menu to stop.', { power: true }),
   m('play', 'autowalk', '🚶', 'Auto walk', 'Tap a move key once to keep going. Tap it again to stop.', { needs: 'keyboard' }),
   m('play', 'arrows', '⬆️', 'Arrow keys are WASD', 'Move with the arrow keys in games that use WASD.', { needs: 'keyboard', one: 'keys' }),
   m('play', 'wasd', '⌨️', 'WASD is arrow keys', 'Move with WASD in games that use the arrow keys.', { needs: 'keyboard', one: 'keys' }),
