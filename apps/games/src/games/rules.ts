@@ -151,6 +151,20 @@ export const RULES: Record<string, GameRules> = {
     ],
     keys: ['Click the game to look around with the mouse', 'WASD or arrow keys move, Space jump, Shift run, mouse wheel zoom', 'Click (or F) attack, Q (or right-click) and R skills', 'E talk and use things', 'X swap to your last class, C all classes, 1 to 8 pick one, T talents', 'Space, E or a click moves the story along', 'Phones: drag on the left to move, drag on the right to look, ⚔️ attack, ✨ and 🌟 skills, ✋ use, 🔄 swap class, 🎓 all classes'],
   },
+  'keyboard-escape': {
+    goal: 'Run and jump over the giant keys to the **ESC key**, and train until you’re faster than any **boulder**.',
+    rules: [
+      'Go through the **START arch** any time. The **words on the ground** say what to do: JUMP, STOP, WAIT, LOOK or RUN.',
+      '**RUN** means a boulder is coming. The farther you get, the **faster** it is. The sign before it says about how much speed you need.',
+      'Every stage you finish pays **keycaps** ⌨️. If a trap gets you, you start that stage again.',
+      'Buy the **treadmill** in the shop and stand on it: 1 point of speed every second, and every **click** gives a bonus. Then buy upgrades for it.',
+      'Walking is always **100**. Running starts at **165** and goes as high as you train.',
+      'Too fast to land on small keys? Pick one of **your 4 speeds**. **Sticky points** 🍯 help you stop.',
+      'Every 10th stage ends with an **ESC key**. After it comes the next keyboard, and you can start there next time.',
+      '👥 Up to 8 players run at the same time. When somebody presses ESC, everybody gets keycaps.',
+    ],
+    keys: ['WASD or arrows move, Space jumps', 'Hold Shift, Q or E to run', '1 to 4 pick one of your speeds, 5 is MAX, − and + change it', 'Click while you’re on the treadmill for a bonus', 'Phones: drag to move, 🏃 turns running on and off, ⬆️ jumps, tap to train'],
+  },
   'snowball-town': {
     goal: 'Grow the **biggest snowball** in town, then win the **snowman fight** at the end.',
     rules: [

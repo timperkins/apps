@@ -150,6 +150,19 @@ From Tim's voice call: a mine with a secret spot where the diamonds never run ou
 - **Losing** a fight costs some money and walls, never the kingdom; townspeople rebuild broken walls. You can't attack other castles; beat one 3 to 5 times and it gives up.
 - Saved on this device (`diamond-mine-save-v1`). `npm run diamond-mine-check` plays the mine and a whole kingdom with bots. In dev, or with `?dmtest`, `window.__dm` has `sim()`.
 
+## Keyboard Escape
+
+From Tim's handwritten page: "a parkour with traps and more", with a training room, a treadmill and giant keyboard keys for the ground. 3D, up to 8 players. Code in `src/games/keyboard-escape/`: the course and where every trap is at a moment in `world.ts`; speed, the treadmill, the shop, jumping and what knocks you out in `sim.ts` (both without DOM); keycap shapes and the training room's things in `models.ts`; drawing, dust and lasers in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`.
+
+- **Tim's numbers**: walking is always 100 points, running starts at 165. The treadmill gives 1 point a second and a click gives half of that. Upgrades: +1 a second (no limit), +25% per click (no limit), and "start sticky" (0.1 sticky points a second). Four custom speeds under your top speed, which can be changed during a run.
+- **Our choices**: the money is **keycaps**, paid for every stage (`stagePay`) and ESC key (`escapePay`). The treadmill costs 25, so it takes about 4 stages. A trap sends you back to the start of that stage, not to the training room.
+- **Points to meters** (`metersOf`): even up to 165, then 16 times the points is twice as fast. Otherwise 25,000,000 would be 1,500 meters a second.
+- **The course** never ends and is the same for everybody (made from the stage number), so friends run side by side without sending it. Ten stages are one keyboard; stages 3, 6 and 10 are boulder chases, and 10 ends at the ESC key. The second arch in the training room starts at the farthest keyboard you got to.
+- **The boulder** goes `7 + 0.35 × stage` meters a second. Keyboard 1 can be done without training, keyboard 2 can't. `needFor` is the number on the sign before it.
+- **Dust and lasers** (`Trail`): only while running. Gray and mostly see-through, darker with more speed, and blue lasers from 24,000,000 (`LASER`).
+- **Stopping** (`slip`): you slide farther the faster you go. 40 sticky points make you stop twice as fast.
+- `npm run keyboard-check` plays 60 stages walking and running with only the speed the boulders ask for, and checks the numbers above. In dev, or with `?ketest`, `window.__ke` has `sim`, `gfx` and `tick`.
+
 ## Snowball Town
 
 You roll a tiny snowball through a town and everything you touch sticks to it, a bigger snowball rolls over a smaller one and takes its stuff, and at the end every snowball stands up as a snowman made of what it picked up, and the snowmen fight. 3D, up to 8 players, and computer snowballs fill in up to 5. Code in `src/games/snowball-town/`: what's in the town, how big it is and the town maker in `data.ts`; all the rules in `sim.ts` (no DOM, so it runs headless); shapes in `models.ts`; drawing in `render.ts`; synth sounds in `audio.ts`; screens and controls in `index.ts`.
