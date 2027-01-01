@@ -99,6 +99,8 @@ async function joinedBy(fromName: string, party: string) {
     }
     p.setPull(true);
     p.toast(`🤝 ${fromName || 'Someone'} joined you!`);
+    // in a game right now: bring them straight in
+    p.bringToMyGame();
   } catch (err) {
     console.warn('[hub] joining a Party from the 32123 list failed', err);
   }
