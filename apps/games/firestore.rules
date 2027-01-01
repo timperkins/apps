@@ -17,6 +17,7 @@ rules_version = '2';
 //   guests included, 300 characters at most; the site checks for a real word before sending. No edits or deletes.
 // messages/{id}: a message sent from the 32123 list to one device (Tim's page: it pops up in big bubble
 //   letters, pauses their game, and they have 2 minutes to send one back). Text only, 120 characters at most.
+//   One with a party code is a Join from the 32123 list instead: it brings that device into the joiner's Party.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -121,24 +122,26 @@ service cloud.firestore {
     match /presence/{deviceId} {
       allow read: if true;
       allow create, update: if deviceId.matches('^[a-z0-9]{16,32}$')
-        && request.resource.data.keys().hasOnly(['at', 'loggedIn', 'game', 'name', 'expiresAt'])
+        && request.resource.data.keys().hasOnly(['at', 'loggedIn', 'game', 'name', 'party', 'expiresAt'])
         && request.resource.data.keys().hasAll(['at', 'loggedIn', 'game', 'expiresAt'])
         && request.resource.data.at == request.time
         && request.resource.data.loggedIn is bool
         && request.resource.data.game is string && request.resource.data.game.size() <= 40
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 16))
+        && (!('party' in request.resource.data) || (request.resource.data.party is string && request.resource.data.party.size() <= 40))
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt < request.time + duration.value(2, 'd');
     }
 
     match /messages/{id} {
       allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(['to', 'from', 'fromName', 'text', 'at', 'expiresAt'])
+      allow create: if request.resource.data.keys().hasOnly(['to', 'from', 'fromName', 'text', 'party', 'at', 'expiresAt'])
         && request.resource.data.keys().hasAll(['to', 'from', 'fromName', 'text', 'at', 'expiresAt'])
         && request.resource.data.to is string && request.resource.data.to.matches('^[a-z0-9]{16,32}$')
         && request.resource.data.from is string && request.resource.data.from.matches('^[a-z0-9]{16,32}$')
         && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 16
         && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 120
+        && (!('party' in request.resource.data) || (request.resource.data.party is string && request.resource.data.party.size() <= 40))
         && request.resource.data.at == request.time
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt < request.time + duration.value(2, 'd');

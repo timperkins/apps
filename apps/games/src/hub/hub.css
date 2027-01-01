@@ -393,3 +393,9 @@
 @media (prefers-reduced-motion: reduce) { .oc-toasts > div { animation: none; } }
 /* A texture pack over a flat game: above the game, under everything the hub draws. */
 .pack-layer { position: fixed; inset: 0; z-index: 2147470000; pointer-events: none; mix-blend-mode: soft-light; }
+/* Tim: "on 32123 you can join and if one person goes in a game it should pull the other people" */
+.hub-online-who { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hub-online-players .hub-online-join { background: #ffd166; }
+.hub-online-players .hub-online-join:hover { background: #ffc233; }
+.hub-online-players .hub-online-join:disabled { opacity: .7; cursor: default; }
+.hub-online-together { font-weight: 800; color: #2f7a3a; padding: 4px 8px; }
