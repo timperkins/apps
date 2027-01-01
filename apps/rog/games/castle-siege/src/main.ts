@@ -1,4 +1,3 @@
-import { write, realize } from '../../../shared/icons';
 import { Campaign, weather, type Stage } from '../../../shared/levels';
 import './style.css';
 import QRCode from 'qrcode';
@@ -43,7 +42,6 @@ import {
   drawBall,
   drawBanner,
   drawBlock,
-  drawFinish,
   drawCastle,
   drawCatapult,
   drawGround,
@@ -862,7 +860,6 @@ function frame(now: number) {
   if (G.phase === 'build') drawBuild(w, h, t);
   else if (G.phase === 'siege') drawSiege(w, h, t, dt);
   else drawSky(ctx, w, h, null, t);
-  drawFinish(ctx, w, h);
   if (level >= 0 && G.phase !== 'none') weather(ctx, w, h, t, LEVELS[level].mood, G.phase === 'siege' ? G.camX * lastCam.s : 0, 0.7);
   // the clock
   const clock = $('clock');
@@ -981,7 +978,7 @@ function drawSiege(w: number, h: number, t: number, dt: number) {
     ctx.font = '800 16px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    write(ctx, `${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
+    ctx.fillText(`${Math.round(G.aiming.p * 100)}%`, G.aiming.sx, G.aiming.sy - 26);
   }
 }
 
@@ -1269,5 +1266,3 @@ if (joinCode) {
     nameInput.focus();
   }
 }
-
-realize();

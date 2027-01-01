@@ -1,14 +1,14 @@
 // The lands you travel through. Each has its own woods, weather, goals and a guardian that comes
 // to the camp once the goals are done. Beat it and you can move the camp to the next land.
 import type { Mood } from './levels';
-import type { BeastKind, Material } from './real';
+
+export type BeastKind = 'cow' | 'horse' | 'dog' | 'cat' | 'rabbit';
 
 export interface Land {
   name: string;
   emoji: string;
   /** Said when you arrive. */
   hello: string;
-  ground: Material;
   color: string;
   /** Hollows and crests in the ground. */
   dark: string;
@@ -21,14 +21,14 @@ export interface Land {
 }
 
 export const LANDS: Land[] = [
-  { name: 'Snowy Woods', emoji: '🌲', hello: 'Back in the snow!', ground: 'snow', color: '#f4f8fd', dark: '#8fa9c8', light: '#ffffff', tree: 'snowpine', tint: [0, '#ffffff'], mood: 'snow', guardian: { name: 'BOSS WOLF', kind: 'dog', color: '#5d6575' } },
-  { name: 'Green Forest', emoji: '🌳', hello: 'Big leafy trees! They need more chops.', ground: 'grass', color: '#a6c46c', dark: '#4c6a2c', light: '#cfe08e', tree: 'broad', tint: [0, '#ffffff'], mood: 'day', guardian: { name: 'MAD BULL', kind: 'cow', color: '#6a4028' } },
-  { name: 'Cherry Valley', emoji: '🌸', hello: 'Pink trees everywhere!', ground: 'grass', color: '#c2cf8a', dark: '#d88aa8', light: '#ffd9e8', tree: 'broad', tint: [0.5, '#ff9ac4'], mood: 'dawn', guardian: { name: 'GIANT CAT', kind: 'cat', color: '#e08a3a' } },
-  { name: 'Palm Beach', emoji: '🌴', hello: 'Sun, sand and palm wood!', ground: 'sand', color: '#f2d9a0', dark: '#c09a5c', light: '#fff2cc', tree: 'palm', tint: [0, '#ffffff'], mood: 'day', guardian: { name: 'MONSTER RABBIT', kind: 'rabbit', color: '#9a8f86' } },
-  { name: 'Misty Swamp', emoji: '🍄', hello: 'Careful, it is foggy here.', ground: 'mud', color: '#8f9468', dark: '#3a4428', light: '#a9b07c', tree: 'broad', tint: [0.4, '#5f7a62'], mood: 'fog', guardian: { name: 'GHOST HORSE', kind: 'horse', color: '#dfe6ea' } },
-  { name: 'Volcano Woods', emoji: '🌋', hello: 'The trees here are burnt black. Hot, hot, hot!', ground: 'rock', color: '#b0928a', dark: '#4a302a', light: '#c8785a', tree: 'pine', tint: [0.45, '#7a5548'], mood: 'embers', guardian: { name: 'FIRE WOLF', kind: 'dog', color: '#b83a1c' } },
-  { name: 'Thunder Hills', emoji: '⚡', hello: 'Hold on to your hat, a storm is coming!', ground: 'grass', color: '#9cb88e', dark: '#33482f', light: '#a6bd94', tree: 'pine', tint: [0.2, '#5a7a8a'], mood: 'storm', guardian: { name: 'THUNDER BULL', kind: 'cow', color: '#3c4670' } },
-  { name: 'Moon Forest', emoji: '🌙', hello: 'Trees on the Moon! Who planted those?', ground: 'moon', color: '#b4b4c4', dark: '#4a4a5e', light: '#dcdcea', tree: 'broad', tint: [0.5, '#a07ae0'], mood: 'night', guardian: { name: 'KING OF THE WOLVES', kind: 'dog', color: '#d8a42a' } },
+  { name: 'Snowy Woods', emoji: '🌲', hello: 'Back in the snow!', color: '#f4f8fd', dark: '#8fa9c8', light: '#ffffff', tree: 'snowpine', tint: [0, '#ffffff'], mood: 'snow', guardian: { name: 'BOSS WOLF', kind: 'dog', color: '#5d6575' } },
+  { name: 'Green Forest', emoji: '🌳', hello: 'Big leafy trees! They need more chops.', color: '#a6c46c', dark: '#4c6a2c', light: '#cfe08e', tree: 'broad', tint: [0, '#ffffff'], mood: 'day', guardian: { name: 'MAD BULL', kind: 'cow', color: '#6a4028' } },
+  { name: 'Cherry Valley', emoji: '🌸', hello: 'Pink trees everywhere!', color: '#c2cf8a', dark: '#d88aa8', light: '#ffd9e8', tree: 'broad', tint: [0.5, '#ff9ac4'], mood: 'dawn', guardian: { name: 'GIANT CAT', kind: 'cat', color: '#e08a3a' } },
+  { name: 'Palm Beach', emoji: '🌴', hello: 'Sun, sand and palm wood!', color: '#f2d9a0', dark: '#c09a5c', light: '#fff2cc', tree: 'palm', tint: [0, '#ffffff'], mood: 'day', guardian: { name: 'MONSTER RABBIT', kind: 'rabbit', color: '#9a8f86' } },
+  { name: 'Misty Swamp', emoji: '🍄', hello: 'Careful, it is foggy here.', color: '#8f9468', dark: '#3a4428', light: '#a9b07c', tree: 'broad', tint: [0.4, '#5f7a62'], mood: 'fog', guardian: { name: 'GHOST HORSE', kind: 'horse', color: '#dfe6ea' } },
+  { name: 'Volcano Woods', emoji: '🌋', hello: 'The trees here are burnt black. Hot, hot, hot!', color: '#b0928a', dark: '#4a302a', light: '#c8785a', tree: 'pine', tint: [0.45, '#7a5548'], mood: 'embers', guardian: { name: 'FIRE WOLF', kind: 'dog', color: '#b83a1c' } },
+  { name: 'Thunder Hills', emoji: '⚡', hello: 'Hold on to your hat, a storm is coming!', color: '#9cb88e', dark: '#33482f', light: '#a6bd94', tree: 'pine', tint: [0.2, '#5a7a8a'], mood: 'storm', guardian: { name: 'THUNDER BULL', kind: 'cow', color: '#3c4670' } },
+  { name: 'Moon Forest', emoji: '🌙', hello: 'Trees on the Moon! Who planted those?', color: '#b4b4c4', dark: '#4a4a5e', light: '#dcdcea', tree: 'broad', tint: [0.5, '#a07ae0'], mood: 'night', guardian: { name: 'KING OF THE WOLVES', kind: 'dog', color: '#d8a42a' } },
 ];
 export const landAt = (n: number): Land => LANDS[n % LANDS.length];
 

@@ -1,4 +1,3 @@
-import { realize } from '../../src/icons';
 import { Campaign } from '../../src/levels';
 import './style.css';
 import QRCode from 'qrcode';
@@ -557,5 +556,3 @@ if (joinCode) {
     nameInput.focus();
   }
 }
-
-realize();

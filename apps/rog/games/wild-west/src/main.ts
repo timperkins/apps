@@ -1,5 +1,4 @@
 import { Campaign } from '../../../shared/levels';
-import { realize } from '../../../shared/icons';
 import './style.css';
 import QRCode from 'qrcode';
 import { Stage, type Player } from './scene';
@@ -709,5 +708,3 @@ if (joinCode) {
   }
 }
 showScreen('title');
-
-realize();

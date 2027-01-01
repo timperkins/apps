@@ -6,9 +6,6 @@ import { crew, type Member } from './crew';
 import { LANDS, landAt, startDragons } from './dragons';
 import { cleanCode, MAX_PLAYERS } from './net';
 import { FAR, chestCoins, startFlight } from './flight';
-import { realize, surfaces, urlOf } from './icons';
-import { blend, tinted, type Material } from './real';
-import { easel, printer, skyPicture, stall } from './scene';
 import { gameFinished, gameStarted } from './lab';
 import {
   COLORS,
@@ -21,6 +18,7 @@ import {
   type Design,
   type Kind,
 } from './rocket';
+import { blend } from './flat';
 
 // Rocket Designer: a game designed by a kid. You start on a green field with
 // 10 R. Design a rocket (wings or not, name, color, power or engine, your face),
@@ -82,22 +80,7 @@ const THEMES: Record<string, Theme> = {
   Neptune: { sky: ['#14246a', '#3d64e0'], ground: ['#3a5fd6', '#4a6ee0'], edge: '#26409a' },
 };
 
-/** What you stand on in each place. */
-const GROUND: Record<string, [Material, string]> = {
-  Earth: ['grass', '#a8d070'],
-  'the Sun': ['lava', '#ffb02e'],
-  Mercury: ['moon', '#a39b90'],
-  Venus: ['mud', '#c08a48'],
-  'the Moon': ['moon', '#c4c4c2'],
-  Mars: ['sand', '#b8542e'],
-  Jupiter: ['sand', '#cfa071'],
-  Saturn: ['sand', '#dcc38a'],
-  Uranus: ['ice', '#8fd0da'],
-  Neptune: ['ice', '#4a68c8'],
-};
-
 /** The far places: the sky and the ground take the planet's own colors. */
-const FAR_GROUND: Material[] = ['sand', 'ice', 'mud', 'rock', 'ice', 'snow', 'ice', 'grass', 'lava', 'snow', 'sand', 'metal', 'ice', 'metal'];
 FAR.forEach((p, i) => {
   THEMES[p.name] = {
     sky: i < 7 ? ['#05070f', blend(p.dark, '#05070f', 0.45)] : [blend(p.dark, '#0a1030', 0.4), blend(p.color, '#ffffff', 0.45)],
@@ -105,7 +88,6 @@ FAR.forEach((p, i) => {
     edge: p.dark,
     stars: i < 7,
   };
-  GROUND[p.name] = [FAR_GROUND[i], p.color];
 });
 
 function applyTheme(): void {
@@ -116,8 +98,6 @@ function applyTheme(): void {
   b.setProperty('--g1', t.ground[0]);
   b.setProperty('--g2', t.ground[1]);
   b.setProperty('--edge', t.edge);
-  const [kind, color] = GROUND[save.base] ?? GROUND.Earth;
-  b.setProperty('--floor', `url(${urlOf(`floor${save.base}`, () => tinted(kind, color), true)})`);
   document.body.classList.toggle('starry', !!t.stars);
 }
 
@@ -295,17 +275,31 @@ const STATIONS: { stage: Stage; label: string; art: () => string }[] = [
   {
     stage: 'design',
     label: 'Design',
-    art: easel,
+    art: () => `<svg viewBox="0 0 120 110"><rect x="10" y="10" width="100" height="72" rx="6" fill="#fff" stroke="#2c3038" stroke-width="4"/>
+      <path d="M60 20 C70 30 72 44 72 54 L72 70 L48 70 L48 54 C48 44 50 30 60 20 Z" fill="none" stroke="#2f7fe0" stroke-width="3"/>
+      <circle cx="60" cy="48" r="6" fill="none" stroke="#2f7fe0" stroke-width="3"/>
+      <path d="M48 58 L38 72 M72 58 L82 72" stroke="#2f7fe0" stroke-width="3"/>
+      <path d="M30 82 L22 106 M90 82 L98 106" stroke="#8a5a2b" stroke-width="6" stroke-linecap="round"/>
+      <rect x="86" y="30" width="6" height="34" rx="2" fill="#f7c531" stroke="#2c3038" stroke-width="2" transform="rotate(25 89 47)"/></svg>`,
   },
   {
     stage: 'print',
     label: '3D printer',
-    art: printer,
+    art: () => `<svg viewBox="0 0 120 110"><rect x="12" y="8" width="96" height="96" rx="8" fill="#e9edf2" stroke="#2c3038" stroke-width="4"/>
+      <rect x="22" y="18" width="76" height="62" rx="4" fill="#bfe6ff" stroke="#2c3038" stroke-width="3"/>
+      <rect x="22" y="30" width="76" height="6" fill="#7d8591"/><rect x="50" y="28" width="16" height="14" rx="2" fill="#f4802a" stroke="#2c3038" stroke-width="2"/>
+      <path d="M58 42 L58 48" stroke="#2c3038" stroke-width="3"/><rect x="34" y="72" width="52" height="6" fill="#7d8591"/>
+      <circle cx="94" cy="92" r="5" fill="#3fa34d"/><rect x="24" y="88" width="40" height="8" rx="3" fill="#2c3038"/></svg>`,
   },
   {
     stage: 'shop',
     label: 'Shop',
-    art: stall,
+    art: () => `<svg viewBox="0 0 120 110"><rect x="16" y="40" width="88" height="64" fill="#ffe3b3" stroke="#2c3038" stroke-width="4"/>
+      <path d="M8 40 L18 12 L102 12 L112 40 Z" fill="#fff" stroke="#2c3038" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M30 12 L26 40 M54 12 L52 40 M66 12 L68 40 M90 12 L94 40" stroke="#e63946" stroke-width="10"/>
+      <path d="M8 40 L18 12 L102 12 L112 40 Z" fill="none" stroke="#2c3038" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="16" y="74" width="88" height="10" fill="#8a5a2b"/>
+      <g transform="translate(44 64) scale(0.7)">${engineShape()}</g><g transform="translate(78 62) scale(0.6)">${batteryShape()}</g></svg>`,
   },
   {
     stage: 'launch',
@@ -1180,9 +1174,5 @@ friendsPill();
 // ---------------------------------------------------------------- start
 
 showField();
-
-document.documentElement.style.setProperty('--clouds', `url(${skyPicture()})`);
-surfaces({ steel: ['metal', '#b9c0c7'], paper: ['snow', '#ece7dc'], wood: ['wood', '#8a5f38'], dark: ['metal', '#3c434b'], cloth: ['cloth', '#c9b88e'] });
-realize();
 
 if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { __rd: { shop: showShop, dragons: showDragons, flight: showFlight } });

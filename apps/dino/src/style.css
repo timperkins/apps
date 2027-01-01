@@ -14,8 +14,8 @@ html, body {
 [hidden] { display: none !important; }
 #cv { position: fixed; inset: 0; display: block; }
 
-.coin { width: 1.15em; height: 1.15em; vertical-align: -0.22em; }
-.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
+svg.coin { width: 1.15em; height: 1.15em; vertical-align: -0.22em; }
+svg.meat { width: 1.45em; height: 1.1em; vertical-align: -0.2em; }
 
 #hud {
   position: fixed;
@@ -287,33 +287,6 @@ p.code.big:empty { display: none; }
 }
 .wavepick input { width: 4.2em; text-align: center; }
 
-/* Carved stone, worn leather and parchment, lit from above. */
-:root {
-  --lit: linear-gradient(rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 42%, rgba(0, 0, 0, 0.06) 58%, rgba(0, 0, 0, 0.3));
-  --rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.35), 0 3px 5px rgba(0, 0, 0, 0.45), 0 8px 14px rgba(0, 0, 0, 0.22);
-  --sunk: inset 0 3px 7px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
-}
-img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
-.pill, .how, .wallet, .item, .wavepick, input.code, p.code.big { background: var(--lit), var(--m-paper) 0 0 / 150px; box-shadow: var(--rim); }
-.pill.btn { background: var(--lit), var(--m-stone) 0 0 / 130px; }
-.how, .item { border-radius: 10px; }
-.bar { background: #3a2f22; box-shadow: var(--sunk); }
-.bar i, .pill.base .bar i { background-image: linear-gradient(rgba(255, 255, 255, 0.55), transparent 45%, rgba(0, 0, 0, 0.35)); }
-.shop, .sell { background: var(--lit), var(--m-hide) 0 0 / 120px; color: #fff3d8; text-shadow: 0 1px 2px #000; box-shadow: var(--rim); }
-.atk { background: radial-gradient(circle at 35% 26%, #ffb488, #cf4a16 46%, #6d1f05); box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.5), inset 0 -8px 14px rgba(0, 0, 0, 0.4), 0 5px 10px rgba(0, 0, 0, 0.5); }
-.primary { background: linear-gradient(#ffa366, #dc5a18 52%, #a8390a); box-shadow: var(--rim); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
-.ghost { background: var(--lit), var(--m-hide) 0 0 / 120px; box-shadow: var(--rim); text-shadow: 0 1px 2px #000; }
-.buy { background: linear-gradient(#ffe48a, #dba521 52%, #a87408); box-shadow: var(--rim); }
-.buy:disabled { background: #cfc3aa; box-shadow: var(--sunk); }
-.bigbtn:active, .primary:active { box-shadow: var(--sunk); }
-.logo { filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); }
-#banner { background: var(--lit), var(--m-stone) 0 0 / 200px; box-shadow: var(--rim); }
-#banner b { color: #ffe08a; -webkit-text-stroke: 0; text-shadow: 0 2px 0 #6a3a08, 0 4px 8px #000; }
-#banner span { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
-.screen { background: radial-gradient(rgba(20, 30, 12, 0.35), rgba(8, 14, 6, 0.8)); }
-.pill.btn { color: #fffaf0; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
-.logo { width: auto; max-width: 86vw; max-height: 30vh; }
-
 /* The giant roar meter: a wide bar along the bottom, and the button that comes with a full one. */
 #roarBar {
   position: fixed;
@@ -324,14 +297,14 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   border-radius: 999px;
   overflow: hidden;
   background: #2c2118;
-  box-shadow: var(--sunk), 0 0 0 3px #6d5232, 0 4px 8px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 3px #6d5232;
   touch-action: none;
 }
 #roarBar i {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: linear-gradient(rgba(255, 255, 255, 0.5), transparent 45%, rgba(0, 0, 0, 0.35)), linear-gradient(90deg, #8f1f0c, #e8501a 55%, #ffc93c);
+  background: linear-gradient(90deg, #d8321a, #ff7a2f 55%, #ffc93c);
   transition: width 0.2s;
 }
 #roarBar b {
@@ -358,8 +331,8 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   font-size: 28px;
   letter-spacing: 1px;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
-  background: radial-gradient(circle at 35% 26%, #fff3b8, #ffc22e 46%, #c46a05);
-  box-shadow: inset 0 3px 5px rgba(255, 255, 255, 0.7), inset 0 -8px 14px rgba(120, 40, 0, 0.45), 0 0 26px rgba(255, 190, 40, 0.8), 0 5px 10px rgba(0, 0, 0, 0.5);
+  background: #ffc22e;
+  box-shadow: 0 0 26px rgba(255, 190, 40, 0.8), 0 5px 0 #b9761a;
   animation: roarThrob 0.45s ease-in-out infinite alternate;
 }
 @keyframes roarThrob {
@@ -374,8 +347,8 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
 }
 
 /* Dino battles */
-.primary.race { padding: 10px 28px; font-size: 22px; background: linear-gradient(#6cc04a, #2f7d2b); }
-.primary.battle { padding: 10px 28px; font-size: 22px; background: linear-gradient(#7db8ff, #2f6fd0 50%, #b32a1c 51%, #7a1408); background: linear-gradient(100deg, #2f7fe0, #2458a8 48%, #b8301e 52%, #e0503a); }
+.primary.race { padding: 10px 28px; font-size: 22px; background: #4caf50; }
+.primary.battle { padding: 10px 28px; font-size: 22px; background: linear-gradient(100deg, #2f7fe0 50%, #e0503a 50%); }
 #score { display: none; font-size: 20px; }
 #score .t0, .team.t0 h3 { color: #1558a8; }
 #score .t1, .team.t1 h3 { color: #b32414; }
@@ -394,8 +367,7 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   gap: 6px;
   padding: 10px;
   border-radius: 12px;
-  background: var(--lit), var(--m-paper) 0 0 / 150px;
-  box-shadow: var(--rim);
+  background: #fff6e3;
   border-top: 6px solid #3b9bff;
 }
 .team.t1 { border-color: #ff5340; }
@@ -411,9 +383,9 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  background: linear-gradient(#ffe48a, #dba521 52%, #a87408);
+  background: #ffc93c;
   color: #4a3200;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 0 #b9861a;
 }
 .mini.wide { padding: 0 12px; }
 #battlePick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -436,6 +408,8 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   #battle { gap: 7px; padding: 10px 20px; }
   #battle h2 { font-size: 24px; }
 }
+
+.screen .logo { flex-shrink: 0; }
 
 /* The opening movie */
 #intro { position: fixed; inset: 0; z-index: 10; background: #1a1c10; cursor: pointer; transition: opacity 0.4s; touch-action: none; }
@@ -467,7 +441,7 @@ img.coin, img.meat { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
   font-size: 24px;
   color: #fff;
   text-shadow: 0 1px 3px #000;
-  background: linear-gradient(#a8d8ff, #3a86c8 52%, #1c4f80);
-  box-shadow: var(--rim);
+  background: #3b9bff;
+  box-shadow: 0 4px 0 #1f66b8;
 }
 @media (max-height: 420px) { .fly { bottom: calc(166px + env(safe-area-inset-bottom)); } }

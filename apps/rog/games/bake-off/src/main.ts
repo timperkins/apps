@@ -4,10 +4,7 @@ import { CONTEST, CONTESTS, setContest, FLAVORS, FROSTINGS, TIME_LIMIT, TOPPINGS
 import { Kitchen, type Stage } from './kitchen';
 import { MAX_PLAYERS, cleanCode, joinRoom, openRoom, type Host, type Link } from './net';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
-import { realize, surfaces } from '../../../shared/icons';
 import { Campaign } from '../../../shared/levels';
-
-surfaces({ wood: ['wood', '#c39a68'], paper: ['snow', '#fbf3e6'], wall: ['snow', '#f0dcd6'], steel: ['metal', '#cfd3d5'] });
 
 // Screens and the room: solo, hosting (your device runs the room), or joining a friend's room.
 
@@ -630,6 +627,3 @@ if (joinCode) {
     nameInput.focus();
   }
 }
-
-// every emoji on the page becomes a painting
-realize();

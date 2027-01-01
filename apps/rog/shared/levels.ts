@@ -1,4 +1,4 @@
-import { puff } from './real';
+import { puff } from './flat';
 
 // Levels for a game: which ones there are, which one is picked, which ones this device has opened, and the weather
 // and time of day each one is played in. Winning a level opens the next.

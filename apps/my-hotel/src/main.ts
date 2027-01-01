@@ -1,5 +1,4 @@
 import './style.css';
-import { realize, surfaces } from './icons';
 import { Controls } from './input';
 import { isValidCode, normalizeCode } from './net/codes';
 import type { Guest, OnlineHost } from './net/online';
@@ -250,9 +249,6 @@ function join(code: string) {
       leave("Couldn't join", `Make sure the other device has the 📱 Invite card open with the code ${code}, and both are online.`);
     });
 }
-
-surfaces({ wood: ['wood', '#6a4128'], paper: ['snow', '#f4ecdc'], marble: ['ice', '#ece6da'] });
-realize();
 
 function start() {
   showStart(play, join);

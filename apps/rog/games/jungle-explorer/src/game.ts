@@ -1,8 +1,7 @@
-import { write } from '../../../shared/icons';
 import { weather } from '../../../shared/levels';
 import { CANOPY, DART_Y, END, LEVEL, WATER, buildLevel, dartGone, rng, snakeX, sway, worth, type Level, type Plat, type Vine } from './level';
 import { sfx } from './audio';
-import { bevel, crown, fillOf, finish, glow as light, person, puff, shadow, snake, solid, outline, tree, water } from '../../../shared/real';
+import { fillOf, glow, outline, shadow, solid, tube } from '../../../shared/flat';
 
 // One run through the jungle: your explorer, everyone else's (as their devices report them), the vines,
 // the river and the temple at the end.
@@ -614,55 +613,30 @@ export class Race {
 
     // sky glow through the trees
     const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-    sky.addColorStop(0, '#1c2c20');
-    sky.addColorStop(0.45, '#6f8468');
-    sky.addColorStop(0.8, '#d3cf9c');
-    sky.addColorStop(1, '#8a9468');
+    sky.addColorStop(0, '#0f3a2a');
+    sky.addColorStop(0.55, '#3f8f5f');
+    sky.addColorStop(1, '#a8d98a');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, cw, ch);
     // far trees
     for (const tr of this.trees) {
       const x = (tr.x - camX * tr.p) * s;
       if (x < -tr.w * s || x > cw + 10) continue;
-      const far = tr.p < 0.3;
-      const tw = tr.w * s * (far ? 0.7 : 1);
-      ctx.fillStyle = fillOf(ctx, 'bark', x, 0, 120 * s);
-      ctx.fillRect(x, 0, tw, ch);
-      const round = ctx.createLinearGradient(x, 0, x + tw, 0);
-      round.addColorStop(0, far ? 'rgba(168,176,136,0.8)' : 'rgba(226,214,160,0.35)');
-      round.addColorStop(0.4, far ? 'rgba(140,150,116,0.75)' : 'rgba(20,26,14,0.2)');
-      round.addColorStop(1, far ? 'rgba(110,122,94,0.85)' : 'rgba(8,12,6,0.8)');
-      ctx.fillStyle = round;
-      ctx.fillRect(x, 0, tw, ch);
+      ctx.fillStyle = tr.p < 0.3 ? 'rgba(20,70,45,0.55)' : tr.c;
+      ctx.fillRect(x, sy(tr.h * 0.1) - tr.h * s * (tr.p < 0.3 ? 1.4 : 1), tr.w * s * (tr.p < 0.3 ? 0.7 : 1), tr.h * s * 2);
     }
-    // undergrowth and mist between the trunks
-    for (let i = 0; i < 16; i++) {
-      const span = cw + 300 * s;
-      const px = ((((i * 137 * s - camX * 0.45 * s) % span) + span) % span) - 150 * s;
-      tree(ctx, px, groundY + 40 * s, (120 + ((i * 53) % 90)) * s, i, i % 3 ? 'broad' : 'palm', 0.3, '#8a9670');
-    }
-    for (let i = 0; i < 9; i++) puff(ctx, ((i * 0.37 + now * 0.006) % 1.2) * cw, groundY - (30 + ((i * 47) % 160)) * s, 170 * s, '#e6e2bc', 0.2);
-    // sunbeams
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 5; i++) {
-      const bx = ((((i * 0.27 - camX * 0.0002) % 1.2) + 1.2) % 1.2) * cw;
-      const beam = ctx.createLinearGradient(bx, 0, bx + groundY * 0.5, groundY);
-      beam.addColorStop(0, `rgba(255,236,170,${0.16 + 0.05 * Math.sin(now * 0.7 + i)})`);
-      beam.addColorStop(1, 'rgba(255,236,170,0)');
-      ctx.fillStyle = beam;
-      ctx.beginPath();
-      ctx.moveTo(bx, 0);
-      ctx.lineTo(bx + 46 * s, 0);
-      ctx.lineTo(bx + groundY * 0.5 + 110 * s, groundY);
-      ctx.lineTo(bx + groundY * 0.5, groundY);
-      ctx.fill();
-    }
-    ctx.restore();
 
     // the river, under everything
     const wy = sy(WATER + 14);
-    water(ctx, 0, wy, cw, ch, now, s, ['#b7bd94', '#5c6e4a', '#141d12']);
+    const wg = ctx.createLinearGradient(0, wy, 0, ch);
+    wg.addColorStop(0, '#2f9fb0');
+    wg.addColorStop(1, '#0f4a5a');
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.moveTo(0, ch);
+    for (let x = 0; x <= cw + 8; x += 8) ctx.lineTo(x, wy + Math.sin((x / s + camX) / 30 + now * 2) * 3 * s);
+    ctx.lineTo(cw, ch);
+    ctx.fill();
 
     // crocodiles
     for (const cr of this.level.crocs) {
@@ -707,7 +681,7 @@ export class Race {
     // snakes, and stone heads with their darts
     for (const sn of this.level.snakes) {
       const x = snakeX(sn, t);
-      if (sx(x) > -60 && sx(x) < cw + 60) snake(ctx, sx(x), sy(7), 15 * s, '#8a7a30');
+      if (sx(x) > -60 && sx(x) < cw + 60) drawSnake(ctx, sx(x), sy(0), s, t);
     }
     for (const h of this.level.heads) {
       if (sx(h.x) < -DART_REACH * s || sx(h.x) > cw + DART_REACH * s) continue;
@@ -729,13 +703,16 @@ export class Race {
     // canopy on top
     // when the treetops are above the screen, the leaves still hang along the top edge
     const cy = Math.max(sy(CANOPY), 22);
-    ctx.fillStyle = fillOf(ctx, 'leaves', -camX * s, 0, 130 * s);
+    ctx.fillStyle = '#123d24';
     ctx.fillRect(0, 0, cw, cy + 6 * s);
-    this.leaves.forEach((l, i) => {
+    for (const l of this.leaves) {
       const x = sx(l.x);
-      if (x < -60 * s || x > cw + 60 * s) return;
-      crown(ctx, x, cy + l.dy * s * 0.6 - 4 * s, l.r * 1.15 * s, i, 92);
-    });
+      if (x < -60 * s || x > cw + 60 * s) continue;
+      ctx.fillStyle = l.dy > 15 ? '#1a5230' : '#17482a';
+      ctx.beginPath();
+      ctx.arc(x, cy + l.dy * s * 0.6, l.r * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // others, then you on top
     for (const o of this.others.values()) {
@@ -752,7 +729,6 @@ export class Race {
     }
     ctx.globalAlpha = 1;
 
-    finish(ctx, cw, ch, 'rgba(255,226,150,0.16)', 0.6);
     weather(ctx, cw, ch, now, LEVEL.mood, this.camX * s, 0.75);
 
     // friends off screen: an arrow at the side
@@ -771,7 +747,7 @@ export class Race {
       ctx.lineTo(ex + (right ? -4 : 4), ey + 8);
       ctx.fill();
       ctx.textAlign = right ? 'right' : 'left';
-      write(ctx, o.name, ex + (right ? -8 : 8), ey - 12);
+      ctx.fillText(o.name, ex + (right ? -8 : 8), ey - 12);
     }
 
     this.drawRaceBar(cw);
@@ -787,8 +763,8 @@ export class Race {
       ctx.strokeStyle = 'rgba(10,40,10,0.8)';
       ctx.fillStyle = this.t < 0 ? '#ffe066' : '#8aff5a';
       ctx.globalAlpha = this.t < 0 ? 1 : Math.max(0, frac);
-      write(ctx, text, cw / 2, ch * 0.4, undefined, 'stroke');
-      write(ctx, text, cw / 2, ch * 0.4);
+      ctx.strokeText(text, cw / 2, ch * 0.4);
+      ctx.fillText(text, cw / 2, ch * 0.4);
       ctx.globalAlpha = 1;
       if (this.t < 0) {
         ctx.font = `bold ${Math.round(Math.max(14, Math.min(cw, 500) * 0.045))}px system-ui, sans-serif`;
@@ -809,13 +785,13 @@ export class Race {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      write(ctx, banner, cw / 2, 119);
+      ctx.fillText(banner, cw / 2, 119);
     }
   }
 
   private drawVine(ax: number, ay: number, bx: number, by: number, s: number) {
     const ctx = this.ctx;
-    ctx.strokeStyle = '#4b4a26';
+    ctx.strokeStyle = '#5a7a22';
     ctx.lineWidth = 4 * s;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -823,7 +799,7 @@ export class Race {
     // a slight sag
     ctx.quadraticCurveTo((ax + bx) / 2 + 8 * s, (ay + by) / 2, bx, by);
     ctx.stroke();
-    ctx.fillStyle = '#5f7a30';
+    ctx.fillStyle = '#7fb83a';
     for (let k = 1; k < 6; k++) {
       const q = k / 6;
       const x = ax + (bx - ax) * q,
@@ -838,49 +814,44 @@ export class Race {
     const ctx = this.ctx;
     const w = x1 - x0;
     if (p.kind === 'ground') {
-      ctx.fillStyle = fillOf(ctx, 'dirt', x0, y, 150 * s);
+      ctx.fillStyle = '#5a3c22';
       ctx.fillRect(x0, y, w, ch - y);
-      const deep = ctx.createLinearGradient(0, y, 0, ch);
-      deep.addColorStop(0, 'rgba(14,10,4,0.1)');
-      deep.addColorStop(1, 'rgba(14,10,4,0.8)');
-      ctx.fillStyle = deep;
-      ctx.fillRect(x0, y, w, ch - y);
-      ctx.fillStyle = fillOf(ctx, 'grass', x0, y, 90 * s);
-      ctx.beginPath();
-      ctx.moveTo(x0 - 2 * s, y);
-      for (let k = 0; k < w; k += 5 * s) {
-        const q = Math.round(k / (5 * s));
-        ctx.lineTo(x0 + k, y);
-        ctx.lineTo(x0 + k + (2 + (q % 3)) * s, y - (4 + ((q * 13) % 8)) * s);
+      ctx.fillStyle = '#4a3019';
+      for (let k = x0 + 20 * s; k < x1 - 10 * s; k += 70 * s) {
+        ctx.beginPath();
+        ctx.arc(k, y + 40 * s, 6 * s, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.lineTo(x1 + 2 * s, y);
-      for (let k = w; k > 0; k -= 9 * s) ctx.lineTo(x0 + k, y + (9 + ((Math.round(k / (9 * s)) * 7) % 9)) * s);
+      ctx.fillStyle = '#4caf50';
+      roundRect(ctx, x0 - 2 * s, y - 3 * s, w + 4 * s, 12 * s, 5 * s);
       ctx.fill();
+      ctx.fillStyle = '#6fd36a';
+      for (let k = x0 + 6 * s; k < x1 - 4 * s; k += 18 * s) {
+        ctx.beginPath();
+        ctx.moveTo(k, y - 2 * s);
+        ctx.lineTo(k + 3 * s, y - 9 * s);
+        ctx.lineTo(k + 6 * s, y - 2 * s);
+        ctx.fill();
+      }
     } else if (p.kind === 'branch') {
-      ctx.fillStyle = fillOf(ctx, 'bark', x0, y, 60 * s);
-      roundRect(ctx, x0, y, w, 13 * s, 6 * s);
+      ctx.fillStyle = '#6b4423';
+      roundRect(ctx, x0, y, w, 12 * s, 6 * s);
       ctx.fill();
-      const log = ctx.createLinearGradient(0, y, 0, y + 13 * s);
-      log.addColorStop(0, 'rgba(255,230,170,0.45)');
-      log.addColorStop(0.4, 'rgba(0,0,0,0)');
-      log.addColorStop(1, 'rgba(0,0,0,0.75)');
-      ctx.fillStyle = log;
+      ctx.fillStyle = '#8a5a30';
+      roundRect(ctx, x0 + 4 * s, y + 2 * s, w - 8 * s, 3 * s, 2 * s);
       ctx.fill();
-      crown(ctx, x1 - 6 * s, y - 1 * s, 11 * s, x1 | 0);
+      ctx.fillStyle = '#3f9a45';
+      ctx.beginPath();
+      ctx.ellipse(x1 - 6 * s, y - 2 * s, 12 * s, 6 * s, -0.3, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      ctx.fillStyle = fillOf(ctx, 'rock', x0, y, 110 * s);
+      ctx.fillStyle = '#6c6f78';
       ctx.beginPath();
       ctx.ellipse((x0 + x1) / 2, y + 14 * s, w / 2, 26 * s, 0, Math.PI, 0);
       ctx.lineTo(x1, y + 60 * s);
       ctx.lineTo(x0, y + 60 * s);
       ctx.fill();
-      const face = ctx.createLinearGradient(x0, y, x1, y + 50 * s);
-      face.addColorStop(0, 'rgba(255,240,200,0.3)');
-      face.addColorStop(0.4, 'rgba(0,0,0,0)');
-      face.addColorStop(1, 'rgba(0,0,0,0.75)');
-      ctx.fillStyle = face;
-      ctx.fill();
-      ctx.fillStyle = fillOf(ctx, 'grass', x0, y, 60 * s);
+      ctx.fillStyle = '#4f8a3a';
       roundRect(ctx, x0 + w * 0.2, y - 2 * s, w * 0.6, 5 * s, 3 * s);
       ctx.fill();
     }
@@ -893,14 +864,13 @@ export class Race {
     for (let i = 0; i < steps; i++) {
       const w = (440 - i * 70) * s,
         h = 52 * s;
-      ctx.fillStyle = fillOf(ctx, 'stone', x + i * 31, gy, 150 * s, i % 2 ? '#a8a284' : '#b8b294');
+      ctx.fillStyle = i % 2 ? '#8d8a6a' : '#9e9a76';
       ctx.fillRect(x + 40 * s - w / 2, gy - (i + 1) * h, w, h);
-      bevel(ctx, x + 40 * s - w / 2, gy - (i + 1) * h, w, h, 0.35, 0.5);
       ctx.fillStyle = 'rgba(0,0,0,0.15)';
       ctx.fillRect(x + 40 * s - w / 2, gy - (i + 1) * h + h - 5 * s, w, 5 * s);
     }
     // moss and vines on the stones
-    ctx.fillStyle = fillOf(ctx, 'leaves', x, gy, 60 * s);
+    ctx.fillStyle = '#4f8a3a';
     for (let i = 0; i < 9; i++) {
       ctx.beginPath();
       ctx.ellipse(x + (-160 + i * 42) * s, gy - (30 + ((i * 37) % 120)) * s, 14 * s, 6 * s, 0, 0, Math.PI * 2);
@@ -908,44 +878,39 @@ export class Race {
     }
     // the door, glowing
     const glow = 0.6 + Math.sin(performance.now() / 300) * 0.2;
-    light(ctx, x + 40 * s, gy - 60 * s, 130 * s, '#ffb84a', glow);
+    ctx.fillStyle = `rgba(255,210,80,${glow})`;
+    ctx.beginPath();
+    ctx.ellipse(x + 40 * s, gy - 60 * s, 60 * s, 70 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#1a120a';
     roundRect(ctx, x + 10 * s, gy - 96 * s, 60 * s, 96 * s, 28 * s);
     ctx.fill();
     ctx.fillStyle = '#ffd23f';
     ctx.font = `${Math.round(34 * s)}px system-ui`;
     ctx.textAlign = 'center';
-    write(ctx, '🗿', x + 40 * s, gy - 5 * 52 * s - 10 * s);
+    ctx.fillText('🗿', x + 40 * s, gy - 5 * 52 * s - 10 * s);
   }
 
   private drawCroc(x: number, wy: number, s: number, ph: number) {
     const ctx = this.ctx;
     const bob = Math.sin(ph * 1.5) * 2 * s;
     const snap = Math.max(0, Math.sin(ph * 0.9)) ** 8;
-    ctx.fillStyle = fillOf(ctx, 'rock', x, wy, 22 * s, '#6a7048');
+    ctx.fillStyle = '#3d7a2f';
     ctx.beginPath();
     ctx.ellipse(x, wy + 4 * s + bob, 46 * s, 9 * s, 0, Math.PI, 0);
     ctx.fill();
-    // ridged back
-    for (let k = -4; k < 4; k++) {
-      ctx.beginPath();
-      ctx.moveTo(x + k * 9 * s, wy - (3 - Math.abs(k) * 0.7) * s + bob);
-      ctx.lineTo(x + (k * 9 + 3) * s, wy - (9 - Math.abs(k)) * s + bob);
-      ctx.lineTo(x + (k * 9 + 8) * s, wy - (3 - Math.abs(k) * 0.7) * s + bob);
-      ctx.fill();
-    }
     // snout, opening now and then
     ctx.save();
     ctx.translate(x + 40 * s, wy + 2 * s + bob);
     ctx.rotate(-snap * 0.5);
-    ctx.fillStyle = fillOf(ctx, 'rock', 0, 0, 20 * s, '#747a50');
+    ctx.fillStyle = '#4a8f38';
     roundRect(ctx, 0, -6 * s, 30 * s, 7 * s, 3 * s);
     ctx.fill();
     ctx.fillStyle = '#fff';
     for (let k = 0; k < 4; k++) ctx.fillRect((6 + k * 6) * s, 1 * s, 2 * s, 3 * s);
     ctx.restore();
     for (const d of [8, 20]) {
-      ctx.fillStyle = '#b8a040';
+      ctx.fillStyle = '#e8f080';
       ctx.beginPath();
       ctx.arc(x + d * s, wy - 4 * s + bob, 4 * s, 0, Math.PI * 2);
       ctx.fill();
@@ -954,33 +919,62 @@ export class Race {
     }
   }
 
-  private lastPx = new Map<string, number>();
   private drawExplorer(x: number, y: number, s: number, color: string, face: number, name: string, me: boolean, hanging: boolean) {
     const ctx = this.ctx;
     const sq = me ? this.squash : 0;
-    const ry = R * s * (1 - sq * 1.5);
+    const rx = R * s * (1 + sq * 1.5),
+      ry = R * s * (1 - sq * 1.5);
     const cy = y - ry;
-    const tall = R * s * 4 * (1 - sq);
-    const stride = Math.min(1, Math.abs(x - (this.lastPx.get(name) ?? x)) / (2.2 * s));
-    this.lastPx.set(name, x);
-    if (me) light(ctx, x, cy, R * s * 2.2, '#ffffff', 0.18);
-    person(
-      ctx,
-      x,
-      hanging ? y + R * s * 0.9 : y,
-      tall,
-      { shirt: color, pants: '#8a7648', shoes: '#4a3322', hat: 'safari' },
-      { face: face < 0 ? -1 : 1, walk: performance.now() / 95, stride: hanging ? 0.3 : stride, pose: hanging ? 'hang' : 'walk' },
-    );
+    if (hanging) {
+      // arms up on the vine
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - 6 * s, cy - 6 * s);
+      ctx.lineTo(x - 1 * s, cy - ry - 4 * s);
+      ctx.moveTo(x + 6 * s, cy - 6 * s);
+      ctx.lineTo(x + 1 * s, cy - ry - 4 * s);
+      ctx.stroke();
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (me) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.5 * s;
+      ctx.stroke();
+    }
+    // safari hat
+    ctx.fillStyle = '#d9b76a';
+    ctx.beginPath();
+    ctx.ellipse(x, cy - ry * 0.55, rx * 1.35, 3.5 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, cy - ry * 0.6, rx * 0.8, ry * 0.65, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#8a5a2a';
+    ctx.fillRect(x - rx * 0.8, cy - ry * 0.72, rx * 1.6, 2.5 * s);
+    // eyes look where it's going
+    for (const d of [-4.5, 4.5]) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x + (d + face * 3) * s, cy + 1 * s, 3.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(x + (d + face * 4.2) * s, cy + 1 * s, 1.7 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.font = `bold ${Math.round(11 * Math.max(1, s * 0.9))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.6)';
     const label = me ? 'YOU' : name;
-    const ly = y - tall - (hanging ? 10 : 5) * s;
-    write(ctx, label, x, ly, undefined, 'stroke');
+    const ly = cy - ry - (hanging ? 14 : 9) * s;
+    ctx.strokeText(label, x, ly);
     ctx.fillStyle = me ? '#fff' : color;
-    write(ctx, label, x, ly);
+    ctx.fillText(label, x, ly);
   }
 
   /** A thin bar under the top buttons: start to temple, a dot per explorer. */
@@ -995,7 +989,7 @@ export class Race {
     ctx.fill();
     ctx.font = '16px system-ui';
     ctx.textAlign = 'center';
-    write(ctx, '🛕', right + 18, y + 6);
+    ctx.fillText('🛕', right + 18, y + 6);
     const dot = (x: number, color: string, big: boolean) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -1069,11 +1063,32 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, h / 2, w / 2)));
 }
 
+/** A green snake wriggling along the ground, facing left. */
+function drawSnake(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
+  const wave = (i: number) => Math.sin(t * 9 + i * 1.5) * 4 * s;
+  const body = tube([[x + 24 * s, y - 3 * s], [x + 12 * s, y - 5 * s + wave(0)], [x, y - 6 * s + wave(1)], [x - 12 * s, y - 8 * s], [x - 20 * s, y - 17 * s]], [2 * s, 7 * s, 9 * s, 8 * s, 7 * s]);
+  solid(ctx, body, '#8fc93a', (1.6 * s) * 0.4);
+  ctx.fillStyle = '#8fc93a';
+  ctx.beginPath();
+  ctx.ellipse(x - 24 * s, y - 19 * s, 8 * s, 5.5 * s, 0, 0, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#1d2a1a';
+  ctx.beginPath();
+  ctx.arc(x - 26 * s, y - 21 * s, 1.6 * s, 0, 7);
+  ctx.fill();
+  ctx.strokeStyle = '#e03a3a';
+  ctx.beginPath();
+  ctx.moveTo(x - 32 * s, y - 18 * s);
+  ctx.lineTo(x - 39 * s, y - 17 * s);
+  ctx.stroke();
+}
+
 /** An old carved head on the ground, facing left. Its eyes glow just before it spits. */
 function drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, ready: boolean) {
   shadow(ctx, x, y, 34 * s, 6 * s, 0.6);
-  const stone = fillOf(ctx, 'stone', x, y, 60 * s, '#8f8a74');
-  solid(ctx, outline([[x - 20 * s, y], [x - 24 * s, y - 14 * s], [x - 20 * s, y - 30 * s], [x - 22 * s, y - 44 * s], [x - 12 * s, y - 60 * s], [x + 18 * s, y - 60 * s], [x + 26 * s, y - 40 * s], [x + 24 * s, y]]), stone, 8 * s, 0.05);
+  const stone = '#8f8a74';
+  solid(ctx, outline([[x - 20 * s, y], [x - 24 * s, y - 14 * s], [x - 20 * s, y - 30 * s], [x - 22 * s, y - 44 * s], [x - 12 * s, y - 60 * s], [x + 18 * s, y - 60 * s], [x + 26 * s, y - 40 * s], [x + 24 * s, y]]), stone, ((8 * s) * 0.4) * 0.4);
   // brow, eye and mouth, cut into the stone
   ctx.fillStyle = 'rgba(12,10,6,0.8)';
   ctx.beginPath();
@@ -1081,10 +1096,10 @@ function drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.ellipse(x - 19 * s, y - 24 * s, 5 * s, 5 * s, 0, 0, 7);
   ctx.fill();
   if (ready) {
-    light(ctx, x - 12 * s, y - 42 * s, 18 * s, '#ff7a20', 0.9);
-    light(ctx, x - 20 * s, y - 24 * s, 16 * s, '#ff7a20', 0.6);
+    glow(ctx, x - 12 * s, y - 42 * s, 18 * s, '#ff7a20', 0.9);
+    glow(ctx, x - 20 * s, y - 24 * s, 16 * s, '#ff7a20', 0.6);
   }
-  ctx.fillStyle = fillOf(ctx, 'leaves', x, y, 40 * s);
+  ctx.fillStyle = fillOf('leaves');
   ctx.beginPath();
   ctx.ellipse(x + 6 * s, y - 60 * s, 18 * s, 5 * s, 0.05, 0, 7);
   ctx.fill();
@@ -1098,6 +1113,6 @@ function drawDart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.moveTo(x - 10 * s, y);
   ctx.lineTo(x + 14 * s, y);
   ctx.stroke();
-  solid(ctx, outline([[x - 19 * s, y], [x - 9 * s, y - 4 * s], [x - 9 * s, y + 4 * s]]), '#a7adb3', 1.5 * s, 0.4);
-  solid(ctx, outline([[x + 9 * s, y], [x + 21 * s, y - 6 * s], [x + 17 * s, y], [x + 21 * s, y + 6 * s]]), '#a5342a', 1.5 * s);
+  solid(ctx, outline([[x - 19 * s, y], [x - 9 * s, y - 4 * s], [x - 9 * s, y + 4 * s]]), '#a7adb3', ((1.5 * s) * 0.4) * 0.4);
+  solid(ctx, outline([[x + 9 * s, y], [x + 21 * s, y - 6 * s], [x + 17 * s, y], [x + 21 * s, y + 6 * s]]), '#a5342a', ((1.5 * s) * 0.4) * 0.4);
 }

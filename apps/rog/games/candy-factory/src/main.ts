@@ -6,9 +6,6 @@ import {
 import { gameFinished, gameStarted } from './lab';
 import { cleanCode, joinRoom, openRoom, type Link, type Room } from './net';
 import { Scene } from './scene';
-import { realize, surfaces } from '../../../shared/icons';
-
-surfaces({ paper: ['snow', '#f8ecef'], steel: ['metal', '#d6d9db'], wall: ['snow', '#e9cdd6'], dark: ['metal', '#7c3a55'] });
 
 // ---------------------------------------------------------------------------
 // Factory state
@@ -823,6 +820,3 @@ document.addEventListener('visibilitychange', () => {
 
 // For checking the game from a script.
 Object.assign(window, { __factory: () => factory, __scene: scene });
-
-// every emoji on the page becomes a painting
-realize();
