@@ -451,11 +451,13 @@
   "updates": [
    {
     "d": "2026-12-31",
-    "t": "Build Royale: build a healing base for you and your teammates"
+    "t": "Build a healing base in Build Royale",
+    "pr": 688
    },
    {
     "d": "2026-12-31",
-    "t": "Revive fallen allies in Build Royale"
+    "t": "Revive fallen allies in Build Royale",
+    "pr": 686
    },
    {
     "d": "2026-12-31",
@@ -1920,6 +1922,10 @@
  "archenimys": {
   "out": "2026-11-27",
   "updates": [
+   {
+    "d": "2026-12-31",
+    "t": "Archenimys: reach World 2 once and keep it forever to play on"
+   },
    {
     "d": "2026-12-23",
     "t": "Keep the game you're in the middle of in six more games, and tap sounds for the silent ones",

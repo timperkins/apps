@@ -56,6 +56,7 @@
 @keyframes ar-pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
 
 /* menus */
+.ar .ar-world2 { background: #2b6a78; border-color: #5fe0e8; }
 .ar-ui { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 5; }
 .ar-ui:empty { display: none; }
 .ar-panel { pointer-events: auto; background: rgba(22,17,36,.95); border: 3px solid #4b3e68; border-radius: 14px; padding: 18px 22px; max-width: min(720px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.6); }

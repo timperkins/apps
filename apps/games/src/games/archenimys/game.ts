@@ -2,7 +2,7 @@
 // chests and level-ups. Each player moves their own body (moveSelf) and sends where they are,
 // so movement feels instant on every screen.
 import {
-  ARCHER, BOSSES, BOSS_ORDER, DMG, ENCHANTS, ENCHANT_IDS, H, MONSTERS, MONSTER_KINDS, PLAYER_MONSTER_HP, PLAYER_MONSTER_SPEED, STAGES, W, WORLDS,
+  ARCHER, BOSSES, BOSS_ORDER, DMG, ENCHANTS, ENCHANT_IDS, H, MONSTERS, MONSTER_KINDS, PLAYER_MONSTER_HP, PLAYER_MONSTER_SPEED, STAGES, W, WORLDS, WORLD2_LEVEL,
   BOSS_DMG, BOSS_HP, BOSS_PACE, bossFor, dmgScale as dmgScaleW, hpScale as hpScaleW, isBossStage, isChestStage, isMythicStage, rollOffers, upValue, xpNeed,
   type BossKind, type Enchant, type MonsterKind, type Offer, type UpId,
 } from './data';
@@ -135,6 +135,8 @@ export interface Fx { k: string; x: number; y: number; v?: number; c?: string; r
 export interface State {
   phase: 'lobby' | 'play' | 'over' | 'won';
   world: number;
+  /** The world this climb starts in (none: World 1). */
+  from?: number;
   stage: number;
   /** stage 50: 1 = every boss at once, 2 = the boss with all their moves */
   finale: number;
@@ -170,7 +172,8 @@ export type Act =
   | { t: 'switch'; kind?: MonsterKind }
   | { t: 'weapon'; w?: 'bow' | 'sword' }
   // hidden cheats: J+K makes your next upgrade cards include a Mythical, Shift+J levels you up
-  | { t: 'cheat'; c: 'myth' | 'level' };
+  // and O+P skips World 1
+  | { t: 'cheat'; c: 'myth' | 'level' | 'skip' };
 
 export const STAIRS = { x: W / 2, y: 40, w: 96, h: 40 };
 export const WALL = 26;
@@ -314,11 +317,35 @@ export class Game {
   }
 
   start() {
+    this.s.world = this.s.from ?? 1;
     this.s.stage = 0;
     this.s.phase = 'play';
     gameStarted();
     for (const p of this.s.players) if (!p.role) p.role = 'archer';
     this.nextStage();
+    if (this.s.world > 1) this.catchUp();
+  }
+
+  /** O+P cheat: everyone goes straight to World 2. */
+  private skipWorld() {
+    const s = this.s;
+    if (s.phase !== 'play' || s.world >= WORLDS) return;
+    s.from = s.world + 1;
+    s.stage = STAGES;
+    this.nextStage();
+    this.catchUp();
+  }
+
+  /** Archers who didn't climb World 1 pick the upgrades they missed, a Mythical one first. */
+  private catchUp() {
+    for (const p of this.archers(false)) {
+      const missed = WORLD2_LEVEL - p.level;
+      if (missed <= 0) continue;
+      p.level = WORLD2_LEVEL;
+      p.xp = 0;
+      p.queue.push('myth', ...Array<'lvl'>(missed - 1).fill('lvl'));
+      this.nextOffer(p);
+    }
   }
 
   /** Carries on with a kept climb, just you: `was` is your old player id (hosting online changes it), `now` the new one. */
@@ -373,6 +400,7 @@ export class Game {
       p.blocking = false;
       p.tp++;
     } else if (a.t === 'cheat') {
+      if (a.c === 'skip') return this.skipWorld();
       if (p.role !== 'archer') return;
       if (a.c === 'myth') p.cheatMyth = true;
       else this.levelUp(p);

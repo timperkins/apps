@@ -893,6 +893,8 @@ An archer tower climb designed by Tim on two handwritten pages (original code, a
 - Hosting works like M.D. (`archenimys/net.ts` is a copy with `game: 'archenimys'`): Host a game (or Shift+Esc, from the title or during a game) lists you in the `hosts` collection; Join a game searches that list every 3 seconds and connects over WebRTC. The host's game runs the tower and sends it out about 15 times a second; each player moves their own body.
 - Keyboard and mouse or touch (stick on the left; shoot, shield and bow/sword buttons on the right; attacks aim at the closest monster).
 - Best climb is kept in localStorage (`archenimys-best`, counted across both worlds).
+- **Keep a world** (Tim: "get to a new world to keep it forever to play on"): once you've been in World 2, also in a friend's game, the title page, the host's lobby and the end page can start a climb there (`archenimys-world`, `State.from`). You begin at level 11 (`WORLD2_LEVEL`) and pick the 10 upgrades first, one of them Mythical.
+- Cheat: O and P (together or one right after the other) skips World 1, in a climb, on the title page or in your own lobby. Never shown in help or the updates list.
 
 ## Antpoculeps
 

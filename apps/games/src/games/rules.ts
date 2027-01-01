@@ -891,6 +891,7 @@ export const RULES: Record<string, GameRules> = {
       'Level up to pick 1 of **3 upgrade cards**.',
       'Your **shield** blocks most damage, but you move slower and can\'t attack.',
       'With friends, players can be archers or monsters.',
+      'Get to **World 2** once and you keep it forever: start there any time.',
     ],
     keys: ['Mouse aims, click shoots', 'Q bow / sword', 'Right click, Shift or E shield', 'X zoom in'],
   },

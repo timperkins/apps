@@ -77,6 +77,8 @@ export const BOSS_PACE = 0.5;
 export const BOSS_ORDER: BossKind[] = ['crabKing', 'thornlord', 'teapotTitan', 'cauldron'];
 export const bossFor = (stage: number): BossKind => BOSS_ORDER[(stage / BOSS_EVERY - 1) % BOSS_ORDER.length];
 export const WORLDS = 2;
+/** Starting in World 2 skips the upgrades World 1 would have given you, so you pick that many at the door: you start at this level. */
+export const WORLD2_LEVEL = 11;
 /** every 10 stages a Mythical chest shows up after the stage is cleared */
 export const isMythicStage = (s: number) => s % 10 === 0;
 
