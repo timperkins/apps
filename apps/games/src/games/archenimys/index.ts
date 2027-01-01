@@ -7,7 +7,7 @@ import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost, hostAsked } from '../../hub/joinmode';
 import { autoKeep, dropRun, keepRun, keptNote, keptRun } from '../../hub/keep';
 import {
-  ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS,
+  ARCHER, BOSSES, MONSTERS, MONSTER_KINDS, PLAYER_COLORS, QUALITIES, Q_COLORS, STAGES, UPGRADES, UP_IDS, WORLDS,
   isBossStage, upValue, xpNeed, type MonsterKind, type Offer,
 } from './data';
 import { Game, clearShot, moveSelf, newPlayer, newState, type Act, type Fx, type Player, type Role, type State } from './game';
@@ -21,6 +21,8 @@ const KEEP_ID = 'archenimys';
 interface Kept { s: State; me: string }
 const NAME_KEY = 'archenimys-name';
 const BEST_KEY = 'archenimys-best';
+/** The furthest world you've been to. You keep it forever, and can start there. */
+const WORLD_KEY = 'archenimys-world';
 const MUTE_KEY = 'archenimys-muted';
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,7 +47,7 @@ const HELP = `
   <p class="for-touch"><b>Stick</b> on the left: move · <b>Buttons</b> on the right: shoot or swing, shield (blocks 95% of damage while its bar lasts), and bow or sword. You aim at the closest monster by yourself. <b>⏸</b> pauses and has the zoom.</p>
   <p class="for-keys"><b>WASD</b> or arrows: move · <b>Mouse</b>: aim · <b>Hold click</b> or <b>Space</b>: shoot or swing · <b>Hold right click</b>, <b>Shift</b> or <b>E</b>: shield (blocks 95% of damage while its bar lasts) · <b>Q</b>: bow or sword · <b>X</b>: zoom in or out · <b>Esc</b>: menu · <b>Shift+Esc</b>: host a game right away</p>
   <p class="for-keys">Zoomed out, your mouse aim locks onto the closest enemy you can actually hit (no pillar in the way, close enough). Zoomed in (<b>X</b>), the camera follows you and you shoot straight out where the mouse points. On a phone, the ⏸ button pauses and has the zoom.</p>
-  <p>Every 10 stages a <b>Mythical chest</b> shows up: 3 Mythical upgrades that nothing else can roll. At stage 50 every boss comes at once, then the Archenemy. Beat it and a new map opens: <b>World 2</b>, 50 more stages with twice the monsters, tougher bosses and even crazier upgrades.</p>
+  <p>Every 10 stages a <b>Mythical chest</b> shows up: 3 Mythical upgrades that nothing else can roll. At stage 50 every boss comes at once, then the Archenemy. Beat it and a new map opens: <b>World 2</b>, 50 more stages with twice the monsters, tougher bosses and even crazier upgrades. Get there once and you <b>keep it forever</b>: start in World 2 any time from the title page, with 10 upgrades to pick first.</p>
   <p>Every 5 stages there's a boss. Before each boss you'll find a <b>loot chest</b> (a lucky upgrade) and a <b>health chest</b> (heal to full, or +½ health and +25 max health).</p>
   <p>Beating monsters levels you up. Pick 1 of 3 upgrades: Common, Uncommon, Rare, Epic, Legendary or Mythical. They last the whole climb and stack. You can't be hurt while you choose.</p>
   <ul class="ar-mons">
@@ -56,6 +58,13 @@ const HELP = `
 
 type Screen = 'title' | 'join' | 'lobby' | 'play' | 'help';
 const bestText = (n: number) => (n > STAGES ? `World 2, stage ${n - STAGES}` : `stage ${n} of ${STAGES}`);
+
+/** The furthest world you've been to, also from before worlds were kept (a best climb or a kept climb in World 2). */
+const reached = () => Math.min(WORLDS, Math.max(
+  Number(read(WORLD_KEY, '1')) || 1,
+  Number(read(BEST_KEY, '0')) > STAGES ? 2 : 1,
+  Number(/^world (\d+)/.exec(keptNote(KEEP_ID))?.[1] ?? 1),
+));
 
 const game: GameModule = {
   mount(root, { onExit }) {
@@ -185,6 +194,9 @@ const game: GameModule = {
         <div class="ar-col">
           ${kept ? `<button class="ar-btn ar-go" data-b="keep">▶ Keep climbing <small>${kept}</small></button>` : ''}
           <button class="ar-btn${kept ? '' : ' ar-go'}" data-b="solo">${kept ? 'New climb' : '▶ Play'}</button>
+          ${reached() > 1
+            ? '<button class="ar-btn ar-world2" data-b="world2">🌍 Play World 2 <small>yours forever</small></button>'
+            : '<p class="ar-dimtext">🔒 World 2: get there once and keep it forever</p>'}
           <button class="ar-btn" data-b="host">👥 Host a game <small class="for-keys">Shift+Esc</small></button>
           <button class="ar-btn" data-b="join">🔍 Join a game</button>
           <button class="ar-btn" data-b="help">❓ How to play</button>
@@ -206,6 +218,7 @@ const game: GameModule = {
           sfx('click');
           const w = b.dataset.b;
           if (w === 'solo') startSolo();
+          else if (w === 'world2') startSolo(2);
           else if (w === 'keep') keepClimbing();
           else if (w === 'host') void startHost();
           else if (w === 'join') show('join');
@@ -256,7 +269,7 @@ const game: GameModule = {
       const body = ui.querySelector<HTMLElement>('.ar-lobbybody');
       if (!s || !body) return;
       const mine = me();
-      const key = JSON.stringify([s.players.map((p) => [p.id, p.name, p.role, p.kind, p.slot]), !!guest, myId]);
+      const key = JSON.stringify([s.players.map((p) => [p.id, p.name, p.role, p.kind, p.slot]), !!guest, myId, s.from]);
       if (key === lobbyKey) return;
       lobbyKey = key;
       const archers = s.players.filter((p) => p.role === 'archer').length;
@@ -268,6 +281,9 @@ const game: GameModule = {
           })
           .join('')}</div>
         ${rolePicker(mine)}
+        ${!guest && Math.max(reached(), s.from ?? 1) > 1
+          ? `<div class="ar-row">${[1, 2].map((w) => `<button class="ar-btn${(s.from ?? 1) === w ? ' ar-world2' : ''}" data-w="${w}">🌍 World ${w}</button>`).join('')}</div>`
+          : guest && (s.from ?? 1) > 1 ? '<p class="ar-dimtext">🌍 Starting in World 2</p>' : ''}
         <div class="ar-row">
           ${guest ? `<p class="ar-dimtext">Waiting for the host to start…</p>` : `<button class="ar-btn ar-go" data-b="start" ${archers ? '' : 'disabled'}>▶ Start the climb</button>`}
           <button class="ar-btn ar-dim" data-b="leave">Leave</button>
@@ -275,6 +291,10 @@ const game: GameModule = {
         ${!guest && !archers ? `<p class="ar-dimtext">Someone has to be an archer.</p>` : ''}
         ${!guest ? `<p class="ar-dimtext">Friends find this game under Join a game.</p>` : ''}`;
       wireRolePicker(body);
+      body.querySelectorAll<HTMLButtonElement>('[data-w]').forEach((b) => b.addEventListener('click', () => {
+        sfx('click');
+        if (g) g.s.from = Number(b.dataset.w);
+      }));
       body.querySelector('[data-b="start"]')?.addEventListener('click', () => {
         if (!g) return;
         g.start();
@@ -314,8 +334,9 @@ const game: GameModule = {
       return g;
     }
 
-    function startSolo() {
+    function startSolo(world = 1) {
       const gm = freshGame();
+      gm.s.from = world;
       gm.act(myId, { t: 'role', role: 'archer' });
       gm.start();
       show('play');
@@ -442,14 +463,15 @@ const game: GameModule = {
       show('title');
     }
 
-    function backToLobby() {
+    function backToLobby(world: number) {
       if (!g) return;
       const old = g.s.players;
       g.s = newState();
+      g.s.from = world;
       g.s.players = old.map((p) => ({ ...newPlayer(p.id, p.name, p.slot), role: p.role, kind: p.kind }));
       host?.touch();
       if (host) show('lobby');
-      else startSolo();
+      else startSolo(world);
     }
 
     // ---------- menu ----------
@@ -553,18 +575,20 @@ const game: GameModule = {
         const best = Math.max(Number(read(BEST_KEY, '0')), won ? STAGES * 2 : (s.world - 1) * STAGES + s.stage);
         write(BEST_KEY, String(best));
         const archers = s.players.filter((x) => x.role === 'archer');
+        const from = s.from ?? 1, other = from > 1 ? 1 : 2;
         ui.innerHTML = `<div class="ar-panel ar-end">
-          <h1>${won ? '🏆 You beat both worlds!' : 'The tower wins this time'}</h1>
-          <p>${won ? `All ${STAGES} stages of World 1 and World 2 climbed. The Archenemy is beaten twice!` : `You made it to ${s.world > 1 ? 'World 2, ' : ''}stage ${s.stage} of ${STAGES}.`}</p>
+          <h1>${won ? (s.from ?? 1) > 1 ? '🏆 You beat World 2!' : '🏆 You beat both worlds!' : 'The tower wins this time'}</h1>
+          <p>${won ? ((s.from ?? 1) > 1 ? `All ${STAGES} stages of World 2 climbed. The Archenemy is beaten!` : `All ${STAGES} stages of World 1 and World 2 climbed. The Archenemy is beaten twice!`) : `You made it to ${s.world > 1 ? 'World 2, ' : ''}stage ${s.stage} of ${STAGES}.`}</p>
           <div class="ar-endstats">${archers.map((a) => `<div style="--c:${PLAYER_COLORS[a.slot]}"><b>${esc(a.name)}</b><span>Level ${a.level} · ${a.kills} monsters</span></div>`).join('')}</div>
           <p class="ar-best">Best climb: ${bestText(best)}</p>
           <div class="ar-row">
             ${!guest && !won && !s.retried && archers.length ? '<button class="ar-btn ar-go" data-b="chance">Try this stage again (once)</button>' : ''}
-            ${guest ? '<p class="ar-dimtext">Waiting for the host…</p>' : `<button class="ar-btn ar-go" data-b="again">Climb again</button>`}
+            ${guest ? '<p class="ar-dimtext">Waiting for the host…</p>' : `<button class="ar-btn ar-go" data-b="again">Climb again</button>${reached() > 1 ? `<button class="ar-btn" data-b="other">🌍 Play World ${other}</button>` : ''}`}
             <button class="ar-btn ar-dim" data-b="quit">${guest ? 'Leave' : 'Title'}</button>
           </div></div>`;
         ui.querySelector('[data-b="chance"]')?.addEventListener('click', () => g?.secondChance());
-        ui.querySelector('[data-b="again"]')?.addEventListener('click', () => backToLobby());
+        ui.querySelector('[data-b="again"]')?.addEventListener('click', () => backToLobby(from));
+        ui.querySelector('[data-b="other"]')?.addEventListener('click', () => backToLobby(other));
         ui.querySelector('[data-b="quit"]')!.addEventListener('click', () => void leave());
       }
     }
@@ -635,6 +659,21 @@ const game: GameModule = {
     let rightDown = false;
     const stick = { id: -1, x0: 0, y0: 0, dx: 0, dy: 0 };
 
+    const tapped: Record<string, number> = {};
+    function skipWorld() {
+      if (screen === 'play' && !menuOpen) act({ t: 'cheat', c: 'skip' });
+      else if (screen === 'lobby' && g) g.s.from = 2;
+      else if (screen === 'title') {
+        // a climb you're in the middle of skips ahead with its upgrades
+        if (keptNote(KEEP_ID)) keepClimbing();
+        else return startSolo(2);
+        if (g) {
+          closeMenu();
+          act({ t: 'cheat', c: 'skip' });
+        }
+      }
+    }
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && e.shiftKey) {
         e.preventDefault();
@@ -653,6 +692,16 @@ const game: GameModule = {
       const k = e.key.toLowerCase();
       keys.add(k);
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+      if ((k === 'o' || k === 'p') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // hidden cheat: O and P (together or one right after the other) skips World 1
+        const o = k === 'o' ? 'p' : 'o';
+        if (keys.has(o) || e.timeStamp - (tapped[o] ?? -Infinity) < 1500) {
+          delete tapped.o;
+          delete tapped.p;
+          skipWorld();
+        } else tapped[k] = e.timeStamp;
+        return;
+      }
       if (screen !== 'play' || menuOpen) return;
       const p = me();
       if (!p) return;
@@ -811,7 +860,7 @@ const game: GameModule = {
           break;
         case 'world':
           sfx('win');
-          toast('A new map opens: World 2! Twice the monsters, tougher bosses and crazier upgrades.', 5000);
+          toast('A new map opens: World 2! It’s yours to keep: start here any time from the title page.', 5000);
           break;
         case 'finale':
           sfx('bossdie');
@@ -847,8 +896,10 @@ const game: GameModule = {
 
     // ---------- HUD ----------
     let hudKey = '';
+    let world = Number(read(WORLD_KEY, '1')) || 1; // the furthest one saved so far
     function syncHud(s: State) {
       const p = me();
+      if (p && s.world > world) write(WORLD_KEY, String((world = s.world)));
       stageEl.textContent = `${s.world > 1 ? 'World 2 · ' : ''}Stage ${s.stage} / ${STAGES}`;
       (towerEl.firstElementChild as HTMLElement).style.width = `${(s.stage / STAGES) * 100}%`;
       // stage 50 has every boss at once: one bar for all of them

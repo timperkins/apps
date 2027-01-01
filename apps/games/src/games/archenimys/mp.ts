@@ -35,7 +35,7 @@ export class HostSession {
 
   where() {
     const s = this.game.s;
-    return s.phase === 'lobby' ? 'Getting ready' : s.phase === 'play' ? `Stage ${s.stage} of 50` : 'Between climbs';
+    return s.phase === 'lobby' ? 'Getting ready' : s.phase === 'play' ? `${s.world > 1 ? `World ${s.world}, stage` : 'Stage'} ${s.stage} of 50` : 'Between climbs';
   }
   /** tell the host list what stage we're on */
   touch() {
