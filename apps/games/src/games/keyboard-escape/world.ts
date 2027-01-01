@@ -10,9 +10,9 @@ export function seeded(seed: number, extra = 0) {
 }
 
 export const HALF = 6, LAVA = -2, PAD = 7, PER = 10;
-export type Kind = 'hop' | 'zig' | 'run' | 'stop' | 'crush' | 'spin' | 'sink' | 'slide' | 'spike';
-export type BlockKind = 'space' | 'key' | 'floor' | 'sink' | 'slide' | 'esc' | 'lobby';
-export interface Block { k: BlockKind; x: number; d: number; w: number; l: number; y: number; /** When it was stepped on (sink). */ hit?: number; amp?: number; per?: number; at?: number }
+export type Kind = 'hop' | 'zig' | 'run' | 'stop' | 'crush' | 'spin' | 'sink' | 'slide' | 'spike' | 'bounce';
+export type BlockKind = 'space' | 'key' | 'floor' | 'sink' | 'slide' | 'esc' | 'lobby' | 'tramp';
+export interface Block { k: BlockKind; x: number; d: number; w: number; l: number; y: number; /** When it was stepped on (sink, tramp). */ hit?: number; amp?: number; per?: number; at?: number }
 /** Comes down on the whole width of the floor. */
 export interface Crusher { d: number; l: number; per: number; at: number }
 export interface Spinner { d: number; r: number; v: number; at: number }
@@ -27,8 +27,8 @@ export interface Stage {
 }
 
 export const keyboardOf = (n: number) => Math.floor((n - 1) / PER) + 1;
-const MIX: Kind[] = ['hop', 'stop', 'zig', 'crush', 'sink', 'spin', 'slide', 'spike'];
-const FIRST: Kind[] = ['hop', 'stop', 'run', 'zig', 'crush', 'run', 'sink', 'spin', 'slide', 'run'];
+const MIX: Kind[] = ['hop', 'stop', 'zig', 'crush', 'sink', 'spin', 'slide', 'spike', 'bounce'];
+const FIRST: Kind[] = ['hop', 'stop', 'run', 'bounce', 'crush', 'run', 'sink', 'spin', 'slide', 'run'];
 /** Stages 3, 6 and 10 of every keyboard are chases. The others never come twice in a row. */
 export function kindOf(n: number): Kind {
   if (n <= FIRST.length) return FIRST[n - 1];
@@ -80,6 +80,10 @@ export function makeStage(n: number, d0: number): Stage {
     say('GO GO GO!', d0 + 4.6, 9); let x = 0;
     for (let i = 0; i < 8; i++) { d += 0.7; x = Math.max(-3, Math.min(3, x + (rnd() - 0.5) * 4)); s.blocks.push({ k: 'sink', x, d: d + 1.7, w: 4.8 - k * 0.6, l: 3.4, y: 0 }); if (i % 3 === 1) cap(x, d + 1.7); d += 3.4; }
     d += 0.7;
+  } else if (kind === 'bounce') {
+    // trampolines: the keys after them are too high for a normal jump, and the second one starts up there
+    say('BOUNCE!', d0 + 4.6, 8); const up = 3.1 + k * 0.5, x = (rnd() - 0.5) * 3, put = (kd: BlockKind, at: number, y: number, l: number, gap: number, w = 5.6) => { d += gap; s.blocks.push({ k: kd, x: at, d: d + l / 2, w, l, y }); d += l; };
+    put('tramp', 0, 0, 3.8, 0.4); cap(x / 2, d + 0.4, up + 0.8); put('key', x, up, 4, 1.3); put('tramp', x, up, 3.8, 0.4); cap(0, d + 0.4, up * 2 + 0.8); put('key', 0, up * 2, 4.4, 1.3); cap(0, d - 2.2, up * 2); put('key', 0, up, 4, 1.6); d += 1.8;
   } else if (kind === 'slide') {
     say('WAIT!', d0 + 4.6);
     for (let i = 0; i < 4; i++) { d += 1.6; s.blocks.push({ k: 'slide', x: 0, d: d + 1.9, w: 4.6 - k * 0.6, l: 3.8, y: 0, amp: 3, per: 5 - k * 1.5, at: rnd() }); if (i % 2) cap(0, d + 1.9); d += 3.8; }

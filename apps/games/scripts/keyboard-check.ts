@@ -13,11 +13,12 @@ function play(s: Sim, run: boolean) {
   const st = s.stage(s.at), flat = [...st.blocks, ...s.stage(s.at + 1).blocks].sort((a, b) => a.d - b.d);
   const i = flat.findIndex((b) => s.d <= b.d + b.l / 2 + 0.2), here = flat[i] as Block, next = flat[i + 1];
   const edge = here.d + here.l / 2, gap = next.d - next.l / 2 - edge, v = metersOf(s.points) * s.boost.speed, nx = (t: number) => slideX(next, t);
+  if (goal?.k === 'tramp' && !s.ground && s.vy > 11) goal = flat[flat.indexOf(goal) + 1];
   s.in.run = run || !!st.chase; s.in.d = 1; s.in.x = 0;
   const aim = s.ground ? (gap > 0.1 && s.d > here.d - 0.5 ? Math.max(here.x - here.w / 2 + 0.3, Math.min(here.x + here.w / 2 - 0.3, nx(s.t + 0.5))) : s.x) : goal ? slideX(goal, s.t + 0.1) : s.x, dx = aim - s.x; if (Math.abs(dx) > 0.3 && !(s.ground && here.k === 'floor')) s.in.x = Math.sign(dx) * Math.min(1, Math.abs(dx));
   if (s.ground) {
     if (here.k === 'slide') s.in.x = 0;
-    if (gap > 0.1 && s.d > edge - 0.9) {
+    if (gap > 0.1 && here.k !== 'tramp' && s.d > edge - 0.9) {
       const fly = 0.45 + gap / v * 0.3, off = Math.abs(nx(s.t + fly) - s.x), far = here.k === 'slide' || next.k === 'slide' ? next.w / 2 - 0.3 : next.w / 2 + 1.6;
       if (off < far) { s.jump(); goal = next; } else s.in.d = s.d > edge - 0.5 ? -0.3 : 0;
     }
@@ -53,6 +54,10 @@ ok('walking isn’t enough for the first boulder, running is', !chase(3, 165, fa
 ok('keyboard 1 can be done without training', [3, 6, 10].every((n) => chase(n, 165)));
 ok('keyboard 2 needs the treadmill', !chase(20, 165));
 ok('the number on the boulder sign is right', [13, 20, 50, 100, 400].every((n) => chase(n, needFor(n)) && (needFor(n) < 200 || !chase(n, needFor(n) * 0.7))));
+/** How high you get above a trampoline, or above the floor without one. */
+function height(tramp: boolean, jump: boolean) { const s = new Sim(fresh()); if (tramp) { s.x = LOBBY.tramp.x; s.d = LOBBY.tramp.d; s.y = 2; s.ground = false; } let top = 0; for (let i = 0; i < 150; i++) { if (jump) s.jump(); s.step(DT); if (!tramp || s.vy > 0) top = Math.max(top, s.y - (tramp ? 0.35 : 0)); } return top; }
+const [floor, boing, high] = [height(false, true), height(true, false), height(true, true)]; ok(`a trampoline goes higher: jump ${floor.toFixed(1)} m, trampoline ${boing.toFixed(1)} m, with a jump ${high.toFixed(1)} m`, boing > floor * 2 && high > boing);
+ok('you need the trampoline for the high keys', Array.from({ length: 90 }, (_, i) => new Sim(fresh()).stage(i + 1)).filter((s) => s.kind === 'bounce').every((s) => s.blocks.filter((b) => b.y > 3).length === 4 && s.blocks[2].y > floor + 0.5 && s.blocks[2].y < boing - 0.5));
 console.log('boulder needs:', [3, 10, 20, 30, 50, 100, 200, 400, 600].map((n) => `stage ${n}: ${needFor(n).toLocaleString()}`).join(', '));
 
 const s = new Sim({ ...fresh(), has: true, start: true }); s.x = LOBBY.mill.x; s.d = LOBBY.mill.d;

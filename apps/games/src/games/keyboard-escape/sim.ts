@@ -45,17 +45,20 @@ export const perClick = (s: Save) => s.rate * 0.5 * (1 + 0.25 * s.click);
 export const stagePay = (n: number) => 5 * n;
 export const escapePay = (kb: number) => 60 * kb;
 
-export const LOBBY = { back: -46, half: 14, mill: { x: -6.5, d: -22, w: 3.2, l: 5.4 }, shop: { x: 6.5, d: -22, r: 2.3 }, speeds: { x: 9, d: -10, r: 2.1 }, again: { x: -9.6, d: -3, w: 5 }, spawn: { x: 0, d: -38 } };
+export const LOBBY = { back: -46, half: 14, mill: { x: -6.5, d: -22, w: 3.2, l: 5.4 }, shop: { x: 6.5, d: -22, r: 2.3 }, speeds: { x: 9, d: -10, r: 2.1 }, again: { x: -9.6, d: -3, w: 5 }, spawn: { x: 0, d: -38 }, tramp: { x: 9.5, d: -33 } };
 const FLOOR: Block = { k: 'lobby', x: 0, d: LOBBY.back / 2, w: LOBBY.half * 2, l: -LOBBY.back, y: 0 };
+const TRAMP: Block = { k: 'tramp', x: LOBBY.tramp.x, d: LOBBY.tramp.d, w: 4.6, l: 4.6, y: 0.35 };
 export type Cause = 'lava' | 'boulder' | 'crush' | 'spin' | 'spike';
 export type Ev =
-  | { k: 'jump' } | { k: 'land' } | { k: 'cap'; n: number } | { k: 'stage'; n: number; pay: number } | { k: 'esc'; kb: number; pay: number } | { k: 'out'; by: Cause; x: number; y: number; d: number }
+  | { k: 'jump' } | { k: 'land' } | { k: 'boing' } | { k: 'cap'; n: number } | { k: 'stage'; n: number; pay: number } | { k: 'esc'; kb: number; pay: number } | { k: 'out'; by: Cause; x: number; y: number; d: number }
   | { k: 'back' } | { k: 'saved' } | { k: 'chase' } | { k: 'away' } | { k: 'start'; kb: number } | { k: 'home'; stages: number; caps: number; esc: number } | { k: 'mill'; on: boolean } | { k: 'pad'; on: 'shop' | 'speeds' | '' } | { k: 'slam'; d: number };
-const GRAVITY = 27, JUMP = 10.2, G = 0.45;
+const GRAVITY = 27, JUMP = 10.2, /** A trampoline: about 3 times as high as a jump, and higher still if you press jump as you land. */ BOING = 17, BOING2 = 20, G = 0.45;
 
 export class Sim {
   t = 0; x = LOBBY.spawn.x; y = 0; d = LOBBY.spawn.d; vx = 0; vy = 0; vd = 0; face = Math.PI; ground = true; air = 0;
   in = { x: 0, d: 0, run: false }; private want = 0;
+  /** How high the key under you is, for your shadow. */
+  floor = 0; readonly tramp = TRAMP;
   /** Which of the 4 custom speeds is on. -1 is your top speed. */
   slot = -1;
   /** Seconds left of being knocked out, and of being safe after it. */
@@ -93,7 +96,7 @@ export class Sim {
 
   /** The highest key under a spot. */
   private under(x: number, d: number): Block | null {
-    if (d <= 0) return Math.abs(x) <= LOBBY.half ? FLOOR : null;
+    if (d <= 0) return Math.abs(x - TRAMP.x) < TRAMP.w / 2 && Math.abs(d - TRAMP.d) < TRAMP.l / 2 ? TRAMP : Math.abs(x) <= LOBBY.half ? FLOOR : null;
     let best: Block | null = null; const n = Math.max(1, this.find());
     for (let i = Math.max(1, n - 1); i <= n + 1; i++) for (const b of this.stage(i).blocks) {
       if (Math.abs(d - b.d) > b.l / 2 + 0.22 || Math.abs(x - slideX(b, this.t)) > b.w / 2 + 0.22) continue;
@@ -146,7 +149,9 @@ export class Sim {
     if (this.ground && (!b || this.y > top + 0.3)) this.ground = false;
     if (this.ground) { this.y = top; this.air = 0; } else { this.air += dt; this.vy -= GRAVITY * dt; const y = this.y + this.vy * dt; if (b && this.vy <= 0 && y <= top && this.y >= top - G) { this.y = top; this.vy = 0; this.ground = true; this.air = 0; this.events.push({ k: 'land' }); } else this.y = y; }
     if (was && !this.ground) this.vy = Math.min(0, this.vy);
-    if (this.want > 0 && (this.ground || (this.air < 0.12 && this.vy <= 0))) { this.vy = JUMP * this.boost.jump; this.ground = false; this.want = 0; this.air = 1; this.events.push({ k: 'jump' }); }
+    if (this.want > 0 && b?.k !== 'tramp' && (this.ground || (this.air < 0.12 && this.vy <= 0))) { this.vy = JUMP * this.boost.jump; this.ground = false; this.want = 0; this.air = 1; this.events.push({ k: 'jump' }); }
+    this.floor = top;
+    if (b?.k === 'tramp' && this.ground) { this.vy = (this.want > 0 ? BOING2 : BOING) * this.boost.jump; this.ground = false; this.want = 0; this.air = 1; b.hit = this.t; this.events.push({ k: 'boing' }); }
     if (b?.k === 'sink' && this.ground && b.hit === undefined) b.hit = this.t;
     if (this.y < LAVA + 0.1) this.knock('lava');
 

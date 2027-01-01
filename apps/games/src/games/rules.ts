@@ -154,7 +154,8 @@ export const RULES: Record<string, GameRules> = {
   'keyboard-escape': {
     goal: 'Run and jump over the giant keys to the **ESC key**, and train until you’re faster than any **boulder**.',
     rules: [
-      'Go through the **START arch** any time. The **words on the ground** say what to do: JUMP, STOP, WAIT, LOOK or RUN.',
+      'Go through the **START arch** any time. The **words on the ground** say what to do: JUMP, STOP, WAIT, LOOK, BOUNCE or RUN.',
+      '**Trampolines** bounce you up to keys that are too high to jump to. Press jump just before you land to go even higher.',
       '**RUN** means a boulder is coming. The farther you get, the **faster** it is. The sign before it says about how much speed you need.',
       'Every stage you finish gives **gold** 🪙, and **higher stages give more**. If a trap gets you, you start that stage again.',
       'Buy the **treadmill** in the shop and stand on it: 1 point of speed every second, and every **click** gives a bonus. Then buy upgrades for it.',

@@ -5,7 +5,7 @@ import type { Character } from '../../hub/character';
 import { settings } from '../../hub/mods/state';
 import { animate, nameTag, type Rig } from '../zombie-invasion/models';
 import { mover } from '../squeeze-street/models';
-import { arch, boulder, Caps, coin, desk, ESC, forget, groundWord, letterPicture, PLAIN, shared, shop, signWord, spikes, spinner, treadmill } from './models';
+import { arch, boulder, Caps, coin, desk, ESC, forget, groundWord, letterPicture, PLAIN, shared, shop, signWord, spikes, spinner, trampoline, treadmill } from './models';
 import { LASER, LOBBY, needFor, RUN0, stagePay, TREADMILL, type Sim } from './sim';
 import { crushWarn, crushY, HALF, keyboardOf, LAVA, PER, seeded, slideX, spikeUp, spinAngle, type Block, type Stage } from './world';
 
@@ -54,9 +54,9 @@ class Trail {
 export class Render {
   readonly renderer: THREE.WebGLRenderer; readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 420); private scene = new THREE.Scene();
   private sun = new THREE.DirectionalLight('#fff', 2.1); private hemi = new THREE.HemisphereLight('#ffffff', '#ffb9a0', 1.5); private sky: THREE.CanvasTexture; private skyCv = document.createElement('canvas');
-  private letters: THREE.MeshBasicMaterial; private built = new Map<number, Built>(); private lobby = new THREE.Group(); private mill = treadmill(); private price = new THREE.Group(); private again = new THREE.Group(); private againKb = 0; private arrow: THREE.Mesh;
+  private letters: THREE.MeshBasicMaterial; private built = new Map<number, Built>(); private lobby = new THREE.Group(); private mill = treadmill(); private price = new THREE.Group(); private again = new THREE.Group(); private againKb = 0; private arrow: THREE.Mesh; private mat: THREE.Mesh;
   private lava: THREE.Mesh; private lavaTex: THREE.CanvasTexture; private giants: THREE.Group[] = []; private rock: THREE.Mesh; private coinGeo = coin(); private mine: Body | null = null; private friends = new Map<number, Body>();
-  private bits: THREE.InstancedMesh; private bit: Bit[] = []; private bitAt = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private v = V(); private theme = -1; private t = 0; private shake = 0; private cam = V(); private look = V(); private snap = true; private wide = 1; private fov = 50; private step = 0; private shared = new Set<THREE.BufferGeometry>([...shared, puffGeo, beamGeo, blobGeo]);
+  private bits: THREE.InstancedMesh; private bit: Bit[] = []; private bitAt = 0; private o = new THREE.Object3D(); private c = new THREE.Color(); private v = V(); private theme = -1; private t = 0; private shake = 0; private cam = V(); private look = V(); private snap = true; private wide = 1; private fov = 50; private step = 0; private lift = 0; private shared = new Set<THREE.BufferGeometry>([...shared, puffGeo, beamGeo, blobGeo]);
   private back = new THREE.PerspectiveCamera(62, 2, 0.3, 120);
   /** Where the mirror is on the screen while a boulder is after you: left, top, width, height. */
   mirror: [number, number, number, number] | null = null;
@@ -81,6 +81,7 @@ export class Render {
     for (let i = 0; i < BITS; i++) { this.bits.setMatrixAt(i, this.o.matrix); this.bits.setColorAt(i, this.c.set('#fff')); this.bit.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0 }); } this.scene.add(this.bits);
     for (let i = 0; i < 16; i++) { const k = new Caps(), col = THEMES[i % 5].hot[i % 3]; k.cap(0, 0, 0, 9, 9, 6, col, i * 3 % PLAIN); const g = k.build(this.letters); g.children.forEach((m) => { m.castShadow = m.receiveShadow = false; }); this.giants.push(g); this.scene.add(g); }
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffe14a' })); this.scene.add(this.arrow);
+    const tr = trampoline(4.6, 4.6); this.mat = tr.mat; for (const m of [tr.frame, tr.mat]) { m.position.set(LOBBY.tramp.x, 0.35, -LOBBY.tramp.d); this.lobby.add(m); }
     this.room(); this.dress();
   }
 
@@ -126,6 +127,7 @@ export class Render {
         if (s.chase) for (const x of [-HALF - 0.4, HALF + 0.4]) for (let r = 0; r < rows; r++) c.cap(x, 1.1, -(b.d - b.l / 2 + (r + 0.5) * l), 0.8, l, 2.4, T.hot[(r + 1) % 3]);
       } else if (b.k === 'esc') { c.cap(b.x, b.y, -b.d, b.w, b.l, H, '#ff3d55'); c.label(b.x, b.y + 0.03, -b.d, 8, ESC, '#ffffff'); }
       else if (b.k === 'sink' || b.k === 'slide') { const k = new Caps(); key(k, 0, 0, 0, b.w, b.l, b.k === 'sink' ? '#ffb02e' : '#37c8ff'); const o = k.build(this.letters); o.position.set(b.x, b.y, -b.d); g.add(o); out.move.push({ b, o }); }
+      else if (b.k === 'tramp') { const q = trampoline(b.w, b.l); for (const m of [q.frame, q.mat]) { m.position.set(b.x, b.y, -b.d); g.add(m); } out.move.push({ b, o: q.mat }); }
       else if (b.w > 8) for (let i = 0; i < 4; i++) key(c, (i - 1.5) * (b.w / 4), b.y, -b.d, b.w / 4, b.l, tone()); // a thin row of keys
       else key(c, b.x, b.y, -b.d, b.w, b.l, tone());
     }
@@ -156,14 +158,16 @@ export class Render {
     for (const [n, b] of this.built) if (!want.includes(n)) { this.clear(b); this.built.delete(n); } forget();
     this.lobby.visible = d < 70; this.price.visible = !sim.save.has; this.second(keyboardOf(sim.save.best));
     for (const b of this.built.values()) {
-      for (const m of b.move) m.o.position.set(slideX(m.b, t), Math.max(-6, sim.top(m.b)), -m.b.d);
+      for (const m of b.move) m.o.position.set(slideX(m.b, t), Math.max(-6, sim.top(m.b) + stretch(m.b, t)), -m.b.d);
       b.s.crush.forEach((c, i) => { const w = crushWarn(c, t), y = crushY(c, t); b.crush[i].position.set(w ? Math.sin(t * 70) * 0.06 : 0, y, -c.d); ((b.warn[i] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = y < 4.9 ? 0.5 : w ? 0.35 + Math.sin(t * 30) * 0.2 : 0.12; });
       b.s.spin.forEach((p, i) => { b.spin[i].rotation.y = spinAngle(p, t); }); b.s.spikes.forEach((p, i) => { const u = spikeUp(p, t); b.spikes[i].position.y = -1.2 + u * 1.2; b.spikes[i].visible = u > 0; });
       b.s.caps.forEach((c, i) => { const o = b.caps[i]; o.visible = !c.got; o.rotation.y = this.t * 2.4 + i; o.position.y = c.y + Math.sin(this.t * 3 + i) * 0.12; });
     }
 
+    this.mat.position.y = sim.tramp.y + stretch(sim.tramp, t);
+
     // people
-    const me = this.mine!, mill = sim.onMill, jog = mill ? 9 : sim.moving; me.rig.root.visible = sim.out <= 0 && !(sim.safe > 0 && Math.floor(t * 12) % 2); this.place(me, dt, sim.x, sim.y, d, sim.face, jog, !sim.ground);
+    const me = this.mine!, mill = sim.onMill, jog = mill ? 9 : sim.moving; me.rig.root.visible = sim.out <= 0 && !(sim.safe > 0 && Math.floor(t * 12) % 2); this.place(me, dt, sim.x, sim.y, d, sim.face, jog, !sim.ground, sim.floor);
     me.trail.step(dt, this.t, sim.running ? (mill ? sim.save.max : sim.points) : 0, sim.x, sim.y, -d, me.x, -me.d, sim.face, sim.ground); me.x = sim.x; me.d = d;
     if (jog > 2 && sim.ground && sim.out <= 0 && (this.step += dt * Math.min(9, 3 + jog * 0.35)) > 1) { this.step = 0; this.onStep(); }
     const seen = new Set<number>();
@@ -183,7 +187,7 @@ export class Render {
     for (let i = 0; i < BITS; i++) { const b = this.bit[i]; if (b.life <= 0 && b.size === 0) continue; b.life -= dt; b.vy -= 16 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.life <= 0) b.size = 0; this.o.position.set(b.x, b.y, b.z); this.o.rotation.set(b.life * 5, b.life * 7, 0); this.o.scale.setScalar(b.size * Math.min(1, Math.max(0, b.life) * 3)); this.o.updateMatrix(); this.bits.setMatrixAt(i, this.o.matrix); } this.bits.instanceMatrix.needsUpdate = true;
 
     // the camera stays behind you; the faster you go, the wider it sees
-    const tall = Math.max(0, 1 - this.wide), q = Math.min(1, sim.moving / 130), y = Math.max(-0.5, sim.y) * 0.45; this.fov += (50 + tall * 16 + q * 26 - this.fov) * Math.min(1, dt * 4);
+    const tall = Math.max(0, 1 - this.wide), q = Math.min(1, sim.moving / 130), up = Math.max(-0.5, sim.y), want2 = up < 2 ? up * 0.45 : 0.9 + (up - 2) * 0.85, y = this.lift += (want2 - this.lift) * Math.min(1, dt * 10); this.fov += (50 + tall * 16 + q * 26 - this.fov) * Math.min(1, dt * 4);
     if (Math.abs(this.camera.fov - this.fov) > 0.05) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
     if (title) { const a = this.t * 0.1; this.v.set(Math.sin(a) * 9, 7.5 + tall * 3, 41 + tall * 9); this.look.set(0, 2.2, 10); } else { this.v.set(sim.x * 0.72, 5.6 + tall * 2.4 + y, -d + 9.4 + tall * 2.6); this.look.set(sim.x * 0.72, 0.9 + y, -d - 6.5); }
     if (this.snap || Math.abs(this.cam.z - this.v.z) > 60) this.cam.copy(this.v); else { const k = Math.min(1, dt * 9); this.cam.x += (this.v.x - this.cam.x) * k; this.cam.y += (this.v.y - this.cam.y) * k; this.cam.z = title ? this.cam.z + (this.v.z - this.cam.z) * k : this.v.z; } this.snap = false;
@@ -196,16 +200,18 @@ export class Render {
       R.setScissorTest(false); R.setViewport(0, 0, this.canvas.clientWidth, this.canvas.clientHeight);
     }
   }
-  private place(b: Body, dt: number, x: number, y: number, d: number, face: number, v: number, air: boolean) {
+  private place(b: Body, dt: number, x: number, y: number, d: number, face: number, v: number, air: boolean, floor = 0) {
     const r = b.rig.root; r.position.set(x, y, -d); let a = (face - r.rotation.y) % 6.2832; if (a > Math.PI) a -= 6.2832; if (a < -Math.PI) a += 6.2832; r.rotation.y += a * Math.min(1, dt * 14);
     animate(b.rig, this.t * (1 + Math.min(1.6, v / 22)), air ? 0 : v); b.rig.torso.rotation.x = Math.min(0.42, v * 0.022); if (air) { b.rig.arm[0].rotation.set(-2.5, 0, 0.35); b.rig.arm[1].rotation.set(-2.5, 0, -0.35); b.rig.leg[0].rotation.x = -0.7; b.rig.leg[1].rotation.x = 0.5; }
-    b.shadow.visible = y > 0.08 && r.visible; b.shadow.position.set(x, 0.07, -d); b.shadow.scale.setScalar(1.1);
+    b.shadow.visible = y > floor + 0.08 && floor > -9 && r.visible; b.shadow.position.set(x, floor + 0.07, -d); b.shadow.scale.setScalar(1.1);
   }
   dispose() {
     this.refresh(); if (this.mine) this.drop(this.mine); for (const b of this.friends.values()) this.drop(b); forget(0);
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh) { if (!this.shared.has(o.geometry)) o.geometry.dispose(); } }); this.sky.dispose(); this.lavaTex.dispose(); this.letters.map?.dispose(); this.letters.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss();
   }
 }
+/** How far a trampoline's mat is pushed down after somebody landed on it. */
+const stretch = (b: Block, t: number) => { const a = b.hit === undefined || b.k !== 'tramp' ? 9 : t - b.hit; return a < 0 || a > 0.9 ? 0 : -0.5 * Math.cos(a * 26) * Math.exp(-a * 6); };
 const GOLD = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#6a3c00' });
 /** 12,345 then 12.3K, 4.5M. */
 export function short(n: number): string {
