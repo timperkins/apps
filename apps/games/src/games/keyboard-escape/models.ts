@@ -95,8 +95,8 @@ export function desk() {
   for (let i = 0; i < 4; i++) g.add(box(0.14, 0.06, 1.2, '#3a3560', -1.2 + i * 0.8, 1.23, 0), box(0.5, 0.24, 0.26, ['#ff5f9e', '#ffd23f', '#47e0ff', '#7df08a'][i], -1.2 + i * 0.8, 1.33, 0.4 - i * 0.27, 0.06));
   return solid(g);
 }
-/** A floating keycap to pick up. */
-export function coin() { return solid(group(box(0.72, 0.34, 0.72, '#ffb21e', 0, 0, 0, 0.1), box(0.52, 0.2, 0.52, '#ffe98a', 0, 0.17, 0, 0.06)), false).geometry; }
+/** A gold coin to pick up, standing up. */
+export function coin() { return solid(group(part(new THREE.CylinderGeometry(0.46, 0.46, 0.16, 24), '#ffb21e', 0, 0, 0, Math.PI / 2), part(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 24), '#ffe98a', 0, 0, 0, Math.PI / 2), box(0.12, 0.34, 0.25, '#f09a10', 0, 0, 0, 0.03)), false).geometry; }
 /** A rough, round boulder, radius 1, with cracks and moss. */
 export function boulder() {
   const g = new THREE.IcosahedronGeometry(1, 3), p = g.getAttribute('position'), v = new THREE.Vector3(), c = new Float32Array(p.count * 3), col = new THREE.Color();

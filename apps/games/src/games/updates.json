@@ -4,6 +4,10 @@
   "updates": [
    {
     "d": "2027-01-01",
+    "t": "Keyboard Escape: stages give gold, and higher stages give more"
+   },
+   {
+    "d": "2027-01-01",
     "t": "Keyboard Escape, a new game"
    }
   ]

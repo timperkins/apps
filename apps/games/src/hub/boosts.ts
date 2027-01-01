@@ -53,7 +53,7 @@ export const BOOSTS: Record<string, Boost[]> = {
   'hamster-hurl': [...start('fuel', '⛽', 'Bonus rocket fuel', 'Four more seconds of rocket fuel in the next throw.', 15), ...cash('coins')],
   // games that keep going: right away
   'stack-siege': cash('gold'), tanks: cash('diamonds', '100 diamonds, right now.', '💎'), tanks2: cash('diamonds', '100 diamonds, right now.', '💎'),
-  'keyboard-escape': cash('keycaps', undefined, '⌨️'), 'bauk-bauk': cash(), 'bubble-brew': cash('coins'), 'catch-it': cash('coins', '150 coins, right now.'), citys: cash(), 'coin-flip': cash('pennies'),
+  'keyboard-escape': cash('gold', undefined, '🪙'), 'bauk-bauk': cash(), 'bubble-brew': cash('coins'), 'catch-it': cash('coins', '150 coins, right now.'), citys: cash(), 'coin-flip': cash('pennies'),
   lavalanche: cash('goo'), sweetotron: cash('candy', undefined, '🍬'), 'cookies-cookies': cash('cookies', undefined, '🍪'), starpoculeps: cash('stars', undefined, '⭐'),
   'haunted-house': cash('spooks', undefined, '👻'), slimepoculeps: cash('slime', undefined, '🟢'), hoardfire: cash('gold'),
   'diamond-mine': cash(), jarlings: cash('coins', '120 coins, right now.'), jobville: cash(), 'leviathan-lure': cash('coins'), 'miners-go': cash(), purrista: cash('coins'),

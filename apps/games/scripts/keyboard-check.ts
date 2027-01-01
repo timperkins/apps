@@ -59,7 +59,8 @@ const s = new Sim({ ...fresh(), has: true, start: true }); s.x = LOBBY.mill.x; s
 for (let i = 0; i < 600; i++) s.step(DT);
 ok('10 seconds on the treadmill: 10 speed and 1 sticky', Math.abs(s.save.max - 175) < 0.2 && Math.abs(s.save.sticky - 1) < 0.05);
 ok('a click gives half a second’s worth, +25% more with the upgrade', s.click() === 0.5 && (s.save.click = 1, s.click() === 0.625) && perClick(s.save) === 0.625);
-const p = fresh(); p.caps = 1e5; ok('upgrades need a treadmill', !buy(p, 'rate') && buy(p, 'mill') && !buy(p, 'mill')); const m = mostOf(p, 'rate'); ok(`100,000 keycaps buy +${m} a second`, m > 100 && costOf(p, 'rate', m) <= p.caps && costOf(p, 'rate', m + 1) > p.caps && buy(p, 'rate', m) && p.caps >= 0 && p.rate === m + 1);
+const p = fresh(); p.caps = 1e5; ok('upgrades need a treadmill', !buy(p, 'rate') && buy(p, 'mill') && !buy(p, 'mill')); const m = mostOf(p, 'rate'); ok(`100,000 gold buy +${m} a second`, m > 100 && costOf(p, 'rate', m) <= p.caps && costOf(p, 'rate', m + 1) > p.caps && buy(p, 'rate', m) && p.caps >= 0 && p.rate === m + 1);
+ok('a higher stage always gives more gold', Array.from({ length: 300 }, (_, i) => stagePay(i + 2) > stagePay(i + 1)).every(Boolean)); ok('keycaps from before are still there as gold', clean({ caps: 77 }).caps === 77);
 let t = 0, n = 0; while (t < 25) t += stagePay(++n); ok(`the treadmill takes ${n} stages`, n <= 4);
 ok('sticky points stop you sooner', slip(0) > slip(20) * 1.3 && slip(1e9) > 0);
 ok('custom speeds stay under the top speed', under(500, 165) === 164 && under(-4, 165) === 10);

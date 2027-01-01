@@ -6,7 +6,7 @@ import { settings } from '../../hub/mods/state';
 import { animate, nameTag, type Rig } from '../zombie-invasion/models';
 import { mover } from '../squeeze-street/models';
 import { arch, boulder, Caps, coin, desk, ESC, forget, groundWord, letterPicture, PLAIN, shared, shop, signWord, spikes, spinner, treadmill } from './models';
-import { LASER, LOBBY, needFor, RUN0, TREADMILL, type Sim } from './sim';
+import { LASER, LOBBY, needFor, RUN0, stagePay, TREADMILL, type Sim } from './sim';
 import { crushWarn, crushY, HALF, keyboardOf, LAVA, PER, seeded, slideX, spikeUp, spinAngle, type Block, type Stage } from './world';
 
 export interface Friend { id: number; name: string; color: string; char: Character; x: number; y: number; d: number; f: number; v: number; p: number; g: number }
@@ -93,7 +93,7 @@ export class Render {
     at(this.mill.all, L.mill.x, 0, L.mill.d); at(signWord('TREADMILL', 5.4), L.mill.x, 4.2, L.mill.d + 2.8);
     at(shop(), L.shop.x, 0, L.shop.d + 2.6); at(signWord('SHOP', 3.6), L.shop.x, 4.8, L.shop.d + 2.4); at(desk(), L.speeds.x, 0, L.speeds.d + 2.2); at(signWord('MY SPEEDS', 4.6), L.speeds.x, 2.9, L.speeds.d + 2.2);
     for (const p of [L.shop, L.speeds]) { const ring = new THREE.Mesh(new THREE.RingGeometry(p.r - 0.3, p.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.9 })); at(ring, p.x, 0.04, p.d); }
-    const tag = signWord(`🔒 ${TREADMILL} keycaps\nbuy it in the shop`, 4.4, '#ffe14a'); this.price.add(tag); at(this.price, L.mill.x, 1.2, L.mill.d - 0.5); at(this.again, L.again.x, 0, L.again.d);
+    const tag = signWord(`🔒 ${TREADMILL} gold\nbuy it in the shop`, 4.4, '#ffe14a'); this.price.add(tag); at(this.price, L.mill.x, 1.2, L.mill.d - 0.5); at(this.again, L.again.x, 0, L.again.d);
     this.scene.add(this.lobby);
   }
   /** The second arch goes to the keyboard you got to. */
@@ -119,7 +119,7 @@ export class Render {
     const T = THEMES[(keyboardOf(s.n) - 1) % THEMES.length], c = new Caps(), g = new THREE.Group(), rnd = seeded(31, s.n), out: Built = { s, g, move: [], crush: [], warn: [], spin: [], spikes: [], caps: [] };
     const any = () => Math.floor(rnd() * PLAIN), tone = () => (rnd() < 0.13 ? T.hot[Math.floor(rnd() * 3)] : T.keys[Math.floor(rnd() * 3)]), key = (k: Caps, x: number, y: number, z: number, w: number, l: number, color: string) => k.cap(x, y, z, w, l, H, color, any(), T.keys.includes(color) ? T.ink : '#ffffff');
     for (const b of s.blocks) {
-      if (b.k === 'space') { c.cap(b.x, b.y, -b.d, b.w, b.l, H, T.hot[s.n % 3]); const w = groundWord(`STAGE ${s.n}`, 6.2); w.position.set(0, 0.03, -(s.d0 + 2)); g.add(w); }
+      if (b.k === 'space') { c.cap(b.x, b.y, -b.d, b.w, b.l, H, T.hot[s.n % 3]); const w = groundWord(`STAGE ${s.n}  +${short(stagePay(s.n))}🪙`, 7.8); w.position.set(0, 0.03, -(s.d0 + 2)); g.add(w); }
       else if (b.k === 'floor') {
         // three lanes, like the drawing, of keys in different sizes
         const rows = Math.round(b.l / 4), l = b.l / rows; for (let r = 0; r < rows; r++) for (const x of [-4, 0, 4]) { const z = -(b.d - b.l / 2 + (r + 0.5) * l), lane = s.chase ? T.hot[(x / 4 + 1 + s.n) % 3] : tone(); if (s.chase) c.cap(x, 0, z, 4, l, H, r % 2 ? lane : T.keys[0]); else if (rnd() < 0.4) { key(c, x - 1, 0, z, 2, l, lane); key(c, x + 1, 0, z, 2, l, tone()); } else key(c, x, 0, z, 4, l, lane); }
@@ -131,7 +131,7 @@ export class Render {
     }
     g.add(c.build(this.letters));
     for (const w of s.words) { const m = groundWord(w.text, w.w, '#ffe14a', '#a3123c'); m.position.set(w.x, 0.045, -w.d); g.add(m); }
-    if (s.chase) { const q = needFor(s.n, sim.boost.slow), m = groundWord(`🪨 needs about ${short(q)} speed`, 9, '#ffffff', q > sim.save.max ? '#b3122f' : '#1e7a4a'); m.position.set(0, 0.04, -(s.d0 + 5)); g.add(m); }
+    if (s.chase) { const q = needFor(s.n, sim.boost.slow), m = groundWord(`🪨 needs about ${short(q)} speed`, 7.8, '#ffffff', q > sim.save.max ? '#b3122f' : '#1e7a4a'); m.position.set(0, 0.04, -(s.d0 + 5)); g.add(m); }
     if (s.n % PER === 0) { const a = arch(10.8, [...T.hot, '#ff3d55']); a.position.z = -(s.chase!.to + 3.2); const w = signWord('PRESS ESC!', 7, '#ffe14a', '#a3123c'); w.position.set(0, 5.9, a.position.z + 0.9); g.add(a, w); }
     for (const k of s.crush) { const q = new Caps(); for (let i = 0; i < 3; i++) q.cap((i - 1) * 4, 2.6, 0, 4, k.l, 2.6, '#ff5263', any()); const o = q.build(this.letters); o.position.z = -k.d; g.add(o); out.crush.push(o); const w = new THREE.Mesh(new THREE.PlaneGeometry(11.8, k.l).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff2038', transparent: true, opacity: 0.3, depthWrite: false })); w.position.set(0, 0.05, -k.d); g.add(w); out.warn.push(w); }
     for (const p of s.spin) { const o = spinner(p.r); o.position.z = -p.d; g.add(o); out.spin.push(o); }

@@ -41,7 +41,8 @@ export function buy(s: Save, w: Ware, n = 1): boolean {
   s.caps -= cost; if (w === 'mill') s.has = true; else if (w === 'rate') s.rate += n; else if (w === 'click') s.click += n; else s.start = true; return true;
 }
 export const perClick = (s: Save) => s.rate * 0.5 * (1 + 0.25 * s.click);
-export const stagePay = (n: number) => 4 + 2 * n;
+/** Gold for a stage. Tim: "getting levels gives gold, higher levels = more gold". (The save still calls the money `caps`, from when it was keycaps.) */
+export const stagePay = (n: number) => 5 * n;
 export const escapePay = (kb: number) => 60 * kb;
 
 export const LOBBY = { back: -46, half: 14, mill: { x: -6.5, d: -22, w: 3.2, l: 5.4 }, shop: { x: 6.5, d: -22, r: 2.3 }, speeds: { x: 9, d: -10, r: 2.1 }, again: { x: -9.6, d: -3, w: 5 }, spawn: { x: 0, d: -38 } };
