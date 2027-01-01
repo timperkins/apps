@@ -143,6 +143,7 @@
 .ri.touch .ri-tzoom { right: 176px; bottom: 98px; } .ri.touch .ri-trel { right: 112px; bottom: 98px; } .ri.touch .ri-tuse { right: 112px; bottom: 164px; } .ri.touch .ri-tjump { right: 32px; bottom: 188px; }
 .ri.touch .ri-touch button:not(.ri-tatk) { width: 52px; height: 52px; } .ri.touch .ri-hint { white-space: normal; width: 44vw; text-align: center; font-size: 12px; }
 
+.ri-life.healing .hp svg { animation: ri-healing 1s ease-in-out infinite; } @keyframes ri-healing { 50% { transform: scale(1.18); filter: drop-shadow(0 0 7px #5dff8a) brightness(1.25); } }
 /* building: the bar over the slots */
 .ri-build { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 98px); transform: translateX(-50%); display: flex; gap: 6px; align-items: center; }
 .ri-build button { position: relative; width: 48px; height: 44px; padding: 0; border: 2px solid rgba(255,255,255,.22); border-radius: 11px; background: rgba(10, 12, 16, .66); color: #fff; font-size: 20px; touch-action: none; }
@@ -152,6 +153,8 @@
 .ri-build button svg { display: block; margin: auto; width: 26px; height: 26px; }
 .ri-hint { bottom: 172px; } .ri-bag .ri-build { display: none; }
 .ri.touch .ri-build { left: 12px; top: 43%; bottom: auto; transform: translateY(-50%); flex-direction: column; gap: 5px; } .ri.touch .ri-build button { width: 44px; height: 38px; } .ri.touch .ri-build button b { display: none; } .ri.touch .ri-build span { order: -1; padding: 5px 7px; font-size: 12px; } .ri.touch .ri-hint { bottom: 118px; }
+/* a phone on its side is too short for one column: two, under the health bars */
+@media (max-height: 480px) { .ri.touch .ri-build { display: grid; grid-template-columns: 44px 44px; left: 42px; top: 76px; transform: none; } .ri.touch .ri-build span { grid-column: 1 / -1; justify-self: start; } }
 .ri.touch .ri-tlow { right: 176px; bottom: 162px; }
 /* Phones: nothing covers anything else, and nothing is off the screen. */
 @media (max-width: 760px) {

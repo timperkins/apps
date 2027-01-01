@@ -141,6 +141,14 @@ export function buildPiece(k: number, d: number, m: number): Geo {
   if (geo) return geo;
   const out: Geo[] = [];
   if (k === KIND.wall || k === KIND.floor) out.push(...boards(k, d, m));
+  else if (k === KIND.base) {
+    // a low wooden step with a post, and a big green cross on top
+    const c = TILE / 2, GREEN = '#3fd06a', WHITE = '#ffffff';
+    out.push(bx(2.4, 0.9, 2.4, c, -0.35, c, FRAME));
+    for (let i = 0; i < 4; i++) out.push(bx(0.53, 0.06, 2.2, c - 0.825 + i * 0.55, 0.12, c, PLANKS[i]));
+    out.push(bx(0.8, 0.85, 0.8, c, 0.575, c, PLANKS[0]), bx(0.92, 0.12, 0.92, c, 0.2, c, FRAME), bx(0.92, 0.14, 0.92, c, 1.03, c, FRAME));
+    out.push(bx(0.36, 1.06, 0.36, c, 1.72, c, WHITE), bx(1.06, 0.36, 0.36, c, 1.72, c, WHITE), bx(0.24, 0.94, 0.44, c, 1.72, c, GREEN), bx(0.94, 0.24, 0.44, c, 1.72, c, GREEN));
+  }
   else for (const p of partsOf({ k, ix: 0, iz: 0, d, y: 0 }, m)) {
     const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2, c = p.cell;
     if (k === KIND.ramp) {

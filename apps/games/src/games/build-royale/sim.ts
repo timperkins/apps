@@ -1,11 +1,11 @@
 // Build Royale's rules: a battle royale with building. Everyone starts on a surfboard, a huge wave throws
 // them over one big island, they float down, find weapons, and the last one standing wins while a tsunami closes in.
-// Walls, floors, ramps and cones cost planks, which the pickaxe knocks out of trees, rocks and other things (builds.ts).
+// Walls, floors, ramps, cones and healing bases cost planks, which the pickaxe knocks out of trees, rocks and other things (builds.ts).
 //
 // Five slots hold weapons, throwables and healing. Guns have a magazine; reloading takes from one shared ammo pool
 // counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
-import { COST, FULL, KIND, MATS_MAX, MATS_START, MAX_PIECES, REACH, TILE, WALL_H, aim, type Piece, type Spec } from './builds';
+import { BASE_HEAL, FULL, KIND, MATS_MAX, MATS_START, MAX_PIECES, REACH, TILE, WALL_H, aim, costOf, inBase, type Piece, type Spec } from './builds';
 import { GLIDE_AT, FLING_UP, LOW, LOW_H, MODE, PLAYER_H, SKY_LOW, SKY_TOP, chute, fall, island, isLow, step, surfOff, surfer, type Body, type Surf, type World } from './world';
 
 export const MAX_PLAYERS = 12;
@@ -940,15 +940,15 @@ export class Host {
   /** Puts up a piece if it's close, paid for, free and has something to stand on. */
   build(p: P, s: Spec): boolean {
     const wd = this.world, b = wd.builds;
-    if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot || p.mats < COST || b.all.size >= MAX_PIECES) return false;
-    if (![s.k, s.ix, s.iz, s.d].every(Number.isInteger) || !Number.isFinite(s.y) || s.k < 0 || s.k > 3 || s.d < 0 || s.d > 3) return false;
+    if (p.dead || this.phase !== 'fight' || p.mode !== MODE.foot || p.mats < costOf(s.k) || b.all.size >= MAX_PIECES) return false;
+    if (![s.k, s.ix, s.iz, s.d].every(Number.isInteger) || !Number.isFinite(s.y) || s.k < 0 || s.k > KIND.base || s.d < 0 || s.d > 3) return false;
     s.y = Math.round(s.y * 100) / 100;
     if (s.k === KIND.wall) s.d &= 1; else if (s.k !== KIND.ramp) s.d = 0;
     const x = s.ix * TILE + (s.k === KIND.wall && s.d ? 0 : TILE / 2), z = s.iz * TILE + (s.k === KIND.wall && !s.d ? 0 : TILE / 2);
     if (Math.hypot(x - p.x, z - p.z) > REACH || Math.abs(s.y - p.y) > WALL_H * 2.2 || x * x + z * z > wd.edge * wd.edge || b.taken(s)) return false;
     const ground = grounded(wd, s);
     if (!ground && !b.neighbours(s).length) return false;
-    p.mats -= COST;
+    p.mats -= costOf(s.k);
     p.busyKind = '';
     this.dirtyMe.add(p.id);
     const id = this.nextPiece++;
@@ -961,12 +961,17 @@ export class Host {
   /** Cuts squares out of your own wall, floor or cone, or turns your ramp. */
   edit(p: P, id: number, m: number) {
     const b = this.world.builds, q = b.all.get(id);
-    if (!q || q.owner !== p.id || p.dead || this.phase !== 'fight' || !Number.isInteger(m)) return;
+    if (!q || q.k === KIND.base || q.owner !== p.id || p.dead || this.phase !== 'fight' || !Number.isInteger(m)) return;
     if (Math.hypot((q.ix + 0.5) * TILE - p.x, (q.iz + 0.5) * TILE - p.z) > REACH + 3) return;
     if (q.k === KIND.ramp) { if (m < 0 || m > 3) return; b.put(id, { ...q, d: m }, 0, q.hp, q.owner, q.ground); }
     else { if (m < 0 || m >= FULL(q.k)) return; b.put(id, q, m, q.hp, q.owner, q.ground); } // at least one square has to stay
     this.newPieces.add(id);
     this.fx({ k: 'edit', x: p.x, y: p.y + 1, z: p.z, c: p.id });
+  }
+
+  /** Is someone close to a healing base of their own or a teammate's? */
+  private atBase(p: P, bases: Piece[]) {
+    return bases.some((b) => { const by = this.players.get(b.owner); return !!by && (by === p || mates(by, p)) && inBase(b, p.x, p.y, p.z); });
   }
 
   damage(q: Piece, n: number, x: number, y: number, z: number) {
@@ -1121,6 +1126,7 @@ export class Host {
         this.pop([best, second, this.one('juice', 2, 2), this.one('medkit'), 'ammo', 'ammo'], d.x, d.y, d.z, 0, Math.PI / 3);
       }
       this.drops = this.drops.filter((d) => t < d.at);
+      const bases = [...this.world.builds.all.values()].filter((b) => b.k === KIND.base);
       for (const p of this.players.values()) {
         if (p.dead) continue;
         if (p.mode === MODE.surf) {
@@ -1142,7 +1148,7 @@ export class Host {
           // water goes straight through shields
           p.hp -= RINGS[ring.i][3] * dt * (maxHp(p.team) / HP_MAX); // nobody can win by hiding in it
           if (p.hp <= 0) { p.hp = 0.01; this.hurt(p, 1, null, null, false, '🌊 tsunami'); }
-        }
+        } else if (p.hp < maxHp(p.team) && this.atBase(p, bases)) p.hp = Math.min(maxHp(p.team), p.hp + BASE_HEAL * dt); // not in the water, and two bases are no faster than one
       }
       this.projTick(dt);
       this.reviveTick(t);

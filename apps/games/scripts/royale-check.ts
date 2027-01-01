@@ -102,7 +102,7 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   const { KIND, WALL_H, TILE, aim, gridAt, cellAt, swipe } = await import('../src/games/build-royale/builds');
   const { step } = await import('../src/games/build-royale/world');
   const h = new Host();
-  h.fill = 2;
+  h.fill = 3;
   const id = h.join('Builder');
   const run = (s: number) => { for (let i = 0; i < s * 30; i++) { fake += 1000 / 30; h.tick(1 / 30); } };
   run(10);
@@ -173,6 +173,29 @@ for (let r = 0; r < Number(process.env.ROUNDS ?? 4); r++) {
   p.mats = 50; at(sx, g0, sz + 0.8); put(KIND.wall); let swings = 0;
   while (b.all.size && swings < 9) { run(0.6); swings++; h.handle(id, { t: 'atk', slot: 5, ox: p.x, oy: p.y + 1.4, oz: p.z, dx: 0, dy: 0, dz: 1 }); }
   check(swings === 3, `a wall takes ${swings} pickaxe swings`);
+  // the healing base
+  {
+    b.clear(); p.mats = 49; at(sx, g0, sz);
+    check(!put(KIND.base), 'a healing base needs 50 planks'); p.mats = 60;
+    const base = put(KIND.base)!, [q, foe] = [...h.players.values()].filter((x) => x.bot);
+    check(base && p.mats === 10, 'B puts one up for 50');
+    const c = { x: base.ix * TILE + 2, z: base.iz * TILE + 2 }, by = (x: number, y = g0) => { at(c.x + x, y, c.z); };
+    const mate = (x: number, team: number) => { q.team = team; q.hp = 50; q.x = q.body.x = q.ai!.gx = c.x + x; q.z = q.body.z = q.ai!.gz = c.z + 1; q.y = q.body.y = g0; };
+    // no water, and nobody fights
+    for (let i = 2; i < h.tsunami.length; i += 8) { h.tsunami[i + 2] = h.tsunami[i + 5] = 999; }
+    p.shield = 0; p.hp = 50; by(2); mate(3, 0); run(5); check(Math.abs(p.hp - 60) < 0.5 && p.shield === 0, `it slowly heals you (${(p.hp - 50).toFixed(0)} health in 5s)`);
+    check(q.hp === 50, 'but not someone who isn’t on your team');
+    p.team = TEAM.nine; foe.team = TEAM.boss; mate(3, TEAM.nine); run(5); check(Math.abs(q.hp - 60) < 0.5, 'teammates get healed too');
+    p.hp = 50; by(9); run(2); check(p.hp === 50, 'outside its circle nothing happens');
+    p.hp = 99.5; by(2); run(2); check(p.hp === 100, 'and it stops at full health');
+    h.handle(id, { t: 'edit', id: base.id, m: 1 }); check(b.all.get(base.id)!.m === 0, 'you can’t cut holes in it');
+    p.hp = 50; for (let i = 2; i < h.tsunami.length; i += 8) h.tsunami[i + 2] = h.tsunami[i + 5] = 0.1;
+    run(1); check(p.hp < 50, 'it doesn’t work in the tsunami');
+    for (let i = 2; i < h.tsunami.length; i += 8) h.tsunami[i + 2] = h.tsunami[i + 5] = 999;
+    p.hp = 50; h.damage(b.all.get(base.id)!, 999, 0, 0, 0); run(1); check(!b.all.size && p.hp === 50, 'once it’s broken it stops healing');
+    p.mats = 60; at(sx, g0, sz); put(KIND.floor); const f = [...b.all.values()][0], on = put(KIND.base)!; check(on && f && on.y === f.y, 'it can stand on a floor');
+    p.team = q.team = foe.team = 0; q.x = q.body.x = 90; q.z = q.body.z = 90;
+  }
   h.newRound(); check(b.all.size === 0, 'a new round clears everything built');
 }
 // The start: everyone surfs side by side, the wave throws them all up, and Space drops or opens the parachute.

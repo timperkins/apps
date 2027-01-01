@@ -204,6 +204,7 @@ export const RULES: Record<string, GameRules> = {
       'You land with **nothing**. Walk over things to pick them up and open the glowing **chests** (E) for better ones.',
       'You have **5 slots**. Press **1, 2, 3, 4 or 5** to switch to one, or press **Tab** and **click** it. Drag one slot onto another to swap them, or drag it out to **drop** it.',
       '🧱 **Z, X, C and V** build a wall, floor, ramp or cone for 10 🪵 planks. Get planks by hitting things with your **pickaxe** (G).',
+      '💚 **B** builds a **healing base** for 50 🪵 planks. You and your teammates slowly get health back while you stay inside its green circle. Anyone can break it, and it doesn\'t work in the water.',
       '✏️ Press **F** on something you built and swipe squares to cut out doors and windows. It finishes when you let go; you can turn that off in ☰.',
       'Colors show how good something is: gray, 🟢 green, 🔵 blue, 🟣 purple, then 🟠 **orange** is the best.',
       'There are guns, shotguns, snipers, a **minigun**, **laser**, **freeze ray**, crossbow, flamethrower, **rockets**, bouncing bombs, a sword and a **Bonk Hammer**. They all use the same 📦 **ammo**, and guns need to **reload** (R).',

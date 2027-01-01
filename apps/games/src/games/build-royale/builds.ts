@@ -1,4 +1,4 @@
-// What people build in Build Royale: walls, floors, ramps and cones on a 4 m grid, the holes edited into them, and
+// What people build in Build Royale: walls, floors, ramps, cones and healing bases on a 4 m grid, the holes edited into them, and
 // what falls down when its support goes. No DOM here: the host owns the pieces and every screen keeps a copy.
 //
 // The grid is fixed sideways, but not up and down: the first piece of a build sits on the ground where you stand, and
@@ -6,11 +6,18 @@
 // walk on, bump into and shoot.
 
 export const TILE = 4, WALL_H = 3.2, CONE_H = 1.6, THICK = 0.2;
-export const KIND = { wall: 0, floor: 1, ramp: 2, cone: 3 } as const;
+export const KIND = { wall: 0, floor: 1, ramp: 2, cone: 3, base: 4 } as const;
 export const PIECES = [
   { name: 'Wall', icon: '🧱', key: 'Z' }, { name: 'Floor', icon: '⬜', key: 'X' }, { name: 'Ramp', icon: '📐', key: 'C' }, { name: 'Cone', icon: '🔺', key: 'V' },
+  { name: 'Healing base', icon: '💚', key: 'B' },
 ];
 export const COST = 10, MATS_START = 100, MATS_MAX = 500, PIECE_HP = 150, MAX_PIECES = 900;
+/** A healing base (Tim's idea) costs more, and slowly heals whoever built it and their team: this far around it, this much health a second. */
+export const BASE_COST = 50, BASE_RANGE = 8, BASE_HEAL = 2;
+export const costOf = (k: number) => (k === KIND.base ? BASE_COST : COST);
+/** The middle of a piece's tile, and whether someone at (x, y, z) is close enough to a healing base. */
+export const baseAt = (s: Spec) => ({ x: (s.ix + 0.5) * TILE, y: s.y, z: (s.iz + 0.5) * TILE });
+export const inBase = (s: Spec, x: number, y: number, z: number) => { const c = baseAt(s); return Math.hypot(c.x - x, c.z - z) < BASE_RANGE && Math.abs(c.y - y) < 5; };
 /** How far away you can build and edit. */
 export const REACH = 9;
 
@@ -36,6 +43,10 @@ export function partsOf(s: Spec, m = 0): Part[] {
       const i = c % 3, j = Math.floor(c / 3), a0 = i * w - (i === 0 ? 0.001 : 0), a1 = (i + 1) * w;
       out.push(s.d === 0 ? { x0: x + a0, x1: x + a1, z0: z - h, z1: z + h, y0: y + j * t, y1: y + (j + 1) * t, thick: 0, cell: c } : { x0: x - h, x1: x + h, z0: z + a0, z1: z + a1, y0: y + j * t, y1: y + (j + 1) * t, thick: 0, cell: c });
     }
+  } else if (s.k === KIND.base) {
+    // a low step with a post on it, deep enough that there's no gap under it on a slope
+    const c = TILE / 2;
+    for (const [r, y0, y1, cell] of [[1.2, -0.8, 0.15, 0], [0.4, 0.15, 1.1, 1]]) out.push({ x0: x + c - r, x1: x + c + r, z0: z + c - r, z1: z + c + r, y0: y + y0, y1: y + y1, thick: 0, cell });
   } else if (s.k === KIND.ramp) {
     const g = WALL_H / TILE, [dx, dz] = DIRS[s.d];
     const a = dx + dz > 0 ? y - g * (dx ? x : z) : y + g * ((dx ? x : z) + TILE);
@@ -185,7 +196,7 @@ export class Builds {
   private touch(a: Spec, b: Spec) {
     const box = (s: Spec) => {
       const x = s.ix * TILE, z = s.iz * TILE, w = s.k === KIND.wall;
-      return [x, w && s.d === 1 ? x : x + TILE, z, w && s.d === 0 ? z : z + TILE, s.y, s.y + (s.k === KIND.floor || s.k === KIND.cone ? 0 : WALL_H)];
+      return [x, w && s.d === 1 ? x : x + TILE, z, w && s.d === 0 ? z : z + TILE, s.y, s.y + (s.k === KIND.floor || s.k === KIND.cone || s.k === KIND.base ? 0 : WALL_H)];
     };
     const p = box(a), q = box(b), e = 0.12;
     // sharing just one corner post doesn't count
@@ -203,6 +214,7 @@ export class Builds {
   lineUp(ix: number, iz: number, y: number): number | null {
     let best: number | null = null, bd = Infinity;
     for (let i = ix - 1; i <= ix + 1; i++) for (let j = iz - 1; j <= iz + 1; j++) for (const p of this.grid.get(tileKey(i, j)) ?? NONE) {
+      if (p.k === KIND.base) continue; // it sits on the ground, not on the grid
       const d = Math.abs(p.ix - ix) + Math.abs(p.iz - iz) + Math.abs(p.y - y) / WALL_H;
       if (d < bd && Math.abs(p.y - y) < WALL_H * 2.5) { bd = d; best = p.y; }
     }
@@ -232,6 +244,12 @@ export function aim(b: Builds, k: number, x: number, y: number, z: number, yaw: 
     if (dx > 0) s.ix++;
     if (dz > 0) s.iz++;
     return s;
+  }
+  if (k === KIND.base) {
+    // on the floor that's there, or on the ground
+    const [ix, iz] = pitch < -0.75 ? [tx, tz] : ahead(3), c = (v: number) => (v + 0.5) * TILE;
+    const floor = b.near(c(ix), c(iz)).find((p) => p.k === KIND.floor && p.ix === ix && p.iz === iz && Math.abs(p.y - y) < 1.6);
+    return { k, ix, iz, d: 0, y: Math.round((floor?.y ?? (y - g < 1.6 ? ground(c(ix), c(iz)) : y)) * 100) / 100 };
   }
   // standing on a ramp: the next piece carries on from its top (or its bottom, going down)
   const on = b.near(x, z).find((p) => p.k === KIND.ramp && p.ix === tx && p.iz === tz && Math.abs(topOf(p.parts[0], x, z) - y) < 0.9);
