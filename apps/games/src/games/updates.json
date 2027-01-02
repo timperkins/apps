@@ -3,6 +3,10 @@
   "out": "2027-01-01",
   "updates": [
    {
+    "d": "2027-01-02",
+    "t": "Keyboard Escape: no top, jump as high as you have trained"
+   },
+   {
     "d": "2027-01-01",
     "t": "Keyboard Escape: train your jump on the trampoline"
    },

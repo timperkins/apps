@@ -57,8 +57,8 @@ export type Cause = 'lava' | 'boulder' | 'crush' | 'spin' | 'spike';
 export type Ev =
   | { k: 'jump' } | { k: 'land' } | { k: 'boing'; n: number; timed: boolean } | { k: 'cap'; n: number } | { k: 'stage'; n: number; pay: number } | { k: 'esc'; kb: number; pay: number } | { k: 'out'; by: Cause; x: number; y: number; d: number }
   | { k: 'back' } | { k: 'saved' } | { k: 'chase' } | { k: 'away' } | { k: 'start'; kb: number } | { k: 'home'; stages: number; caps: number; esc: number } | { k: 'mill'; on: boolean } | { k: 'pad'; on: 'shop' | 'speeds' | '' } | { k: 'slam'; d: number };
-/** How high a full jump goes, in meters: 10 times the points is twice as high, up to 60 m (that's 4 seconds in the air). */
-export const jumpHeight = (p: number) => Math.min(60, (JUMP * JUMP) / (2 * GRAVITY) * (Math.max(JUMP0, p) / JUMP0) ** 0.3);
+/** How high a full jump goes, in meters: 10 times the points is twice as high, and there's no limit. */
+export const jumpHeight = (p: number) => (JUMP * JUMP) / (2 * GRAVITY) * (Math.max(JUMP0, p) / JUMP0) ** 0.3;
 const GRAVITY = 27, JUMP = 10.2, /** A trampoline: about 3 times as high as a jump, and higher still if you press jump as you land. */ BOING = 17, BOING2 = 20, G = 0.45;
 
 export class Sim {
@@ -165,8 +165,8 @@ export class Sim {
     if (this.want > 0 && b?.k !== 'tramp' && (this.ground || (this.air < 0.12 && this.vy <= 0))) { this.up(JUMP, this.hold ? this.full : 0); this.events.push({ k: 'jump' }); }
     this.floor = top;
     if (b?.k === 'tramp' && this.ground) {
-      // the one in the training room always bounces the same, so training keeps its rhythm. On the course, hold jump to use everything you trained.
-      const room = b === TRAMP, timed = this.t - this.pressed < 0.28; b.hit = this.t; this.up(timed ? BOING2 : BOING, room ? 0 : this.hold ? this.full * 1.15 : 0); this.pressed = -9;
+      // hold jump to use everything you trained; if you don't, it always bounces the same, so training keeps its rhythm
+      const room = b === TRAMP, timed = this.t - this.pressed < 0.28; b.hit = this.t; this.up(timed ? BOING2 : BOING, this.hold ? this.full * 1.15 : 0); this.pressed = -9;
       const n = room ? perBounce(this.save, timed) * this.boost.train : 0; this.save.jump += n; this.events.push({ k: 'boing', n, timed });
     }
     if (b?.k === 'sink' && this.ground && b.hit === undefined) b.hit = this.t;
