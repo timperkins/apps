@@ -500,7 +500,7 @@ const game: GameModule = {
       if (key === lobbyKey) return;
       lobbyKey = key;
       lobbyEl.innerHTML = `<div class="etr-card etr-lobbycard">
-        <div class="etr-players">${ids.map((id) => `<span style="--c:${look(id).color}">${esc(look(id).name)}${look(id).bot ? ' 🤖' : ''}${id === myId ? ' (you)' : ''}</span>`).join('')}</div>
+        <div class="etr-players">${ids.map((id) => `<span style="--c:${look(id).color}">${esc(look(id).name)}${id === myId ? ' (you)' : ''}</span>`).join('')}</div>
         ${host ? `<div class="etr-set"><span>Helper bots 🤖</span><button data-a="bot-">−</button><b>${bots}</b><button data-a="bot+">+</button></div>
         <h3>Pick a level</h3>
         <div class="etr-levels">${LEVELS.map((l, i) => `<button data-a="level" data-i="${i}" class="${done.has(i) ? 'done' : ''}"><span class="n">${i + 1}</span><b>${esc(l.name)}</b><small>${esc(l.place)}${done.has(i) ? ' · ✓ escaped' : ''}</small></button>`).join('')}</div>`

@@ -821,7 +821,7 @@ const game: GameModule = {
         ctx.textAlign = 'left';
         ctx.globalAlpha = popped ? 0.55 : 1;
         ctx.fillStyle = p.id === myId ? '#ffd84a' : '#fff';
-        const name = `${r?.bot ? '🤖 ' : ''}${r?.name ?? '…'}${p.id === myId ? ' (you)' : ''}`;
+        const name = `${r?.name ?? '…'}${p.id === myId ? ' (you)' : ''}`;
         ctx.fillText(`${r ? ABILITIES[r.ability].icon : ''} ${name}`, 12, y);
         if (popped) ctx.fillText(p.flags & 32 ? '⏳' : '🍿', 184, y);
         else for (let h = 0; h < 2; h++) drawHeart(190 + h * 16, y, clamp((p.hp - h * 2) / 2, 0, 1), 0.5);

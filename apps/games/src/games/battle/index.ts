@@ -471,7 +471,7 @@ const game: GameModule = {
     function drawTeam() {
       const out = new Set<number>();
       for (let i = 0; i < others.length; i += PS) if (others[i + 9]) out.add(others[i]);
-      const html = [...roster].map(([id, r]) => `<div class="${out.has(id) ? 'dead' : ''}">${id === 0 ? '👑' : r.bot ? '🤖' : '👤'} ${esc(r.name.replace(' 🤖', ''))}${id === myId ? ' (you)' : ''}</div>`).join('')
+      const html = [...roster].map(([id, r]) => `<div class="${out.has(id) ? 'dead' : ''}">${id === 0 ? '👑' : '👤'} ${esc(r.name)}${id === myId ? ' (you)' : ''}</div>`).join('')
         + (code ? `<div class="bt-code-tag">${host ? 'Hosting' : 'Code'} ${esc(code)}</div>` : host ? '<div class="bt-code-tag">Offline</div>' : '');
       if (teamEl.innerHTML !== html) teamEl.innerHTML = html;
     }

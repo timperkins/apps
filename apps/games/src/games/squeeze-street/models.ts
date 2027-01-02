@@ -56,6 +56,10 @@ const isJoint = (o: THREE.Object3D) => /^(hips|torso|head|jaw|(arm|elbow|hand|le
 export function mover(c: Character, extra?: (r: Rig) => void): Rig {
   const rig = chibify(buildPerson(c));
   extra?.(rig);
+  return onePiece(rig);
+}
+/** Turns everything on each joint into one painted mesh, about 13 for a whole person. */
+export function onePiece(rig: Rig): Rig {
   const joints: THREE.Object3D[] = [];
   rig.root.traverse((o) => { if (isJoint(o)) joints.push(o); });
   const made = joints.map((j) => [j, merged(j, isJoint)] as const);

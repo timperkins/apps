@@ -435,7 +435,7 @@ const game: GameModule = {
         <span class="ck-em" style="--c:${col}">💎 <b>${me.em}</b> emeralds${goal ? ` <small>/ ${goal} to win</small>` : ''}</span>
         ${me.loot ? `<span class="ck-loot">🟩 ${me.loot} stolen: get back to your lot!</span>` : ''}
         <span class="ck-sold">🧾 ${me.served} sold · 👥 ${customerBoost(me.flowers, me.sign, me.decor, me.up.sign)}% customers${me.sign && !me.open ? ' · <b>CLOSED</b>' : ''}</span>` : '';
-      boardEl.innerHTML = [...board].sort((a, b) => b.em - a.em).map((b) => `<div class="${b.id === myId ? 'me' : ''}" style="--c:${COLORS[b.color].color}">${esc(b.name)}${b.bot ? ' 🤖' : ''}<b>💎${b.em}</b></div>`).join('');
+      boardEl.innerHTML = [...board].sort((a, b) => b.em - a.em).map((b) => `<div class="${b.id === myId ? 'me' : ''}" style="--c:${COLORS[b.color].color}">${esc(b.name)}<b>💎${b.em}</b></div>`).join('');
       let tip = '';
       if (me && phase === 'play') {
         if (me.missing.length) tip = `To get customers, put ${me.missing.join(' and ')} on your gray patch. Press <kbd>C</kbd> to craft.`;

@@ -1,6 +1,7 @@
 // Stick Man Wars rules. The host's game runs everything here (moving, hits, crates, bots, lives) and sends
 // everyone a snapshot; friends only send which buttons they are holding. No DOM, so it can run headless.
 
+import { personName } from '../../hub/people';
 import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 
 /** Advanced mode's power cards. */
@@ -74,7 +75,6 @@ export const CRATE_WEIGHTS = [16, 10, 14, 7, 10, 14, 7, 7];
 export const JETPACK_TIME = 7, SHIELD_TIME = 6;
 
 export const COLORS = ['#e64545', '#2f7de0', '#2fb35a', '#f0a020', '#9b59d0', '#18b5c4', '#e85aa8', '#6b7280'];
-export const BOT_NAMES = ['Scribbles', 'Doodle', 'Sketch', 'Crayon', 'Inky', 'Smudge', 'Squiggle', 'Pencil'];
 
 export interface Plat { x: number; y: number; w: number; solid?: boolean }
 export interface ArenaMap { name: string; sky: [string, string]; theme: 'city' | 'lava' | 'sky' | 'forest'; plats: Plat[] }
@@ -264,7 +264,7 @@ export class Host {
   addBot() {
     if (this.players.size >= MAX_PLAYERS) return;
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Bot';
+    const name = personName(used);
     const b = this.add(name, true);
     const gear = [FISTS, FISTS, SWORD, SPEAR, BLASTER, HAMMER][Math.floor(Math.random() * 6)];
     this.setGear(b.id, gear);

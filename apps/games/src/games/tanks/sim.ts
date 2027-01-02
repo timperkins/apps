@@ -2,17 +2,19 @@
 // result. Each player drives their own tank and tells the host where it is and which way it aims; the host
 // decides everything else.
 import {
-  BOT_NAMES, DEFAULT_BOTS, FFA, FREE_SUPERS, KILL_XP_MAX, KILL_XP_MIN, LOBBY, MAX_BOTS, PERM_MAX, SHAPES, STATS, SUPERS,
+  DEFAULT_BOTS, FFA, FREE_SUPERS, KILL_XP_MAX, KILL_XP_MIN, LOBBY, MAX_BOTS, PERM_MAX, SHAPES, STATS, SUPERS,
   SUPER_EVERY, SUPER_MAX_AGAIN, TANK_R, TEAMS, TS, BOSS_SUPERS, REMY_DPS,
   BUBBLE_SECS, GADGETS, TOWER_CAP, TOWER_DIA, TOWER_PAY, TOWER_RANGE, TOWER_SECS, TURRET_RANGE, TURRET_SECS, WAVE_R, gadgetOf, sideKey,
   nameCode, needFor, statsFor, statsOf, superIndex, totalXp,
   type Build, type GadgetKey, type Mode, type NameCode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
 } from './data';
 import {
-  LOBBY_SPAWN, blocksNear, clearLine, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
+  LOBBY_H, LOBBY_SPAWN, TEAMROOM_SPAWN, blocksNear, clearLine, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
 import { advanced, gameEvent, modOn, resetPerks } from '../../hub/mods/state';
 import { CARD_EVERY, TITAN_EVERY, tankCard, titan, tuned } from './advanced';
+import { Crowd, type Walker } from '../../hub/crowd';
+import { personName } from '../../hub/people';
 import { packLook, randomLook, unpackLook } from './look';
 
 export interface Tank {
@@ -137,6 +139,9 @@ export class Host {
   botCount = DEFAULT_BOTS;
   private fx: Fx[] = [];
   private nextId = 1;
+  private nextWalker = 5000;
+  /** Tim: always 20 computer players driving around in space and into the portals. */
+  readonly crowd: Crowd<number>;
   private nextBullet = 1;
   private fillAt = 0;
   private titanAt = 40;
@@ -144,6 +149,52 @@ export class Host {
   constructor(opts?: { mode?: Mode; bots?: number }) {
     if (opts?.mode) this.mode = opts.mode;
     if (opts?.bots != null) this.botCount = Math.max(0, Math.min(MAX_BOTS, Math.round(opts.bots)));
+    const wall = 42 * TS, room = (w: Walker<number> | null) => !!w && w.x > wall;
+    this.crowd = new Crowd<number>({
+      near: 14, id: () => this.nextWalker++, look: randomLook, names: () => [...this.tanks.values()].map((t) => t.name),
+      spot: (w) => [(room(w) ? 44 + Math.random() * 18 : 2 + Math.random() * 38) * TS, (2 + Math.random() * (LOBBY_H - 4)) * TS],
+      door: () => [LOBBY_SPAWN.x + (Math.random() - 0.5) * 120, LOBBY_SPAWN.y + (Math.random() - 0.5) * 120],
+      gates: (w) => (room(w) ? this.lobby.portals.slice(3) : this.lobby.portals.slice(0, 3)),
+      born: (w) => { const t = this.newTank(w.name, true, w.id); t.look = w.look; t.x = w.x; t.y = w.y; },
+      left: (w) => { if (this.tanks.get(w.id)?.zone === LOBBY) { this.tanks.delete(w.id); this.rosterDirty = true; } },
+      enter: (w, i) => {
+        const t = this.tanks.get(w.id)!, k = this.lobby.portals[i + (room(w) ? 3 : 0)].k;
+        if (k === 'shop') return 'stay';
+        if (k === 'team' || k === 'back') {
+          const to = k === 'team' ? TEAMROOM_SPAWN : LOBBY_SPAWN;
+          w.x = t.x = to.x + (Math.random() - 0.5) * 60; w.y = t.y = to.y + (Math.random() - 0.5) * 60; t.tp++;
+          this.crowd.stroll(w, 0.5);
+          return 'stay';
+        }
+        if (w.joins) this.joinIn(t, k === 'ffa' ? FFA : TEAMS, k === 'ffa' ? -1 : k === 'red' ? 1 : 0);
+        return 'gone';
+      },
+    });
+  }
+
+  /** Somebody from space joins a battle people are in. They take the place of a bot nobody is looking at, so the host's number of bots stays right. */
+  private joinIn(t: Tank, z: Zone, team: number) {
+    const here = [...this.tanks.values()].filter((o) => o.zone === z), people = here.filter((o) => !o.bot);
+    if (!people.length) return;
+    const out = here.find((o) => o.bot && !o.titan && (team < 0 || o.team === team) && (!o.alive || people.every((p) => Math.hypot(p.x - o.x, p.y - o.y) > 1500)));
+    if (!out) return;
+    this.tanks.delete(out.id);
+    this.go(t, z, team, false);
+  }
+
+  private walk(dt: number) {
+    this.crowd.step(dt);
+    for (const w of this.crowd.list) {
+      const t = this.tanks.get(w.id);
+      if (!t) continue;
+      if (w.dx || w.dy) {
+        const a = Math.atan2(w.dy, w.dx), sp = 150 + (w.id % 5) * 15;
+        t.a += angTo(t.a, a) * Math.min(1, dt * 6);
+        const p = move(this.lobby, t.x, t.y, Math.cos(t.a) * sp * dt, Math.sin(t.a) * sp * dt, TANK_R);
+        t.x = w.x = p.x; t.y = w.y = p.y;
+      }
+      t.ta += angTo(t.ta, t.a + Math.sin(this.time * 0.7 + w.id) * 0.6) * Math.min(1, dt * 3);
+    }
   }
 
   now() { return this.time; }
@@ -157,10 +208,10 @@ export class Host {
     return a;
   }
 
-  private newTank(name: string, bot: boolean): Tank {
+  private newTank(name: string, bot: boolean, id = this.nextId++): Tank {
     const build: Build = { ups: {}, supers: {}, perks: [] };
     const t: Tank = {
-      id: this.nextId++, name, bot, code: bot ? '' : nameCode(name), look: bot ? randomLook() : 0, zone: LOBBY, team: -1,
+      id, name, bot, code: bot ? '' : nameCode(name), look: bot ? randomLook() : 0, zone: LOBBY, team: -1,
       x: LOBBY_SPAWN.x + (Math.random() - 0.5) * 120, y: LOBBY_SPAWN.y + (Math.random() - 0.5) * 120, a: 0, ta: 0, tp: 0,
       alive: true, diedAt: 0, killer: '',
       hp: 100, level: 1, xp: 0, points: 0, picks: 0, build, st: statsOf(build), perks: [], perm: {}, unlocked: [], first: '',
@@ -366,10 +417,7 @@ export class Host {
       const bots = here.filter((t) => t.bot && !t.titan);
       const target = humans === 0 ? 0 : Math.max(0, want);
       for (let i = bots.length; i < target; i++) {
-        const used = new Set(all.map((t) => t.name));
-        let name = BOT_NAMES.find((n) => !used.has(n + ' 🤖'));
-        for (let k = 2; !name; k++) name = BOT_NAMES.map((n) => `${n} ${k}`).find((n) => !used.has(n + ' 🤖'));
-        const b = this.newTank(name + ' 🤖', true);
+        const b = this.newTank(personName([...this.tanks.values()].map((t) => t.name)), true);
         all.push(b);
         this.go(b, z, team, false);
       }
@@ -416,6 +464,7 @@ export class Host {
     this.time += dt;
     const now = this.time;
     if (now > this.fillAt) { this.fillAt = now + 2; this.fillBots(); }
+    this.walk(dt);
     this.titanTick();
     const byZone = new Map<Zone, Tank[]>();
     for (const t of this.tanks.values()) {

@@ -3,6 +3,7 @@
 // with real people who join, with bots filling in. Everyone is a kernel on the same pan, against the pan: the round
 // is cleared if anyone is still unpopped when the meltdown ends, and starts over if everyone pops.
 
+import { personName } from '../../hub/people';
 import { advanced, gameEvent, modOn, perk, type Card } from '../../hub/mods/state';
 
 /** Advanced mode's power cards. */
@@ -115,7 +116,6 @@ export type ToFriend =
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-const BOT_NAMES = ['Kernel Kev', 'Poppy', 'Butterbean', 'Salty', 'Sir Crunch', 'Husky', 'Corny', 'Pip', 'Sizzle', 'Mr. Pop', 'Nibbles', 'Toasty'];
 
 /** Keeps a kernel on the pan and off the thing in the middle. */
 export function keepOnPan(x: number, y: number): [number, number] {
@@ -195,7 +195,7 @@ export class Host {
     const bots = [...this.players.values()].filter((p) => p.bot);
     for (let i = bots.length; i < want; i++) {
       const used = new Set([...this.players.values()].map((p) => p.name));
-      const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Kernel ${this.nextId}`;
+      const name = personName(used);
       this.join(name, ABILITY_LIST[Math.floor(Math.random() * 3)], true);
     }
     for (let i = bots.length; i > want; i--) {

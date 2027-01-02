@@ -1,5 +1,6 @@
 // Deep Sneak rules. The host's game runs these (roles, tasks, inking, sabotage, meetings, votes, bots) and
 // sends everyone the result. Each player moves themselves and tells the host where they are.
+import { personName } from '../../hub/people';
 import {
   BELL, HATCHES, LIGHTS, TASKS, VALVES, canSee, floatMove, hatchLinks, makeSub, move, path, roomAt, type GameMap,
 } from './map';
@@ -118,7 +119,6 @@ export function seat(i: number, n: number) {
   return { x: BELL.x + Math.cos(a) * 2.9, y: BELL.y + Math.sin(a) * 3.3 };
 }
 
-const BOT_NAMES = ['Bubbles', 'Kelpy', 'Sandy', 'Coral', 'Finn', 'Pebble', 'Squirt', 'Barnacle', 'Shelly', 'Gill'];
 
 interface Bot {
   path: { x: number; y: number }[];
@@ -183,7 +183,7 @@ export class Host {
   addBot() {
     if (this.players.size >= MAX_PLAYERS) return null;
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Bot';
+    const name = personName(used);
     return this.add(name, true);
   }
 

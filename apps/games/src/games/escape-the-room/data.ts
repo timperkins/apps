@@ -352,5 +352,4 @@ export function levelSize(lv: Level) {
   return { w: Math.max(...lv.map.map((r) => r.length)), h: lv.map.length };
 }
 
-export const BOT_NAMES = ['Agent Bolt', 'Agent Pixel', 'Agent Comet', 'Agent Juniper', 'Agent Rook'];
 export const COLORS = ['#ff6b4a', '#4aa8ff', '#5fd06a', '#ffc93c', '#c27cff', '#2ed1c4'];

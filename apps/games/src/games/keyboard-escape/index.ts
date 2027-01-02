@@ -10,6 +10,7 @@ import { roundOver } from '../../hub/ocoins';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
 import { together } from '../../net/together';
 import { makeAudio } from './audio';
+import { Crew } from './bots';
 import { Render, short, type Friend } from './render';
 import { buy, clean, costOf, JUMP0, jumpHeight, LASER, mostOf, perBounce, needFor, perClick, RUN0, Sim, under, WALK, type Cause, type Many, type Ware } from './sim';
 import { keyboardOf, PER } from './world';
@@ -51,6 +52,8 @@ const game: GameModule = {
     const friends = together<Seen>(root, { game: ID, format: (n) => (n ? `stage ${n}` : 'training'), mix: (a, b, f) => { if (Math.abs(a.d - b.d) > 70) return b; const o = { ...b }; for (const k of ['x', 'y', 'd'] as const) o[k] = a[k] + (b[k] - a[k]) * f; return o; } });
     // a friend who presses ESC shares a little gold with everybody
     friends.listen<number>('esc', (from, kb) => { const n = 20 * Math.max(1, Math.min(1000, Math.floor(Number(kb)) || 1)); save.caps += n; save.made += n; friends.say(`${from.name} pressed ESC! You get ${short(n)} gold`); audio.play('cap'); });
+    // the 20 computer players: the host moves them, friends hear where they are
+    const crew = new Crew(); let tellT = 0; const TELL = 0.2; friends.listen<unknown>('crew', (_, m) => { if (!friends.isHost) crew.hear(m, TELL); });
     onBoost('cash', () => { if (!playing) return false; const n = pile(120, save.made); save.caps += n; save.made += n; float(`+${short(n)} 🪙`, true); audio.play('buy'); });
 
     // ---------- words on the screen ----------
@@ -168,13 +171,14 @@ const game: GameModule = {
       const dt = Math.min(0.1, gap), b = sim.boost;
       b.god = modOn('god'); b.magnet = modOn('magnet') ? 5 : 0; b.speed = (modOn('turbo') ? 1.4 : 1) * 1.08 ** perk('boots'); b.caps = (modOn('rich') ? 5 : 1) * (1 + 0.25 * perk('greed')); b.train = modOn('quick') ? 4 : 1; b.jump = (modOn('moon') ? 1.3 : 1) * 1.06 ** perk('spring'); b.grip = (modOn('grip') ? 6 : 1) * 1.3 ** perk('grip'); b.slow = (modOn('sleepy') ? 0.5 : 1) * (advanced() ? 1.2 : 1);
       let x = 0, d = 0; if (playing && !page) { for (const k of keys) { x += DIR[k]?.[0] ?? 0; d += DIR[k]?.[1] ?? 0; } if (drag) { x = drag.dx; d = -drag.dy; } } sim.in.x = x; sim.in.d = d; sim.in.run = playing && (goOn || RUN.some((k) => keys.has(k)) || sim.onMill);
-      if (playing && !(page && friends.count < 2)) for (let left = dt; left > 0.0001; left -= 1 / 60) sim.step(Math.min(left, 1 / 60));
+      if (playing && !(page && friends.count < 2)) { for (let left = dt; left > 0.0001; left -= 1 / 60) sim.step(Math.min(left, 1 / 60)); crew.run(dt); }
+      crew.walk(dt, sim.t); if (friends.isHost && friends.count > 1 && (tellT += dt) > TELL) { tellT = 0; friends.send('crew', crew.pack()); }
       react();
       if (!sim.inRun && save.max > signs * 1.15) { signs = save.max; gfx.refresh(); } // the boulder signs turn green when you're fast enough
       const p = sim.running ? (sim.onMill ? save.max : sim.points) : 0;
       friends.share({ x: +sim.x.toFixed(2), y: +sim.y.toFixed(2), d: +sim.d.toFixed(2), f: +sim.face.toFixed(2), v: +(sim.onMill ? 9 : sim.moving).toFixed(1), p: Math.round(p), g: sim.ground ? 1 : 0 });
       const seeIt = playing && !page && !!sim.boulder && !sim.boulder.fall; if (mirror.hidden === seeIt) { mirror.hidden = !seeIt; const q = mirror.getBoundingClientRect(), o = el.getBoundingClientRect(); gfx.mirror = seeIt ? [q.left - o.left + 4, q.top - o.top + 4, q.width - 8, q.height - 8] : null; }
-      if (draw) { const list: Friend[] = []; for (const o of friends.others()) { const v = o.view; if (v && [v.x, v.y, v.d, v.f, v.v, v.p, v.g].every(Number.isFinite)) list.push({ id: o.id, name: o.name, color: o.color, char: o.char, ...v }); } gfx.draw(sim, dt, !playing, list); }
+      if (draw) { const list: Friend[] = []; for (const o of friends.others()) { const v = o.view; if (v && [v.x, v.y, v.d, v.f, v.v, v.p, v.g].every(Number.isFinite)) list.push({ id: o.id, name: o.name, color: o.color, char: o.char, ...v }); } for (const b of crew.seen(!friends.on || friends.isHost)) list.push({ ...b, color: '#ffffff', p: 0 }); gfx.draw(sim, dt, !playing, list); }
       const r = sim.boulder; audio.loops(playing && r && !r.fall ? Math.max(0, 1 - (sim.d - r.d) / 26) : 0, playing ? Math.min(1, sim.moving / 80) : 0);
       if (playing) showHud(dt); if (sayT > 0 && (sayT -= dt) <= 0) el.querySelector('.ke-say')?.remove();
       if ((keepT += dt) > 5) { keepT = 0; if (playing) keep(); }
@@ -189,7 +193,7 @@ const game: GameModule = {
       if (page === 'shop' && sim.onMill) paint();
     }
     raf = requestAnimationFrame(frame);
-    if (import.meta.env.DEV || location.search.includes('ketest')) (window as unknown as { __ke: unknown }).__ke = { sim, gfx, play, friends, tick, open, WALK, RUN0, JUMP0, hold() { cancelAnimationFrame(raf); } };
+    if (import.meta.env.DEV || location.search.includes('ketest')) (window as unknown as { __ke: unknown }).__ke = { sim, gfx, play, friends, crew, tick, open, WALK, RUN0, JUMP0, hold() { cancelAnimationFrame(raf); } };
 
     return () => {
       cancelAnimationFrame(raf); keep(); if (sim.inRun && sim.paid % PER >= 3) roundOver(false);

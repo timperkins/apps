@@ -537,7 +537,7 @@ const game: GameModule = {
       lobbyKey = key;
       const n = seen.size;
       lobbyEl.innerHTML = `<div class="smw-card smw-lobbycard">
-        <div class="smw-players">${[...seen.keys()].map((id) => `<span style="--c:${look(id).color}">${esc(look(id).name)}${look(id).bot ? ' 🤖' : ''}${id === myId ? ' (you)' : ''}</span>`).join('')}</div>
+        <div class="smw-players">${[...seen.keys()].map((id) => `<span style="--c:${look(id).color}">${esc(look(id).name)}${id === myId ? ' (you)' : ''}</span>`).join('')}</div>
         ${host ? `<div class="smw-set">
           <div><span>Map</span><button data-a="map-">−</button><b>${MAPS[set.map].name}</b><button data-a="map+">+</button></div>
           <div><span>Lives</span><button data-a="lives-">−</button><b>${set.lives}</b><button data-a="lives+">+</button></div>

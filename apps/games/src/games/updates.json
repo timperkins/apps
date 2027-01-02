@@ -4,6 +4,10 @@
   "updates": [
    {
     "d": "2027-01-02",
+    "t": "Keyboard Escape: 20 players always in the training room, and some run the course"
+   },
+   {
+    "d": "2027-01-02",
     "t": "Keyboard Escape: no top, jump as high as you have trained"
    },
    {
@@ -394,6 +398,10 @@
  "mine": {
   "out": "2026-12-16",
   "updates": [
+   {
+    "d": "2027-01-01",
+    "t": "Mine: 20 players always walking around the lobby and into the portals"
+   },
    {
     "d": "2026-12-23",
     "t": "40 mods, settings and Advanced mode in every game, and blocky people",
@@ -795,6 +803,10 @@
   "out": "2026-12-13",
   "updates": [
    {
+    "d": "2027-01-01",
+    "t": "Ship Wars: 20 sailors always walking around the platform"
+   },
+   {
     "d": "2026-12-23",
     "t": "New short, chunky blocky characters, and ride a dragon in Hoardfire",
     "pr": 611
@@ -1150,6 +1162,10 @@
   "out": "2026-12-08",
   "updates": [
    {
+    "d": "2027-01-01",
+    "t": "Tanks: 20 players always driving around in space and into the portals"
+   },
+   {
     "d": "2026-12-26",
     "t": "Driving again after a knockout keeps half your levels",
     "pr": 674
@@ -1185,6 +1201,10 @@
   "out": "2026-12-15",
   "updates": [
    {
+    "d": "2027-01-01",
+    "t": "Tanks 2: 20 players always driving around in space and into the portals"
+   },
+   {
     "d": "2026-12-23",
     "t": "Tanks 2: every shot cracks the ground until the whole map breaks and you fall to a crazier one",
     "pr": 646
@@ -1203,6 +1223,10 @@
  "hide-and-seek": {
   "out": "2026-12-05",
   "updates": [
+   {
+    "d": "2027-01-01",
+    "t": "H&S: 20 players always strolling around the lobby"
+   },
    {
     "d": "2026-12-23",
     "t": "H&S: hiders have to make a noise now and then, and a GIANT BURP is worth 10 points",

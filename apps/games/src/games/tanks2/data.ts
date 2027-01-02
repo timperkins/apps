@@ -632,4 +632,3 @@ export function statsOf(b: Build, first?: SuperKey): TankStats {
 /** Normal upgrades this build can see: the basics plus the ones its super upgrades unlocked. */
 export const statsFor = (b: Build) => STATS.filter((s) => !s.need || (b.supers[s.need] ?? 0) > 0);
 
-export const BOT_NAMES = ['Rusty', 'Boomer', 'Clank', 'Tread', 'Sparky', 'Bolt', 'Dozer', 'Gizmo', 'Turbo', 'Chomp', 'Pickle', 'Biscuit', 'Nugget', 'Waffles', 'Blitz', 'Moose', 'Havoc', 'Rampage', 'Crusher', 'Vortex'];

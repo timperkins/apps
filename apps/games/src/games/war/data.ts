@@ -189,7 +189,6 @@ export const THEMES = [
   { name: 'Volcano', ground: '#5a4a46', dark: '#4a3b38', road: '#8a4a32', deco: ['🌋', '🪨', '🔥', '🦴'] },
   { name: 'Swamp', ground: '#5b7a4a', dark: '#4b6a3c', road: '#7a6a44', deco: ['🍄', '🌿', '🪵', '🐸'] },
 ];
-export const BOT_NAMES = ['Sir Grumble', 'Lady Ironfist', 'Baron Bork', 'Queen Pebble', 'Duke Wobble', 'Count Clank', 'Lord Muffin', 'Dame Thunder', 'King Pickle', 'Earl Snort'];
 export const EMBLEMS = ['🦁', '🐺', '🦅', '🐻', '🐍', '🦂', '🐗', '🦈'];
 export const DIFFS = [
   { name: 'Easy', income: 0.75, think: 2.4 },

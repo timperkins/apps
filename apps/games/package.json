@@ -40,6 +40,7 @@
     "shifter-check": "esbuild scripts/shifter-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.shifter.mjs && node node_modules/.shifter.mjs",
     "squeeze-check": "esbuild scripts/squeeze-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.squeeze.mjs && node node_modules/.squeeze.mjs",
     "snowball-check": "esbuild scripts/snowball-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.snowball.mjs && node node_modules/.snowball.mjs",
+    "crowd-check": "esbuild scripts/crowd-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.crowd.mjs && node node_modules/.crowd.mjs",
     "keyboard-check": "esbuild scripts/keyboard-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.keyboard.mjs && node node_modules/.keyboard.mjs"
   },
   "devDependencies": {

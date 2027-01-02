@@ -245,7 +245,6 @@ export function tokensLine(stage: number, n: number): string {
   return lines[n % lines.length];
 }
 
-export const BOT_NAMES = ['Byte', 'Pixel Pete', 'Zippy', 'Glimmer', 'Turbo Tess', 'Chip', 'Neon Ned', 'Volt'];
 
 // ---------- the save (kept on the host's device) ----------
 

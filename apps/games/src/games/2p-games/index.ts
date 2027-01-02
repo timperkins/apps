@@ -1,5 +1,6 @@
 // 2p Games: a little collection of party games for up to 8 players, hosted the Factori-owen way.
 // This file is the menu, the host/join lobby and the glue between the network and each mini game.
+import { personName } from '../../hub/people';
 import './style.css';
 import type { GameModule } from '../types';
 import { autoJoinOn, autoJoinOrHost } from '../../hub/joinmode';
@@ -62,7 +63,6 @@ type LobbyMsg =
   | { t: '_hi'; name: string; look?: Character }
   | { t: '_bye' };
 
-const BOT_NAMES = ['Sir Bolt', 'Lady Pip', 'Sir Crumb', 'Dame Rook', 'Sir Wobble', 'Lady Fern', 'Sir Tumble', 'Dame Moss'];
 
 /** Opens 2p Games; with `direct` it goes straight to that game (its own card in the hub). */
 export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, direct?: Mode): () => void {
@@ -147,7 +147,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       codeForm.onsubmit = (e) => { e.preventDefault(); unlockAudio(); void joinByCode(codeForm.querySelector('input')!.value); };
       const on = (a: string, f: () => void) => { const el = screen.querySelector<HTMLElement>(`[data-a="${a}"]`); if (el) el.onclick = () => { unlockAudio(); play('click'); f(); }; };
       on('home', () => { if (direct) { leaveNet(); onExit(); } else home(); });
-      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false, look: getCharacter() }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: BOT_NAMES[0], team: 1, bot: true }); lobbyScreen(true); });
+      on('solo', () => { lobby = [{ slot: 0, name, team: 0, bot: false, look: getCharacter() }]; if (MODES[mode].bots) lobby.push({ slot: 8, name: personName([name]), team: 1, bot: true }); lobbyScreen(true); });
       on('host', () => void host());
       on('refresh', () => void refresh());
       screen.querySelectorAll<HTMLElement>('[data-join]').forEach((b) => b.onclick = () => void join(joinList!.find((h) => h.id === b.dataset.join)!));
@@ -297,7 +297,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
           <p class="pg-tag">${solo ? (M.bots ? 'Pick your bots and teams, then start.' : 'Just you. Start when you’re ready.')
             : amHost ? `Your game is open. Friends pick <b>${M.title}</b> → <b>Join a game</b> to come in (up to ${maxFor(mode)}).` : 'Waiting for the host to start…'}</p>
           <div class="pg-lobby">
-            ${lobby.map((p) => `<div class="pg-pl${p.slot === myslot && !p.bot ? ' me' : ''}"><span>${p.bot ? '🤖' : p.slot === 0 ? '👑' : '🙂'}</span><b>${esc(p.name)}</b>${team(p)}${amHost && p.bot ? `<button class="pg-x" data-kick="${p.slot}">✕</button>` : ''}</div>`).join('')}
+            ${lobby.map((p) => `<div class="pg-pl${p.slot === myslot && !p.bot ? ' me' : ''}"><span>${p.slot === 0 ? '👑' : '🙂'}</span><b>${esc(p.name)}</b>${team(p)}${amHost && p.bot ? `<button class="pg-x" data-kick="${p.slot}">✕</button>` : ''}</div>`).join('')}
           </div>
           ${!solo && net?.role === 'host' ? `<div class="pg-invite"><canvas class="pg-qr"></canvas><div><p>Scan with a phone camera, or pick <b>${M.title}</b> → type the code:</p><b class="pg-bigcode">${joinCode(net.uid)}</b></div></div>` : ''}
           ${amHost && M.bots && lobby.length < maxFor(mode) ? `<div class="pg-row"><button class="pg-link" data-a="bot">＋ Add a bot</button><button class="pg-link" data-a="fill">🤖 Fill with bots</button></div>` : ''}
@@ -309,7 +309,7 @@ export function mount2p(root: HTMLElement, { onExit }: { onExit: () => void }, d
       on('leave', () => { leaveNet(); joinList = null; modeScreen(); });
       const addBot = () => {
         let slot = 8; while (lobby.some((p) => p.slot === slot)) slot++;
-        lobby.push({ slot, name: BOT_NAMES[(slot - 8) % BOT_NAMES.length], team: teamFor(), bot: true });
+        lobby.push({ slot, name: personName(lobby.map((p) => p.name)), team: teamFor(), bot: true });
       };
       on('bot', () => { addBot(); sendLobby(); lobbyScreen(solo); });
       on('fill', () => { while (lobby.length < maxFor(mode)) addBot(); sendLobby(); lobbyScreen(solo); });

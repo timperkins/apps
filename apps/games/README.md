@@ -27,6 +27,16 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - **Nest Raiders**: one real match. Up to 4 friends each fly a bird on their own device, the host's page moves the eggs and the computer birds. If the host leaves, the next host starts from the match on their own screen.
 - **Thunder Drift**: a real race. Friends' cars (`Car.remote`) take the places of computer cars and are driven on their own device; if someone leaves, the computer drives on. Pausing doesn't stop a race with friends.
 
+## 20 people in every lobby with portals
+
+Tim: "there should always be 20 bots wandering around in all games that are multiplayer like Tanks 2. They enter portals (but some don't actually join that round) and they should have real names and not have a robot emoji and some can have nicknames".
+
+- **Who walks where** is in `src/hub/crowd.ts` (no DOM): always 20 strollers; whoever goes through a portal is replaced by someone new, or someone who was there before. About 60% really want to play (`joins`), the rest only look. The game moves and draws them, and the host's are the real ones, so friends see the same people.
+- **Tanks, Tanks 2**: they drive around in space, visit the shop and the team room. One who joins a battle takes the place of a bot nobody can see, so the number of bots you picked stays right. **Mine** and **Ship Wars**: they hurry to the pad while a round counts down; the ones who want to play fill the bot spots and the rest stay behind. They never start a round by themselves. **Keyboard Escape** (`bots.ts`): up to 4 at a time really run the course. **Hide and seek**: they stroll around the lobby, and adding a bot takes one of them.
+- They're not in the 32123 count, the online list or the number of players, which are only real people.
+- **Names** for every game's bots come from `personName()` in `src/hub/people.ts`. Never put 🤖 or "(bot)" by a name.
+- `npm run crowd-check` checks all of it headless. A new game with a lobby to walk around in should use `Crowd` too.
+
 ## Mods, settings and Advanced mode (every game)
 
 From Tim's message: "make all games with better graphics and funner and settings with (at least) 30 mods and 1 can be aim assistant", then "add a mode for each game to be advanced". Code in `src/hub/mods/`. The 🧩 tab on the left edge of any game (or Esc → Mods) opens it. `gameOpened()` / `gameClosed()` in `index.ts` are called by `main.ts`.

@@ -546,7 +546,7 @@ const game: GameModule = {
     }
 
     function drawTeam() {
-      const html = [...roster].filter(([, r]) => !r.bot || where !== 'lobby').map(([id, r]) => `<div>${id === 0 ? '👑' : r.bot ? '🤖' : '👤'} ${esc(r.name)}${id === myId ? ' (you)' : ''}</div>`).join('')
+      const html = [...roster].filter(([, r]) => !r.bot || where !== 'lobby').map(([id, r]) => `<div>${id === 0 ? '👑' : '👤'} ${esc(r.name)}${id === myId ? ' (you)' : ''}</div>`).join('')
         + (code ? `<div class="mn-code-tag">${host ? 'Hosting' : 'Code'} ${esc(code)}</div>` : host ? '<div class="mn-code-tag">Offline</div>' : '');
       if (teamEl.innerHTML !== html) teamEl.innerHTML = html;
     }
@@ -689,7 +689,7 @@ const game: GameModule = {
     function showComputer() {
       pcEl.hidden = false;
       document.exitPointerLock?.();
-      const fighters = apPeople().map((p) => `<li>${roster.get(p.id)?.bot ? '🤖' : '👤'} ${esc(p.name)} <span>❤️ ${Math.max(0, Math.round(p.hp))}</span></li>`).join('');
+      const fighters = apPeople().map((p) => `<li>${'👤'} ${esc(p.name)} <span>❤️ ${Math.max(0, Math.round(p.hp))}</span></li>`).join('');
       pcEl.innerHTML = `<div class="mn-card mn-pccard"><h2>💻 MineOS</h2>
         <p>${round.over ? `Round over${round.winner ? `: 🏆 ${esc(round.winner)}` : ''}` : `<b>${round.alive}</b> of ${round.total} still mining. The map is ${Math.round(round.border * 2)} × ${Math.round(round.border * 2)}.`}</p>
         <ul class="mn-pclist">${fighters || '<li>Nobody left.</li>'}</ul>

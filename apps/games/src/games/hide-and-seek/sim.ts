@@ -1,5 +1,6 @@
 // H&S rules. The host's game runs these (rounds, seekers, hearts, powers, bots) and sends everyone the result.
 // Each player moves themselves and tells the host where they are; the host decides hits and powers.
+import { Crowd, type Walker } from '../../hub/crowd';
 import {
   BLOCKS, BLOCK_NAMES, canSee, isBlock, makeLobby, makeVillage, move, path, rng, tileAt, type GameMap,
 } from './map';
@@ -116,7 +117,9 @@ export const disguised = (players: Iterable<P>, not: number) => [...players].fil
 
 interface Bot { path: { x: number; y: number }[]; goal: { x: number; y: number } | null; think: number; target: number; notice: number; /** When it makes its noise. */ noiseAt?: number; }
 
-const BOT_NAMES = ['Bonky', 'Pickle', 'Waffles', 'Noodle', 'Biscuit', 'Sprout', 'Turnip', 'Jellybean', 'Muffin', 'Pebble', 'Sock', 'Toast'];
+
+/** Ids of the people strolling around the lobby start here. */
+export const WALKERS = 5000;
 
 export class Host {
   players = new Map<number, P>();
@@ -129,6 +132,19 @@ export class Host {
   lobby = makeLobby();
   village: GameMap = makeVillage(1);
   private bots = new Map<number, Bot>();
+  /** Tim: always 20 computer players strolling around the lobby. Ids from WALKERS up, and never in `players`, so they don't count as playing. */
+  readonly strollers = new Map<number, P>();
+  private nextWalker = WALKERS;
+  readonly crowd: Crowd<number> = new Crowd<number>({
+    near: 0.35, id: () => this.nextWalker++, look: () => Math.floor(Math.random() * CHARACTERS.length), names: () => [...this.players.values()].map((p) => p.name),
+    spot: () => { const i = this.lobby.open[Math.floor(Math.random() * this.lobby.open.length)]; return [(i % this.lobby.w) + 0.5, Math.floor(i / this.lobby.w) + 0.5]; },
+    door: () => { const s = this.spawnSpot(this.lobby, 3); return [s.x, s.y]; },
+    gates: () => this.lobby.pads.map((p) => ({ x: p.x + 0.5, y: p.y + 0.5, r: 0.5 })),
+    // stepping on a pad changes who they are, like it does for you
+    enter: (w, i) => { const p = this.strollers.get(w.id); if (p && p.ch !== this.lobby.pads[i].ch) { p.ch = w.look = this.lobby.pads[i].ch; this.rosterDirty = true; } return 'stay'; },
+    born: (w) => { this.stroller(w); },
+    left: (w) => { this.strollers.delete(w.id); this.rosterDirty = true; },
+  });
   private nextId = 1;
   private nextDecoy = 1;
   private meSeq = new Map<number, number>();
@@ -171,9 +187,30 @@ export class Host {
   }
 
   addBot() {
-    const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n + ' (bot)')) ?? 'Bot';
-    return this.add(name + ' (bot)', true);
+    // one of the people in the lobby says yes
+    const w = this.crowd.list[Math.floor(Math.random() * this.crowd.list.length)], p = this.add(w.name, true);
+    p.ch = w.look;
+    if (this.phase === 'lobby') { p.x = w.x; p.y = w.y; }
+    this.crowd.drop(w);
+    return p;
+  }
+
+  private stroller(w: Walker<number>) {
+    this.strollers.set(w.id, {
+      id: w.id, name: w.name, color: COLORS[w.id % COLORS.length], ch: w.look, bot: true, x: w.x, y: w.y, f: Math.PI / 2, role: LOBBY, hp: HIDER_HEARTS,
+      ab: 0, cd: 0, blk: 0, swing: -9, hurt: 0, tp: 1, caught: false, mc: 0, pts: 0, noisy: false,
+    });
+    this.rosterDirty = true;
+  }
+
+  private strollTick(dt: number) {
+    this.crowd.step(dt);
+    for (const w of this.crowd.list) {
+      const p = this.strollers.get(w.id);
+      if (!p || (!w.dx && !w.dy)) continue;
+      const sp = HIDER_SPEED * (0.45 + (w.id % 5) * 0.06), n = move(this.lobby, p.x, p.y, w.dx * sp * dt, w.dy * sp * dt, RADIUS);
+      p.f = Math.atan2(w.dy, w.dx); p.x = w.x = n.x; p.y = w.y = n.y;
+    }
   }
 
   removeBot() {
@@ -191,13 +228,13 @@ export class Host {
   }
 
   roster() {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, ch: p.ch, bot: p.bot }));
+    return [...this.players.values(), ...this.strollers.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, ch: p.ch, bot: p.bot }));
   }
 
   snapshot(): ToFriend {
     return {
       t: 's', time: r2(this.now()), ph: this.phase, end: r2(this.end), seed: this.seed, set: this.set, win: this.win,
-      p: [...this.players.values()].map(packP), d: this.decoys.map(packD),
+      p: [...this.players.values(), ...(this.phase === 'lobby' ? this.strollers.values() : [])].map(packP), d: this.decoys.map(packD),
       ...(this.prop ? { prop: true, an: this.herd.map((a) => [a.k, r2(a.x), r2(a.y), r2(a.f)]) } : {}),
       ...(this.noiseEnd ? { nz: r2(this.noiseEnd) } : {}),
       ...(this.gems.length || this.radar > this.now() ? { g: this.gems.map((g) => [g.x, g.y]), ra: r2(this.radar) } : {}),
@@ -519,6 +556,7 @@ export class Host {
 
   tick(dt: number) {
     const t = this.now();
+    if (this.phase === 'lobby') this.strollTick(dt);
     if ((this.phase === 'hide' || this.phase === 'seek' || this.phase === 'end') && t >= this.end) {
       if (this.phase === 'hide') { this.phase = 'seek'; this.end = t + this.set.minutes * 60; this.toast('Ready or not, here they come!'); }
       else if (this.phase === 'seek') {

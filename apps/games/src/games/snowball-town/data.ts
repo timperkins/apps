@@ -208,4 +208,5 @@ export const manHp = (r: number) => Math.round(90 + Math.min(12, r) * 11);
 /** Shown to players: how wide the snowball is. */
 export const meters = (r: number) => `${(r * 2).toFixed(1)} m`;
 
-export const BOTS = ['Waffles', 'Pickle', 'Nugget', 'Biscuit', 'Turnip', 'Noodle', 'Muffin', 'Pancake'];
+/** How many computer players there can be. */
+export const BOTS = 8;

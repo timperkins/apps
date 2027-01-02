@@ -1,12 +1,13 @@
 // Cook's rules. The host's game runs this (solo games too); friends send their position and what they do,
 // and get snapshots, block changes and their own bakery's numbers back. No DOM, so it can run headless.
+import { personName } from '../../hub/people';
 import type { Character } from '../../hub/character';
 import {
   B, D, DIG_FLOOR, GY, H, HOUSES, PLAZA, PLOTS, RIVAL_SPOTS, TOWN_SHOP, W, World, atTownShop, rivalAt, dirOf, findPath, inBox, inTownShop, isCrop, isDecor, isDoor,
   mulberry, overlaps, raycast, standable, type Plot,
 } from './world';
 import {
-  BOT_NAMES, COLORS, CRAFTS, CROPS, FIRST, FOODS, GOALS, ITEM, JOBS, LAST, RECIPE, RECIPES, RIVALS, SHOP, USED_TO_BE, WAGE_EVERY,
+  COLORS, CRAFTS, CROPS, FIRST, FOODS, GOALS, ITEM, JOBS, LAST, RECIPE, RECIPES, RIVALS, SHOP, USED_TO_BE, WAGE_EVERY,
   UPGRADES, WEAPONS, add, farmEvery, has, isItem, itemForBlock, noUps, priceOf, type Inv, type ItemId, type Job, type UpId, type Ups,
 } from './data';
 
@@ -236,7 +237,7 @@ export class Host {
   }
   addBot(level: number) {
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Chef Bot';
+    const name = personName(used);
     let id = 100; while (this.players.has(id)) id++;
     return this.addPlayer(id, name, true, level);
   }

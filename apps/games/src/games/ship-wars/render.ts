@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Character } from '../../hub/character';
+import { onePiece } from '../squeeze-street/models';
 import { buildStanding } from '../zombie-invasion/models';
 import { B, BLOCK_HP, BLOCK_TYPES, BOAT, ITEMS, PADS, PAD_R, PLANE, PLAT, PLAT_Y, SHIP_COLORS, SINK_AT, unkey, type World } from './sim';
 
@@ -317,7 +318,7 @@ export class View {
     };
     // Tim's second page: your own character (from My Character), with a band on each arm in your ship's color
     const c = s.look;
-    const rig = buildStanding(c, `#${color.toString(16).padStart(6, '0')}`);
+    const rig = onePiece(buildStanding(c, `#${color.toString(16).padStart(6, '0')}`)); // 20 people on the platform, so few pieces each
     g.add(rig.root);
     const arm = rig.arm[1], held = new THREE.Group();
     held.position.set(0.03, 0, 0.05);

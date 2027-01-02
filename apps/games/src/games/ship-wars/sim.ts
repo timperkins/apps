@@ -5,6 +5,8 @@
 // with three pads (2, 4 or 6 ships). Ships are built from blocks around it: hull, deck, railings (drawn like a
 // little fence), a cabin, masts, sails and a flag. Break 60% of a ship's blocks and it sinks.
 
+import { Crowd, type Walker } from '../../hub/crowd';
+import { personName } from '../../hub/people';
 import { DEFAULT_CHARACTER, cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 
 export const MAX_PLAYERS = 12;
@@ -395,7 +397,6 @@ interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: 
 
 /** Bots swing slower than people, so rounds last 5 to 10 minutes and people make the difference. */
 const BOT_SLOW = 1.3;
-const BOT_NAMES = ['Barnacle', 'Splinter', 'Cap\'n Bob', 'Sandy', 'Anchor', 'Gull', 'Plank', 'Rusty', 'Kelp', 'Squid', 'Pickles', 'Bilge', 'Scurvy', 'Mopsy', 'Dinghy', 'Coral', 'Skipper', 'Salty'];
 
 export class Host {
   world = new World();
@@ -414,6 +415,19 @@ export class Host {
   private lastState = 0;
   private roundStart = 0;
   private startMoney = new Map<number, number>();
+  private nextWalker = 5000;
+  private rosterDirty = false;
+  /** Tim: always 20 computer players walking around the platform and onto the pads. They're sailors without a team or a brain (ai). */
+  readonly crowd: Crowd<Character> = new Crowd<Character>({
+    near: 0.45, id: () => this.nextWalker++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
+    spot: () => [(Math.random() - 0.5) * 12, -0.8 + Math.random() * 7],
+    door: () => [(Math.random() - 0.5) * 6, 4 + Math.random() * 2.5],
+    gates: () => PADS.map((p) => ({ x: p.x, y: p.z, r: PAD_R })),
+    hot: () => (this.phase === 'count' ? PADS.findIndex((p) => p.mode === this.mode) : -1),
+    enter: () => (this.phase === 'count' || Math.random() < 0.5 ? 'stay' : 'gone'),
+    born: (w) => { this.walker(w); },
+    left: (w) => { if (this.walking(this.players.get(w.id))) { this.players.delete(w.id); this.rosterDirty = true; } },
+  });
 
   now() { return (performance.now() - this.start) / 1000; }
 
@@ -457,8 +471,31 @@ export class Host {
     if (!p.bot) this.send(p.id, { t: 'tp', x: at[0], y: at[1], z: at[2] });
   }
 
-  private add(name: string, bot: boolean, team = -1) {
-    const id = this.nextId++;
+  /** One of the 20 on the platform, not in a crew. */
+  private walking(p?: P) { return !!p && p.bot && !p.ai; }
+
+  private walker(w: Walker<Character>) {
+    const p = this.add(w.name, true, -1, w.id);
+    p.ai = null; p.look = w.look;
+    this.place(p, [w.x, PLAT_Y + 0.01, w.y]);
+    this.rosterDirty = true;
+  }
+
+  private walk(dt: number) {
+    this.crowd.step(dt);
+    for (const w of this.crowd.list) {
+      const p = this.players.get(w.id);
+      if (!p || p.dead) continue;
+      const b = p.body;
+      step(this.world, b, w.dx * 0.55, w.dy * 0.55, false, WALK, dt);
+      if (b.y < PLAT_Y - 1) { const [x, z] = [(Math.random() - 0.5) * 6, 4]; this.place(p, [x, PLAT_Y + 0.01, z]); this.crowd.stroll(w, 1); }
+      if (w.dx || w.dy) p.yaw = Math.atan2(w.dx, w.dy);
+      else if (Math.random() < dt * 0.3) p.yaw += (Math.random() - 0.5) * 2;
+      p.x = w.x = p.body.x; p.y = p.body.y; p.z = w.y = p.body.z;
+    }
+  }
+
+  private add(name: string, bot: boolean, team = -1, id = this.nextId++) {
     const p: P = {
       id, name, bot, team, want: -1, x: 0, y: PLAT_Y, z: 0, yaw: Math.PI, pitch: 0, mode: WALK, slot: 0,
       hp: 100, dead: 0, swing: 0, cd: 0, planeCd: 0, money: 0, owned: 0, bombs: 0, broke: 0, kos: 0, earnedAt: 0,
@@ -507,11 +544,7 @@ export class Host {
 
   humans() { return [...this.players.values()].filter((p) => !p.bot).length; }
 
-  private botName() {
-    const used = new Set([...this.players.values()].map((p) => p.name));
-    const free = BOT_NAMES.filter((n) => !used.has(n));
-    return (free[Math.floor(Math.random() * free.length)] ?? 'Bot') + ' 🤖';
-  }
+  private botName() { return personName([...this.players.values()].map((p) => p.name)); }
 
   private fewestHumans() {
     const n = this.world.ships.length;
@@ -735,7 +768,7 @@ export class Host {
       q.hp = 0;
       q.dead = this.now() + RESPAWN;
       q.mode = WALK;
-      if (by && by !== q) {
+      if (by && by !== q && !this.walking(q)) { // no money for bonking people on the platform
         by.kos++;
         by.money += MONEY.ko;
         this.dirtyMe.add(by.id);
@@ -789,8 +822,10 @@ export class Host {
     this.endAt = this.now() + ROUND_MAX;
     this.projs = [];
     this.changes = [];
-    for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
-    const humans = [...this.players.values()];
+    // whoever is standing on the pad and really wants to play joins a crew; the rest stay on the platform
+    const keen = this.crowd.ready(PADS.findIndex((p) => p.mode === mode));
+    for (const p of [...this.players.values()]) if (p.bot && p.ai) this.players.delete(p.id);
+    const humans = [...this.players.values()].filter((p) => !p.bot);
     const count = new Array(mode).fill(0);
     for (const p of humans) if (p.want >= 0 && p.want < mode) { p.team = p.want; count[p.team]++; }
     for (const p of humans) {
@@ -800,9 +835,15 @@ export class Host {
       p.team = t;
       count[t]++;
     }
-    for (let i = 0; i < mode; i++) for (let n = count[i]; n < CREW[mode]; n++) this.add(this.botName(), true, i);
+    for (let i = 0; i < mode; i++) for (let n = count[i]; n < CREW[mode]; n++) {
+      const w = keen.shift();
+      if (w) this.crowd.drop(w);
+      const b = this.add(w?.name ?? this.botName(), true, i);
+      if (w) b.look = w.look;
+    }
     let gi = 0;
     for (const p of this.players.values()) {
+      if (this.walking(p)) continue;
       p.hp = 100; p.dead = 0; p.broke = 0; p.kos = 0; p.mode = WALK; p.out = false; p.shipBroke = [];
       this.startMoney.set(p.id, p.money);
       if (p.ai) p.ai.role = gi++ % 3 === 0 && CREW[mode] >= 3 ? 'guard' : 'raid';
@@ -845,8 +886,9 @@ export class Host {
     this.phase = 'lobby';
     this.world.clearShips();
     this.send(-1, { t: 'world', mode: 0, mods: [] });
-    for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
+    for (const p of [...this.players.values()]) if (p.bot && p.ai) this.players.delete(p.id);
     for (const p of this.players.values()) {
+      if (p.bot) continue;
       p.team = -1; p.want = -1; p.hp = 100; p.dead = 0; p.slot = 0; p.mode = WALK; // Tim: you keep your items and upgrades between rounds
       p.out = false;
       this.respawn(p);
@@ -859,6 +901,7 @@ export class Host {
   /** The host runs this about 20 times a second. */
   tick(dt: number) {
     const t = this.now();
+    this.walk(dt);
     if (this.phase === 'lobby') {
       for (const p of this.players.values()) {
         if (p.bot || p.dead || p.mode === PLANE) continue;
@@ -881,6 +924,7 @@ export class Host {
         if (this.respawn(p)) p.hp = 100;
       }
     }
+    if (this.rosterDirty) { this.rosterDirty = false; this.sendRoster(); }
     if (this.changes.length) { this.send(-1, { t: 'b', m: this.changes }); this.changes = []; }
     for (const id of this.dirtyMe) {
       const p = this.players.get(id);
@@ -891,7 +935,7 @@ export class Host {
   }
 
   private roundTick(t: number, dt: number) {
-    for (const p of this.players.values()) if (p.bot && !p.dead) this.botTick(p, t, dt);
+    for (const p of this.players.values()) if (p.ai && !p.dead) this.botTick(p, t, dt);
     // planes crash into sailors
     for (const p of this.players.values()) {
       if (p.dead || p.mode !== PLANE || t < p.planeCd) continue;

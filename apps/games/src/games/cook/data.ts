@@ -203,5 +203,4 @@ export const COLORS = [
   { name: 'Purple', color: '#a45be0', dark: '#6a2fa0' },
   { name: 'Orange', color: '#f08a24', dark: '#a8580e' },
 ];
-export const BOT_NAMES = ['Chef Waffles', 'Baker Bun', 'Muffin Mo', 'Pretzel Pat', 'Crumble Cass'];
 export const GOALS = [200, 500, 1000, 0]; // 0: no goal, play forever
