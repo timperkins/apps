@@ -5,14 +5,14 @@
 // that shows the round still going (whoever holds the remote picks what it shows; Shift steals the remote).
 //
 // No DOM here: the host's game is the real one and friends get snapshots. Bots fill the empty spots.
-import { Crowd, type Walker } from '../../hub/crowd';
+import { Crowd, type Place, type Walker } from '../../hub/crowd';
 import { personName } from '../../hub/people';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import {
   ARENA, B, BLOCKS, BORDER_DPS, COUNTDOWN, FIST_DMG, HIT_REACH, HP_MAX, ITEM, ITEMS, ITEM_INDEX, MAX_PLAYERS, MIN_SIZE, ORES, ORE_BY_ID, OVER_SECS,
   PORTALS, REACH, SHRINK_BY, SHRINK_EVERY, best, breakTime, type Item,
 } from './data';
-import { BODY_H, LOBBY, PAD, PADS, ROOM, World, collides, padOf, step, type Body } from './world';
+import { BODY_H, LOBBY, ORE_STAND, PAD, PADS, RING, ROOM, World, collides, padOf, step, type Body } from './world';
 
 export { MAX_PLAYERS };
 export type Where = 'lobby' | 'arena' | 'room';
@@ -90,6 +90,15 @@ export interface Match {
 
 const START_ITEMS = () => ({ pick0: 1, apple: 2 } as Record<string, number>);
 const CENTER = ARENA / 2;
+/** What there is to look at in the lobby. */
+const SIGHTS: Place[] = [
+  { x: ORE_STAND.x + 0.5, y: ORE_STAND.z - 0.5, r: 3, from: [0.5, Math.PI - 0.5], kind: 'shop' },
+  { x: RING.x, y: RING.z, r: RING.r * 0.55, kind: 'ring' },
+  { x: RING.x, y: RING.z, r: RING.r + 1 },
+  // the portal signs, and the big MINE sign
+  ...PADS.map(([x, z]): Place => ({ x: x + PAD / 2, y: z + PAD / 2, r: PAD / 2 + 2.4, from: [0.6, Math.PI - 0.6] })),
+  { x: LOBBY.sx / 2, y: 1, r: 19, from: [1.2, 1.94] },
+];
 
 export class Host {
   players = new Map<number, P>();
@@ -107,11 +116,13 @@ export class Host {
   private rosterDirty = false;
   private padsKey = '';
   private lastSlow = 0;
-  /** Tim: always 20 computer players walking around the lobby and into the portals. */
+  /** Tim: 17 to 20 computer players (28 to 33 when there is no school) walking around the lobby and into the portals. */
   readonly crowd: Crowd<Character> = new Crowd<Character>({
-    near: 0.5, id: () => this.nextBot++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
+    near: 0.5, gap: 1.1, id: () => this.nextBot++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
     // strolling stays off the pads
-    spot: () => [2 + Math.random() * (LOBBY.sx - 4), 12.5 + Math.random() * (LOBBY.sz - 14.5)],
+    spot: () => [2 + Math.random() * (LOBBY.sx - 4), 16 + Math.random() * (LOBBY.sz - 18)],
+    places: () => SIGHTS, free: (x, z) => !collides(this.lobby, x, LOBBY.floor, z) && padOf(x, z) < 0,
+    reach: 2, who: (id) => { const p = this.players.get(id); return p?.where === 'lobby' ? { x: p.x, y: p.z } : null; },
     door: () => [LOBBY.spawn[0] + (Math.random() - 0.5) * 6, LOBBY.spawn[2] + Math.random() * 3],
     gates: () => PADS.map(([x, z]) => ({ x: x + PAD / 2, y: z + PAD / 2, r: PAD / 2 - 0.4 })),
     hot: () => this.padAt.findIndex((at) => at > 0),
@@ -174,10 +185,15 @@ export class Host {
     for (const w of this.crowd.list) {
       const p = this.players.get(w.id);
       if (!p) continue;
+      if (w.down) continue;
+      if (p.hp <= 0) { p.hp = HP_MAX; p.body = { x: w.x, y: LOBBY.floor, z: w.y, vy: 0, ground: true, fallFrom: LOBBY.floor }; }
       const b = p.body, moving = !!(w.dx || w.dy);
       step(this.lobby, b, w.dx, w.dy, moving && Math.random() < dt * 0.15, 3.2 + (w.id % 5) * 0.3, dt);
-      if (moving) p.yaw = Math.atan2(w.dx, w.dy);
-      else if (Math.random() < dt * 0.3) p.yaw += (Math.random() - 0.5) * 2;
+      if (Math.abs(p.kx) + Math.abs(p.kz) > 0.1) { for (const [kx, kz] of [[p.kx * dt, 0], [0, p.kz * dt]]) if (!collides(this.lobby, b.x + kx, b.y, b.z + kz)) { b.x += kx; b.z += kz; } const k = Math.exp(-dt * 8); p.kx *= k; p.kz *= k; }
+      if (w.face) p.yaw = Math.atan2(w.face.x - b.x, w.face.y - b.z);
+      else if (moving) p.yaw = Math.atan2(w.dx, w.dy);
+      const foe = w.foe >= 0 ? this.players.get(w.foe) : undefined;
+      if (foe && Math.random() < dt * 1.3 && Math.hypot(foe.x - b.x, foe.z - b.z) < 2.6) this.melee(p, foe);
       p.x = w.x = b.x; p.y = b.y; p.z = w.y = b.z;
     }
   }
@@ -404,6 +420,7 @@ export class Host {
 
   // ---------- fighting ----------
   private hurt(q: P, dmg: number, by: P | null, kx = 0, ky = 0, kz = 0, armor = true) {
+    if (q.where === 'lobby') return this.practice(q, dmg, by, kx, ky, kz);
     if (q.where !== 'arena') return;
     const mt = this.matches[q.m];
     if (!mt || mt.over) return;
@@ -420,9 +437,22 @@ export class Host {
     if (q.hp <= 0) this.knockOut(q, by ?? (q.lastBy >= 0 ? this.players.get(q.lastBy) ?? null : null));
   }
 
+  /** Tim: "in waiting rooms you can fight if it is about a way of fighting". Only practice: you lose nothing, and walk in again through the door. */
+  private practice(q: P, dmg: number, by: P | null, kx: number, ky: number, kz: number) {
+    if (!by || q.hp <= 0) return;
+    const d = Math.max(18, Math.round(dmg)), w = q.bot ? this.crowd.list.find((v) => v.id === q.id) : undefined;
+    q.hp -= d; q.lastHurt = this.now();
+    this.toWhere('lobby', -1, { t: 'fx', k: 'hit', x: q.x, y: q.y + 1.2, z: q.z, b: d, c: q.id });
+    if (w) { this.crowd.provoke(w, by.id); q.kx += kx; q.kz += kz; } else this.to(q.id, { t: 'kb', vx: kx, vy: ky, vz: kz });
+    if (q.hp > 0) return;
+    this.toWhere('lobby', -1, { t: 'fx', k: 'ko', x: q.x, y: q.y, z: q.z });
+    if (w) { this.crowd.knock(w, 3); return; }
+    q.hp = HP_MAX; this.goLobby(q, false); this.msg(q.id, `${by.name} won that one! It’s only practice.`);
+  }
+
   private melee(p: P, q: P) {
     const t = this.now();
-    if (t < p.hitCd || p.where !== 'arena' || q.where !== 'arena' || p.m !== q.m || q.id === p.id) return;
+    if (t < p.hitCd || p.where === 'room' || q.where !== p.where || p.m !== q.m || q.id === p.id) return;
     if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > HIT_REACH + 1.2) return;
     p.hitCd = t + 0.42;
     const sword = best(p.items, 'sword');
@@ -558,6 +588,7 @@ export class Host {
   tick(dt: number) {
     const t = this.now();
     this.walk(dt);
+    for (const p of this.players.values()) if (p.where === 'lobby' && p.hp > 0 && p.hp < HP_MAX && t - p.lastHurt > 5) p.hp = HP_MAX;
     // the lobby pads
     for (let i = 0; i < PORTALS; i++) {
       const on = [...this.players.values()].filter((p) => !p.bot && p.where === 'lobby' && padOf(p.x, p.z) === i && p.y < 4);
@@ -801,7 +832,7 @@ export class Host {
   /** One snapshot per person (everyone sees the people in the same place as them). */
   snapshots(): { to: number; m: ToFriend }[] {
     const time = this.now();
-    const lobby = [...this.players.values()].filter((p) => p.where === 'lobby');
+    const lobby = [...this.players.values()].filter((p) => p.where === 'lobby' && p.hp > 0);
     const lobbyPs = this.pack(lobby);
     const byMatch = this.matches.map((mt) => {
       if (!mt) return null;

@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Character } from '../../hub/character';
 import { onePiece } from '../squeeze-street/models';
 import { buildStanding } from '../zombie-invasion/models';
-import { B, BLOCK_HP, BLOCK_TYPES, BOAT, ITEMS, PADS, PAD_R, PLANE, PLAT, PLAT_Y, SHIP_COLORS, SINK_AT, unkey, type World } from './sim';
+import { B, BLOCK_HP, BLOCK_TYPES, BOAT, ITEMS, PADS, PAD_R, PLANE, PLAT, PLAT_Y, RING, STAND, SHIP_COLORS, SINK_AT, unkey, type World } from './sim';
 
 export interface Shown {
   id: number; name: string; team: number; me: boolean;
@@ -142,6 +142,24 @@ export class View {
     sign.position.set(0, PLAT_Y + 4.2, -PLAT + 0.5);
     sign.scale.multiplyScalar(0.7);
     g.add(sign);
+    // the shop stand: a counter under a striped roof
+    const box = (w: number, h: number, d: number, color: number, x: number, y: number, z: number) => {
+      const geo = new THREE.BoxGeometry(w, h, d); this.geos.push(geo);
+      const m = new THREE.Mesh(geo, this.mat(new THREE.MeshLambertMaterial({ color }))); m.position.set(x, PLAT_Y + y, z); g.add(m);
+    };
+    const sx = STAND.x, sz = STAND.z - 1.9;
+    box(3.2, 1, 0.8, 0x9a6237, sx, 0.5, sz); box(3.4, 0.12, 1, 0xd9a066, sx, 1.05, sz);
+    for (const x of [-1.5, 1.5]) box(0.14, 2.6, 0.14, 0x7a4a26, sx + x, 1.3, sz - 0.3);
+    for (let i = 0; i < 6; i++) box(0.6, 0.14, 1.5, i % 2 ? 0xffffff : 0xe0443c, sx - 1.5 + i * 0.6, 2.65, sz);
+    for (const [x, c] of [[-1, 0x6dff8a], [0, 0xffd23f], [1, 0x4aa8ff]]) box(0.4, 0.4, 0.4, c, sx + x, 1.3, sz);
+    const ringOf = (r: number, color: number, x: number, z: number) => {
+      const geo = new THREE.RingGeometry(r - 0.16, r, 48).rotateX(-Math.PI / 2); this.geos.push(geo);
+      const m = new THREE.Mesh(geo, this.mat(new THREE.MeshBasicMaterial({ color }))); m.position.set(x, PLAT_Y + 0.03, z); g.add(m);
+    };
+    ringOf(STAND.r, 0xffe066, STAND.x, STAND.z + 0.6); ringOf(RING.r, 0xff7a5a, RING.x, RING.z);
+    for (const [t, x, y, z] of [['SHOP', sx, 3.3, sz], ['PRACTICE', RING.x, 2.9, RING.z - RING.r]] as const) {
+      const l = this.label(t, '#ffe066'); l.position.set(x, PLAT_Y + y, z); l.scale.multiplyScalar(0.5); g.add(l);
+    }
     this.scene.add(g);
   }
 

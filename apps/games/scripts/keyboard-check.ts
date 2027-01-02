@@ -65,7 +65,7 @@ ok('25,000,000 speed still moves in a way you can see', metersOf(25e6) > 150 && 
 const z = new Sim({ ...fresh(), max: 25e6 }); z.go(1); for (let i = 0; i < 3000; i++) { z.in.d = 1; z.in.run = true; if (i % 40 === 0) z.jump(); z.step(DT); } ok('going that fast doesn’t break anything', [z.x, z.y, z.d, z.save.caps].every(Number.isFinite));
 console.log(bad ? `${bad} failed` : 'all good');
 
-// 20 people in the training room, always. Some of the ones who go through the arch really run.
+// People in the training room, always. Some of the ones who go through the arch really run.
 {
   const lead = new Sim(fresh()), c = new Crew(); let least = 99, ran = 0, far = 0, looked = 0, most = 0; const names = new Set<string>();
   for (let f = 0; f < 60 * 240; f++) {
@@ -73,7 +73,7 @@ console.log(bad ? `${bad} failed` : 'all good');
     least = Math.min(least, c.crowd.list.length); most = Math.max(most, c.runners.length); ran = Math.max(ran, c.started); looked += c.crowd.list.some((w) => w.inside && w.gate === 0) ? 1 : 0;
     for (const r of c.runners) far = Math.max(far, r.sim.at); for (const v of c.seen()) names.add(v.name);
   }
-  ok(`always 20 in the training room, ${ran} ran the course in 4 minutes (as far as stage ${far}), others only looked`, least === 20 && ran > 3 && far > 3 && looked > 0 && most <= 4);
+  ok(`always ${least} in the training room, ${ran} ran the course in 4 minutes (as far as stage ${far}), others only looked`, least === c.crowd.size && ran > 3 && far > 3 && looked > 0 && most <= 4);
   const a = c.seen(), g = new Crew(); g.hear(JSON.parse(JSON.stringify(c.pack())), 1); g.hear(JSON.parse(JSON.stringify(c.pack())), 1); const b = g.seen();
   ok('a friend sees the same people in the same places', a.length === b.length && a.every((v, i) => v.name === b[i].name && JSON.stringify(v.char) === JSON.stringify(b[i].char) && Math.abs(v.x - b[i].x) < 0.1 && Math.abs(v.d - b[i].d) < 0.1));
   ok('no robots in the names', names.size > 20 && [...names].every((n) => !/🤖|bot/i.test(n) && n.length <= 14));

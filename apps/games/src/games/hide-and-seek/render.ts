@@ -109,7 +109,7 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
     if (v.time < p.hurt && Math.floor(v.time * 10) % 2 === 0) alpha *= 0.4;
     if (fake && v.me && v.me.role === HIDER) alpha = 0.55;
     const swingAge = v.time - p.swing;
-    character(ctx, L.ch, L.color, X, Y, p.f, S, { seeker: p.role === SEEKER, alpha, swing: swingAge >= 0 && swingAge < 0.25 ? swingAge / 0.25 : -1, t: v.time + p.id });
+    character(ctx, L.ch, L.color, X, Y, p.f, S, { seeker: p.role === SEEKER, bat: v.phase === 'lobby' && swingAge >= 0 && swingAge < 0.25, alpha, swing: swingAge >= 0 && swingAge < 0.25 ? swingAge / 0.25 : -1, t: v.time + p.id });
   }
 
 
@@ -410,7 +410,7 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 
 /** One of the four characters, at pixel (X, Y), size S, facing angle f. */
 export function character(ctx: CanvasRenderingContext2D, ch: number, color: string, X: number, Y: number, f: number, S: number,
-  o: { seeker: boolean; alpha: number; swing: number; t: number }) {
+  o: { seeker: boolean; /** Swinging a bat in the lobby. */ bat?: boolean; alpha: number; swing: number; t: number }) {
   ctx.save();
   ctx.globalAlpha *= o.alpha;
   ctx.translate(X, Y);
@@ -467,9 +467,9 @@ export function character(ctx: CanvasRenderingContext2D, ch: number, color: stri
     eyes(ctx, s, fx, fy, -0.14, '#111');
     ctx.fillStyle = '#e64545'; ctx.beginPath(); ctx.moveTo(-s * 0.04, -s * 0.26); ctx.lineTo(0, -s * 0.4); ctx.lineTo(s * 0.05, -s * 0.26); ctx.fill();
   }
-  if (o.seeker) {
+  if (o.seeker || o.bat) {
     // red headband and the bat
-    ctx.fillStyle = '#e53935'; ctx.fillRect(-s * 0.26, -s * 0.26, s * 0.52, s * 0.07);
+    if (o.seeker) ctx.fillStyle = '#e53935', ctx.fillRect(-s * 0.26, -s * 0.26, s * 0.52, s * 0.07);
     const base = f + (o.swing >= 0 ? -1.2 + o.swing * 2.4 : 0.7);
     ctx.save();
     ctx.rotate(base);

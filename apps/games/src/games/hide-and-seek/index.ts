@@ -468,7 +468,8 @@ const game: GameModule = {
         morphBtn.hidden = !canMorph;
         morphBtn.textContent = wait > 1.6 ? String(Math.ceil(wait)) : p.role === SEEKER ? '👣' : p.blk ? '🙂' : '🎭';
         morphBtn.classList.toggle('cool', wait > 0);
-        batBtn.hidden = !(p.role === SEEKER && phase === 'seek');
+        batBtn.hidden = !(phase === 'lobby' || (p.role === SEEKER && phase === 'seek'));
+        batBtn.classList.toggle('wait', phase === 'lobby');
         const batReady = t - p.swing >= BAT_COOLDOWN;
         batBtn.classList.toggle('cool', !batReady);
         powerBtn.hidden = !(p.role === HIDER && (phase === 'hide' || phase === 'seek'));
@@ -579,7 +580,7 @@ const game: GameModule = {
     let lastSwing = 0;
     function swing(at?: number) {
       const p = myP();
-      if (!p || p.role !== SEEKER || phase !== 'seek' || now() - lastSwing < BAT_COOLDOWN) return;
+      if (!p || !(phase === 'lobby' || (p.role === SEEKER && phase === 'seek')) || now() - lastSwing < BAT_COOLDOWN) return;
       lastSwing = now();
       if (at != null) me.f = at;
       send({ t: 'swing', x: me.x, y: me.y, f: me.f });

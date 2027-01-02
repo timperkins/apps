@@ -27,11 +27,16 @@ Tim: "Pretty much all games should be at least 4 player. Even clicker games." Ga
 - **Nest Raiders**: one real match. Up to 4 friends each fly a bird on their own device, the host's page moves the eggs and the computer birds. If the host leaves, the next host starts from the match on their own screen.
 - **Thunder Drift**: a real race. Friends' cars (`Car.remote`) take the places of computer cars and are driven on their own device; if someone leaves, the computer drives on. Pausing doesn't stop a race with friends.
 
-## 20 people in every lobby with portals
+## People in every lobby
 
 Tim: "there should always be 20 bots wandering around in all games that are multiplayer like Tanks 2. They enter portals (but some don't actually join that round) and they should have real names and not have a robot emoji and some can have nicknames".
 
-- **Who walks where** is in `src/hub/crowd.ts` (no DOM): always 20 strollers; whoever goes through a portal is replaced by someone new, or someone who was there before. About 60% really want to play (`joins`), the rest only look. The game moves and draws them, and the host's are the real ones, so friends see the same people.
+Tim's next page: "also add 20-17 bots all the time, on days with no school for at least 1 school in their area (or hosts) there will be 33-28 bots ... all bots should look real, pause near shops sometimes, not wandering or sus stuff like that ... in waiting room/lobby you can fight if it is about a way of fighting and more ... all lobbies should be 2x bigger".
+
+- **How many**: `crowdToday()` in `src/hub/school.ts`: 17 to 20, or 28 to 33 when `noSchool()`. That goes by the date and time zone the device is set to (weekends, holidays, and the usual breaks there, from the first schools that start to the last that end). Nobody is asked where they live. The host's device decides.
+- **What they do**: they go and look at something (`places`: the shop, a sign, a statue, the sea), chat in pairs, practice in the ring (`kind: 'ring'`), or go to a portal, and they stand still facing it. Nobody walks to nowhere. A new lobby should give `places`, `free`, `gap` and `reach`.
+- **Fighting**: `provoke` makes a stroller fight back, `knock` knocks them out (they walk in again at the door). They never start a fight with a person. Lobby fights are only practice: no XP, coins or diamonds.
+- **Who walks where** is in `src/hub/crowd.ts` (no DOM): always as many strollers; whoever goes through a portal is replaced by someone new, or someone who was there before. About 60% really want to play (`joins`), the rest only look. The game moves and draws them, and the host's are the real ones, so friends see the same people.
 - **Tanks, Tanks 2**: they drive around in space, visit the shop and the team room. One who joins a battle takes the place of a bot nobody can see, so the number of bots you picked stays right. **Mine** and **Ship Wars**: they hurry to the pad while a round counts down; the ones who want to play fill the bot spots and the rest stay behind. They never start a round by themselves. **Keyboard Escape** (`bots.ts`): up to 4 at a time really run the course. **Hide and seek**: they stroll around the lobby, and adding a bot takes one of them.
 - They're not in the 32123 count, the online list or the number of players, which are only real people.
 - **Names** for every game's bots come from `personName()` in `src/hub/people.ts`. Never put 🤖 or "(bot)" by a name.
@@ -44,7 +49,8 @@ Tim: "every game should have a waiting/choosing lobby like Ship Wars, Tanks 1 an
 - **The hall** (`hall.ts`): you walk around as My Character. The game's big picture is on the wall, the floor and wall take their colors from it, and a few things from the game stand around. Every choice is a portal; the 🛒 pad opens the O-coin shop and the 📜 pad the rules. ▶ Play now takes the first portal. The game's code loads meanwhile, but the game itself only starts after the portal.
 - **The portals** (`choices.ts`): one line per game with its choices. Going through one opens the game and presses those buttons on the game's own menu (`enter.ts`), so a game doesn't have to know about it. **If you rename or move a menu button, change its step here too.** A button that never shows up just leaves you at the game's menu (and a `[lobby]` warning in the console). `join` on a choice goes before the Auto-join setting for that visit (`joinThisTime`).
 - **A new game** needs a line in `HALLS`; `npm run halls-check` says so if it's missing (until then it gets one Play portal).
-- **Who is there**: 20 strollers (`Crowd`) in every game more than one person can play, and friends who opened the same game (`net.ts`, up to 8, room `trom-hall-<game>-HALL`). The host's strollers are the real ones.
+- **While you wait** (`toys.ts`): games about fighting are in `FIGHTS` with how they fight (swing, shoot or lob; 5 hearts); in the others you throw something from the game and people hop. Space or the round button. Whoever gets hit takes the hearts on their own device; the host does it for the strollers.
+- **Who is there**: the strollers (`Crowd`), and in games more than one person can play friends who opened the same game (`net.ts`, up to 8, room `trom-hall-<game>-HALL`). The host's strollers are the real ones.
 - **Straight into the game**, no lobby: a link with a join code (add a new game's code name to `CODE_LINKS` in `main.ts`), Party, Shift+click, and `?nolobby` for testing.
 - **Own lobbies**: Tanks, Tanks 2, Ship Wars, Mine, Keyboard Escape and Hide & Seek keep theirs (`OWN_LOBBY`).
 - Esc has **Back to the lobby**. Time in the lobby doesn't pay O-coins. `?halltest` puts the lobby in `window.__hall`.

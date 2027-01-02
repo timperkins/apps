@@ -51,22 +51,27 @@ function border(m: GameMap) {
 }
 
 // ---------- the space lobby ----------
-export const LOBBY_W = 64, LOBBY_H = 36;
-export const LOBBY_SPAWN = { x: 20 * TS, y: 18 * TS };
-export const TEAMROOM_SPAWN = { x: 53 * TS, y: 19 * TS };
+/** Tim: "all lobbies should be 2x bigger (to give more space)". It was 64 by 36. */
+export const LOBBY_W = 92, LOBBY_H = 51;
+/** The team room is behind this wall. */
+export const LOBBY_WALL = 60;
+export const LOBBY_SPAWN = { x: 28 * TS, y: 25 * TS };
+export const TEAMROOM_SPAWN = { x: 76 * TS, y: 27 * TS };
+/** The practice ring in the middle of space. You can shoot anywhere in space, but this is where people meet for it. */
+export const LOBBY_RING = { x: 44 * TS, y: 25.5 * TS, r: 7 * TS };
 const t = (n: number) => n * TS + TS / 2;
 
 export function makeLobby(): GameMap {
   const m = blank(LOBBY, 1, LOBBY_W, LOBBY_H);
   border(m);
-  for (let y = 0; y < LOBBY_H; y++) m.walls[y * LOBBY_W + 42] = 1; // the team room is behind this wall
+  for (let y = 0; y < LOBBY_H; y++) m.walls[y * LOBBY_W + LOBBY_WALL] = 1;
   m.portals = [
-    { k: 'shop', x: t(8), y: t(18), r: 46, label: 'Shop', color: '#ffc107' },
-    { k: 'ffa', x: t(33), y: t(9), r: 46, label: '1 Player', color: '#43d17a' },
-    { k: 'team', x: t(33), y: t(27), r: 46, label: 'Team', color: '#b36bff' },
-    { k: 'blue', x: t(47), y: t(10), r: 46, label: 'Blue', color: '#2f7df6' },
-    { k: 'red', x: t(59), y: t(10), r: 46, label: 'Red', color: '#e8413c' },
-    { k: 'back', x: t(53), y: t(29), r: 40, label: 'Back', color: '#9aa7c7' },
+    { k: 'shop', x: t(8), y: t(25), r: 46, label: 'Shop', color: '#ffc107' },
+    { k: 'ffa', x: t(50), y: t(9), r: 46, label: '1 Player', color: '#43d17a' },
+    { k: 'team', x: t(50), y: t(41), r: 46, label: 'Team', color: '#b36bff' },
+    { k: 'blue', x: t(67), y: t(13), r: 46, label: 'Blue', color: '#2f7df6' },
+    { k: 'red', x: t(85), y: t(13), r: 46, label: 'Red', color: '#e8413c' },
+    { k: 'back', x: t(76), y: t(42), r: 40, label: 'Back', color: '#9aa7c7' },
   ];
   return m;
 }

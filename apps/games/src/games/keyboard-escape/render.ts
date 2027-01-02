@@ -88,7 +88,7 @@ export class Render {
 
   private room() {
     const c = new Caps(), cols = ['#8f83f0', '#a295f7', '#9a8cf4'], rnd = seeded(5); let i = 0;
-    for (let z = 1; z < 46; z += 4) for (let x = -12; x <= 12; x += 4) c.cap(x, 0, z + 1, 4, 4, H, rnd() < 0.1 ? THEMES[0].hot[i % 3] : cols[i % 3], i++ * 7 % PLAIN, '#d8d2ff');
+    for (let z = 1; z < -LOBBY.back; z += 4) for (let x = 2 - LOBBY.half; x < LOBBY.half; x += 4) c.cap(x, 0, z + 1, 4, 4, H, rnd() < 0.1 ? THEMES[0].hot[i % 3] : cols[i % 3], i++ * 7 % PLAIN, '#d8d2ff');
     this.lobby.add(c.build(this.letters));
     const at = (o: THREE.Object3D, x: number, y: number, d: number) => { o.position.set(x, y, -d); this.lobby.add(o); return o; }, L = LOBBY;
     at(arch(10.6, ['#ff6fa5', '#ffc93c', '#47c9ff', '#7df08a']), 0, 0, -0.9); at(signWord('START', 5), 0, 5.9, -1.75); at(groundWord('GO!', 4.5), 0, 0.05, -6);
@@ -158,7 +158,7 @@ export class Render {
     const first = Math.max(1, sim.at - 1), want: number[] = []; for (let n = first; n < first + 14; n++) { const s = sim.stage(n); if (s.d0 - d > AHEAD) break; want.push(n); }
     let made = 0; for (const n of want) { const b = this.built.get(n), s = sim.stage(n); if (b && b.s === s) continue; if (b) { this.clear(b); this.built.delete(n); } if (made++ < (this.snap ? 99 : 2)) this.built.set(n, this.build(s, sim)); }
     for (const [n, b] of this.built) if (!want.includes(n)) { this.clear(b); this.built.delete(n); } forget();
-    this.lobby.visible = d < 70; this.price.visible = !sim.save.has; this.second(keyboardOf(sim.save.best));
+    this.lobby.visible = d < 60; this.price.visible = !sim.save.has; this.second(keyboardOf(sim.save.best));
     for (const b of this.built.values()) {
       for (const m of b.move) m.o.position.set(slideX(m.b, t), Math.max(-6, sim.top(m.b) + stretch(m.b, t)), -m.b.d);
       b.s.crush.forEach((c, i) => { const w = crushWarn(c, t), y = crushY(c, t); b.crush[i].position.set(w ? Math.sin(t * 70) * 0.06 : 0, y, -c.d); ((b.warn[i] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = y < 4.9 ? 0.5 : w ? 0.35 + Math.sin(t * 30) * 0.2 : 0.12; });

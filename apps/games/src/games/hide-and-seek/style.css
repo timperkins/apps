@@ -84,6 +84,7 @@
 .hs-bat, .hs-power { position: absolute; right: 18px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 10px); width: 84px; height: 84px; border-radius: 50%; border: 0; font-size: 38px; font-weight: 900; color: #fff; pointer-events: auto; box-shadow: 0 5px 0 rgba(0,0,0,.35); touch-action: none; }
 .hs-bat { background: #e53935; }
 .hs-power { background: #7c4dff; }
+.hs .hs-bat.wait { left: 12px; right: auto; top: calc(max(8px, env(safe-area-inset-top)) + 108px); bottom: auto; width: 64px; height: 64px; font-size: 28px; } /* in the lobby, clear of the Start button */
 .hs-bat.cool, .hs-power.cool { opacity: .55; }
 .hs:not(.touch) .hs-bat, .hs:not(.touch) .hs-power { width: 64px; height: 64px; font-size: 28px; }
 .hs:not(.touch) .hs-power.cool { font-size: 22px; }

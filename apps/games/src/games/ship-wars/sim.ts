@@ -5,7 +5,7 @@
 // with three pads (2, 4 or 6 ships). Ships are built from blocks around it: hull, deck, railings (drawn like a
 // little fence), a cabin, masts, sails and a flag. Break 60% of a ship's blocks and it sinks.
 
-import { Crowd, type Walker } from '../../hub/crowd';
+import { Crowd, type Place, type Walker } from '../../hub/crowd';
 import { personName } from '../../hub/people';
 import { DEFAULT_CHARACTER, cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 
@@ -48,14 +48,25 @@ export interface Blk { t: number; hp: number; s: number }
 export interface Ship { c: number; alongX: boolean; door: [number, number]; total: number; broken: number; sunk: boolean; cx: number; cz: number; spawn: [number, number, number]; keys: number[] }
 
 /** Platform size and the three pads on it (Tim's page: one for 2 ships, one for 6 ships, one for 4 ships). */
-export const PLAT = 7;
+export const PLAT = 11;
 export const PLAT_Y = 3;
 export const PADS: { mode: Mode; x: number; z: number }[] = [
-  { mode: 2, x: -4, z: -3 },
-  { mode: 4, x: 0, z: -3 },
-  { mode: 6, x: 4, z: -3 },
+  { mode: 2, x: -6.5, z: -6 },
+  { mode: 4, x: 0, z: -6 },
+  { mode: 6, x: 6.5, z: -6 },
 ];
 export const PAD_R = 1.3;
+/** On the platform while you wait: a stand that opens the shop, and a ring to practice bonking in. */
+export const STAND = { x: -7.5, z: 4, r: 1.3 };
+export const RING = { x: 6, z: 4, r: 3.2 };
+const SIGHTS: Place[] = [
+  { x: STAND.x, y: STAND.z - 1.4, r: 2.4, from: [0.35, Math.PI - 0.35], kind: 'shop' },
+  { x: RING.x, y: RING.z, r: RING.r * 0.6, kind: 'ring' },
+  { x: RING.x, y: RING.z, r: RING.r + 0.8 },
+  ...PADS.map((p): Place => ({ x: p.x, y: p.z, r: PAD_R + 0.9, from: [0, Math.PI] })),
+  // the sea, from the edge
+  { x: 0, y: 15, r: 5, from: [-2.2, -0.9] }, { x: -15, y: -1, r: 5, from: [-0.6, 0.6] }, { x: 15, y: -2, r: 5, from: [2.6, 3.6] },
+];
 
 const DIMS: Record<Mode, { L: number; W: number; R: number }> = {
   2: { L: 40, W: 13, R: 34 },
@@ -417,11 +428,13 @@ export class Host {
   private startMoney = new Map<number, number>();
   private nextWalker = 5000;
   private rosterDirty = false;
-  /** Tim: always 20 computer players walking around the platform and onto the pads. They're sailors without a team or a brain (ai). */
+  /** Tim: 17 to 20 computer players (28 to 33 when there is no school) walking around the platform and onto the pads. They're sailors without a team or a brain (ai). */
   readonly crowd: Crowd<Character> = new Crowd<Character>({
-    near: 0.45, id: () => this.nextWalker++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
-    spot: () => [(Math.random() - 0.5) * 12, -0.8 + Math.random() * 7],
-    door: () => [(Math.random() - 0.5) * 6, 4 + Math.random() * 2.5],
+    near: 0.45, gap: 1, id: () => this.nextWalker++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
+    spot: () => [(Math.random() - 0.5) * 19, -3 + Math.random() * 12.5],
+    places: () => SIGHTS, free: (x, z) => Math.abs(x) < PLAT - 0.6 && Math.abs(z) < PLAT - 0.6,
+    reach: 1.7, who: (id) => { const p = this.players.get(id); return p && !p.dead && Math.abs(p.x) < PLAT + 1 && Math.abs(p.z) < PLAT + 1 ? { x: p.x, y: p.z } : null; },
+    door: () => [(Math.random() - 0.5) * 6, 7.5 + Math.random() * 2.5],
     gates: () => PADS.map((p) => ({ x: p.x, y: p.z, r: PAD_R })),
     hot: () => (this.phase === 'count' ? PADS.findIndex((p) => p.mode === this.mode) : -1),
     enter: () => (this.phase === 'count' || Math.random() < 0.5 ? 'stay' : 'gone'),
@@ -449,7 +462,7 @@ export class Host {
       const [x, y, z] = unkey(left[Math.floor(Math.random() * left.length)]);
       return [x + 0.5, y + 0.01, z + 0.5];
     }
-    return [(Math.random() - 0.5) * 6, PLAT_Y + 0.01, 2 + Math.random() * 3];
+    return [(Math.random() - 0.5) * 6, PLAT_Y + 0.01, 5 + Math.random() * 4];
   }
 
   /** Puts a sailor at a spawn point. Tim's third page: once you're defeated (no spawn points left, or your ship sank), you go back to the platform. */
@@ -488,9 +501,12 @@ export class Host {
       if (!p || p.dead) continue;
       const b = p.body;
       step(this.world, b, w.dx * 0.55, w.dy * 0.55, false, WALK, dt);
+      const edge = PLAT - 0.3; b.x = Math.max(-edge, Math.min(edge, b.x)); b.z = Math.max(-edge, Math.min(edge, b.z)); // a bonk never sends them overboard
+      if (w.foe < 0 && p.hp < 100 && !w.down) p.hp = Math.min(100, p.hp + dt * 15);
       if (b.y < PLAT_Y - 1) { const [x, z] = [(Math.random() - 0.5) * 6, 4]; this.place(p, [x, PLAT_Y + 0.01, z]); this.crowd.stroll(w, 1); }
-      if (w.dx || w.dy) p.yaw = Math.atan2(w.dx, w.dy);
-      else if (Math.random() < dt * 0.3) p.yaw += (Math.random() - 0.5) * 2;
+      if (w.face) p.yaw = Math.atan2(w.face.x - b.x, w.face.y - b.z);
+      else if (w.dx || w.dy) p.yaw = Math.atan2(w.dx, w.dy);
+      if (w.foe >= 0 && w.face && Math.random() < dt * 1.1 && Math.hypot(w.face.x - b.x, w.face.y - b.z) < 2.3) { p.slot = 0; this.use(p, Math.sin(p.yaw), 0, Math.cos(p.yaw)); }
       p.x = w.x = p.body.x; p.y = p.body.y; p.z = w.y = p.body.z;
     }
   }
@@ -761,6 +777,8 @@ export class Host {
     if (q.dead) return;
     if (this.phase === 'over') dmg = 0; // Tim's third page: you can hit each other while choosing 2, 4 or 6 ships
     q.hp -= dmg;
+    const w = this.walking(q) ? this.crowd.list.find((v) => v.id === q.id) : undefined;
+    if (w && by && by !== q) this.crowd.provoke(w, by.id);
     if (q.bot) { q.body.kx += kx; q.body.kz += kz; q.body.vy = Math.max(q.body.vy, up); }
     else this.send(q.id, { t: 'kb', x: kx, y: up, z: kz });
     this.send(-1, { t: 'fx', k: 'hit', x: q.x, y: q.y + 1, z: q.z, r: dmg });
@@ -768,13 +786,15 @@ export class Host {
       q.hp = 0;
       q.dead = this.now() + RESPAWN;
       q.mode = WALK;
+      if (w) this.crowd.knock(w, RESPAWN);
       if (by && by !== q && !this.walking(q)) { // no money for bonking people on the platform
         by.kos++;
         by.money += MONEY.ko;
         this.dirtyMe.add(by.id);
       }
       this.send(-1, { t: 'fx', k: 'ko', x: q.x, y: q.y + 1, z: q.z });
-      this.toast(drowned ? `🫧 ${q.name} drowned` : by && by !== q ? `${by.name} knocked out ${q.name}` : `${q.name} got knocked out`);
+      // two people practicing on the platform isn't news
+      if (!w || !by?.bot) this.toast(drowned ? `🫧 ${q.name} drowned` : by && by !== q ? `${by.name} knocked out ${q.name}` : `${q.name} got knocked out`);
     }
   }
 

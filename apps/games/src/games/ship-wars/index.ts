@@ -25,7 +25,7 @@ import { DEFAULT_CHARACTER, getCharacter, type Character } from '../../hub/chara
 import { autoJoinOn } from '../../hub/joinmode';
 import { onBoost } from '../../hub/boosts';
 import {
-  BOAT, BOMB_SLOT, cleanKit, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
+  BOAT, BOMB_SLOT, cleanKit, CREW, DROWN_TIME, Host, ownedShopItems, ITEMS, levelStats, MAX_LEVEL, MAX_PLAYERS, PLANE, PLANE_SLOT, PLAT, PLAT_Y, STAND, upgradeCost, SHIP_COLORS, SINK_AT, SLOT_KEYS, SNAP_FIELDS, WALK, World,
   newBody, rayBlock, step, type Body, type Phase, type ToFriend, type ToHost,
 } from './sim';
 import { View, blockColor, type Shown } from './render';
@@ -430,7 +430,7 @@ const game: GameModule = {
     function drawStatus() {
       const left = Math.max(0, endAt - hostTime());
       let s = '';
-      if (phase === 'lobby') s = '🏝️ Step on a pad: 2, 4 or 6 ships';
+      if (phase === 'lobby') s = '🏝️ Step on a pad: 2, 4 or 6 ships. Bonk someone while you wait!';
       else if (phase === 'count') s = `⏳ ${mode} ships in <b>${Math.ceil(left)}</b>`;
       else if (phase === 'round') s = `⚔️ ${fmt(left)}`;
       else s = winner >= 0 ? `🏆 ${SHIP_COLORS[winner].name} wins!` : 'Round over';
@@ -627,6 +627,7 @@ const game: GameModule = {
     };
     addEventListener('keydown', onKey);
     addEventListener('keyup', onKey);
+    let wasAtStand = false;
     const popOpen = () => !shopEl.hidden || !inviteEl.hidden || !menuEl.hidden;
     // Tim's third page: you attack where your mouse is. Left click (or F) hits there; right-drag, Q/E or the arrows turn.
     let mouseX = innerWidth / 2, mouseY = innerHeight / 2, turning = false;
@@ -755,6 +756,10 @@ const game: GameModule = {
         const mm = moveMode();
         if (!myDead) step(world, body, mx, mz, jump, mm, dt, [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], levelStats(ITEMS[1], lv[1] ?? 1).boat);
         if (!body.water && slot !== 1) inBoat = false;
+        // walking up to the stand on the platform opens the shop, once each time
+        const atStand = !myDead && Math.hypot(body.x - STAND.x, body.z - STAND.z - 0.6) < STAND.r && Math.abs(body.y - PLAT_Y) < 1;
+        if (atStand && !wasAtStand && !blocked) openShop();
+        wasAtStand = atStand;
         if (useHeld && !blocked) useItem();
         // Tim's second page: 3.5 seconds in the water without your boat and you drown (third page: you sink, too)
         if (!myDead && phase !== 'over' && body.water && mm !== BOAT) {

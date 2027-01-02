@@ -50,7 +50,8 @@ export const perBounce = (s: Save, timed: boolean) => s.bounce * (timed ? 1 + 0.
 export const stagePay = (n: number) => 5 * n;
 export const escapePay = (kb: number) => 60 * kb;
 
-export const LOBBY = { back: -46, half: 14, mill: { x: -6.5, d: -22, w: 3.2, l: 5.4 }, shop: { x: 6.5, d: -22, r: 2.3 }, speeds: { x: 9, d: -10, r: 2.1 }, again: { x: -9.6, d: -3, w: 5 }, spawn: { x: 0, d: -38 }, tramp: { x: 9.5, d: -33 } };
+/** Tim: "all lobbies should be 2x bigger". It was 28 wide and 46 long. */
+export const LOBBY = { back: -59, half: 22, mill: { x: -11, d: -27, w: 3.2, l: 5.4 }, shop: { x: 11, d: -27, r: 2.3 }, speeds: { x: 15, d: -12, r: 2.1 }, again: { x: -15, d: -3, w: 5 }, spawn: { x: 0, d: -47 }, tramp: { x: 15, d: -42 } };
 const FLOOR: Block = { k: 'lobby', x: 0, d: LOBBY.back / 2, w: LOBBY.half * 2, l: -LOBBY.back, y: 0 };
 const TRAMP: Block = { k: 'tramp', x: LOBBY.tramp.x, d: LOBBY.tramp.d, w: 4.6, l: 4.6, y: 0.35 };
 export type Cause = 'lava' | 'boulder' | 'crush' | 'spin' | 'spike';

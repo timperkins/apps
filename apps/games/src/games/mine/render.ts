@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Character } from '../../hub/character';
 import { animate, bakeRig, buildPerson, healthBar, nameTag, stout, type Rig } from '../zombie-invasion/models';
 import { ARENA, B, BLOCKS, CHUNK, HP_MAX } from './data';
-import { LOBBY, PAD, PADS, ROOM, ROOM_PROPS, World, type RayHit } from './world';
+import { LOBBY, ORE_STAND, PAD, PADS, RING, ROOM, ROOM_PROPS, World, type RayHit } from './world';
 import { HELD } from './sim';
 import { buildRoom, canvasTex, drawComputer, heldModel, portalTexture, signSprite, soda, chips, type RoomProps } from './models';
 
@@ -381,7 +381,10 @@ export class Stage {
     }) }));
     title.position.set(LOBBY.sx / 2, 11.9, 1.05);
     this.scene.add(title);
-    const l = new THREE.PointLight('#ffe0b0', 10, 40, 1);
+    for (const [x, y, z, a, b] of [[ORE_STAND.x + 0.5, 6.6, ORE_STAND.z - 0.5, 'ORES', 'Dig these in a round!'], [RING.x, 4.6, RING.z - RING.r, 'PRACTICE RING', 'Just for fun']] as const) {
+      const s = signSprite([a, b]); s.position.set(x, y, z); this.scene.add(s);
+    }
+    const l = new THREE.PointLight('#ffe0b0', 13, 58, 1);
     l.position.set(LOBBY.sx / 2, LOBBY.sy - 2, LOBBY.sz / 2);
     this.scene.add(l);
   }

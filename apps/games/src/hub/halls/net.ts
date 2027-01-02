@@ -1,5 +1,5 @@
 // Friends in the same lobby. Everybody who opens the same game tries the same room: the first one there opens it, the rest
-// join. Only where people stand goes back and forth, and the host's 20 strollers are the real ones, so everyone sees the
+// join. Only where people stand goes back and forth, and the host's strollers are the real ones, so everyone sees the
 // same people. Without internet you're just there by yourself. The game makes its own room after the portal.
 import { joinRoom, openRoom, type Host, type Link } from '../../games/coop/net';
 import type { Character } from '../character';
@@ -15,7 +15,11 @@ type Msg =
   | { t: 'who'; list: Who[] }
   | { t: 'folk'; list: [number, string, number][] }
   | { t: 'at'; i?: number; x: number; y: number; f?: number[] }
-  | { t: 'went'; i?: number; to: string };
+  | { t: 'went'; i?: number; to: string }
+  /** Somebody swings or throws: a friend (i), or a stroller (w). a: which way. */
+  | { t: 'act'; i?: number; w?: number; x: number; y: number; a: number }
+  /** Hearts left: a friend's (they say so themselves), or a stroller's (the host says so). */
+  | { t: 'hp'; i?: number; w?: number; h: number };
 
 const num = (v: unknown, max: number) => Math.max(0, Math.min(max, Number(v) || 0));
 const clean = (w: Partial<Me>, was: Character): Me => {
@@ -35,6 +39,9 @@ export class HallNet {
   private id = 0;
   private sent = 0;
   private told = '';
+  /** Somebody else swings or throws, and somebody's hearts changed. A stroller's id is less than 0 (-1 - id). */
+  onAct: (who: number, x: number, y: number, a: number) => void = () => {};
+  onHp: (who: number, h: number) => void = () => {};
 
   constructor(private game: string, private me: Me, private mine: () => Stroller[], private say: (text: string) => void) { void this.start(); }
   private get prefix() { return `trom-hall-${this.game}-`; }
@@ -69,6 +76,8 @@ export class HallNet {
         if (!m || this.links.get(id) !== l) return;
         if (m.t === 'hi' && !this.friends.has(id)) { this.add({ id, ...clean(m.who ?? {}, this.me.look) }); this.tell(this.roster()); l.send(this.folkMsg()); }
         else if (m.t === 'at') { this.move(id, m.x, m.y); for (const [j, x] of this.links) if (j !== id) x.sendFast({ t: 'at', i: id, x: num(m.x, 5000), y: num(m.y, 5000) } satisfies Msg); }
+        else if (m.t === 'act') { const q: Msg = { t: 'act', i: id, x: num(m.x, 5000), y: num(m.y, 5000), a: Number(m.a) || 0 }; this.onAct(id, q.x, q.y, q.a); this.tell(q, id); }
+        else if (m.t === 'hp') { const h = num(m.h, 9); this.onHp(id, h); this.tell({ t: 'hp', i: id, h }, id); }
         else if (m.t === 'went') { this.went(id, m.to); this.tell({ t: 'went', i: id, to: String(m.to).slice(0, 30) }, id); }
       });
       l.onClose(() => { if (this.links.get(id) !== l) return; this.links.delete(id); this.friends.delete(id); this.tell(this.roster()); });
@@ -92,7 +101,9 @@ export class HallNet {
       } else if (m.t === 'at') {
         this.move(m.i ?? 0, m.x, m.y);
         if (this.folk && Array.isArray(m.f)) for (let k = 0; k + 2 < m.f.length; k += 3) { const s = this.folk.get(m.f[k]); if (s) { s.tx = num(m.f[k + 1], 5000); s.ty = num(m.f[k + 2], 5000); if (s.x < 0) { s.x = s.tx; s.y = s.ty; } } }
-      } else if (m.t === 'went') this.went(m.i ?? 0, m.to);
+      } else if (m.t === 'act') this.onAct(m.w != null ? -1 - num(m.w, 1e6) : m.i ?? 0, num(m.x, 5000), num(m.y, 5000), Number(m.a) || 0);
+      else if (m.t === 'hp') this.onHp(m.w != null ? -1 - num(m.w, 1e6) : m.i ?? 0, num(m.h, 9));
+      else if (m.t === 'went') this.went(m.i ?? 0, m.to);
     });
     l.onClose(() => {
       if (this.up !== l) return;
@@ -125,6 +136,9 @@ export class HallNet {
     for (const l of this.links.values()) l.sendFast(at);
   }
 
+  /** You (or, on the host, a stroller) swung or threw something. */
+  act(x: number, y: number, a: number, w?: number) { const m: Msg = { t: 'act', x: Math.round(x), y: Math.round(y), a: Math.round(a * 100) / 100, ...(w != null ? { w } : {}) }; if (this.up) { if (w == null) this.up.send(m); } else this.tell(m); }
+  hp(h: number, w?: number) { const m: Msg = { t: 'hp', h, ...(w != null ? { w } : {}) }; if (this.up) { if (w == null) this.up.send(m); } else this.tell(m); }
   goes(to: string) { const m: Msg = { t: 'went', to }; this.up?.send(m); this.tell(m); }
   close() {
     this.dead = true;

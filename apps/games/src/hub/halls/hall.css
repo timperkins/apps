@@ -10,6 +10,12 @@
 .hall-say { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: rgba(20, 14, 38, .88); font-weight: 800; pointer-events: none; white-space: nowrap; }
 .hall-stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); pointer-events: none; }
 .hall-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255, 255, 255, .75); }
+/* fight, or throw something, while you wait */
+.hall-act { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: 84px; height: 84px; border: 3px solid #ffcf33; border-radius: 50%; background: rgba(20, 14, 38, .82); color: #fff; font: 800 13px/1.1 inherit; font-family: inherit; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hall-act b { display: block; font-size: 34px; line-height: 1.15; font-weight: 400; }
+.hall-act:active { transform: scale(.93); }
+.hall-act:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-width: 700px) { .hall-tip { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 98px); } }
 .hall-veil { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; background: radial-gradient(circle, var(--c, #8a5cff), #140d26 75%); font: 900 24px/1.2 inherit; font-family: inherit; text-align: center; }
 .hall-veil b { font-size: 76px; animation: hall-spin .9s ease-in-out infinite alternate; }
 @keyframes hall-spin { to { transform: scale(1.15) rotate(8deg); } }
