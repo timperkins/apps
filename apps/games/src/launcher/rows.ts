@@ -1,6 +1,10 @@
-// Owen's page: when choosing a game, the games sit in labeled rows by kind, each one scrolling sideways.
-// A game not listed here goes in a last row, "More games", so a new game always shows up.
-// That row is hidden while it's empty: give every new game a row here.
+// Every game's kind. It picks the game's music (hub/music.ts) and its lobby floor (hub/halls/hall.ts), so give every
+// new game a row here even while the picker doesn't show the kinds.
+// With SHOW_KINDS on, the picker groups the games into these labeled rows (Owen's page). A game not listed here then
+// goes in a last row, "More games", so a new game always shows up. That row is hidden while it's empty.
+
+/** Handwritten page: "For now take all categories out but keep the music for all games." Set to true to bring them back. */
+export const SHOW_KINDS: boolean = false;
 
 export interface GameRow {
   label: string;

@@ -4,7 +4,7 @@ import './launcher/launcher.css';
 import './hub/hub.css';
 import { CABIN_SVG } from './launcher/cabin';
 import { GAMES } from './games/registry';
-import { MORE_LABEL, ROWS } from './launcher/rows';
+import { MORE_LABEL, ROWS, SHOW_KINDS } from './launcher/rows';
 import { sceneFor } from './launcher/scenes';
 import { isLiked, markPlayed, takeOut, toggleLike, topRows } from './launcher/mylists';
 import type { GameEntry } from './games/types';
@@ -114,7 +114,7 @@ const stripHtml = (label: string, cards: string, row: string) => `<section class
     </div>
   </section>`;
 
-/** Tim: "rows of 2 games, going down". A kind of game, with all its cards two by two down the page. */
+/** Tim: "rows of 2 games, going down". A labeled group of games, with all its cards two by two down the page. */
 const gridHtml = (label: string, cards: string) => `<section class="hub-cat">
     <h3>${label}</h3>
     <div class="cards">${cards}</div>
@@ -128,8 +128,9 @@ function topRowsHtml() {
     + (played.length ? stripHtml('🕹️ Played before', cards(played), 'played') : '');
 }
 
-/** Owen's pages: games grouped by kind with a label. Shuffled inside each group. */
+/** Every game in one shuffled list, or (with SHOW_KINDS, Owen's pages) grouped by kind and shuffled inside each group. */
 function rowsHtml() {
+  if (!SHOW_KINDS) return gridHtml('🎮 All games', shuffle(GAMES).map((g) => card(g)).join(''));
   const byId = new Map(GAMES.map((g) => [g.id, g]));
   const listed = new Set(ROWS.flatMap((r) => r.ids));
   const rows = ROWS.map((r) => ({ label: r.label, games: r.ids.map((id) => byId.get(id)).filter((g): g is GameEntry => !!g) }));
@@ -255,7 +256,7 @@ function wireSuggestions(board: HTMLElement, search: HTMLInputElement) {
 function launcher() {
   document.title = 'Games by Owen';
   const board = cabinScreen();
-  // Rows by kind (Owen's page); inside each row the games come out shuffled every time.
+  // The games come out shuffled every time.
   board.innerHTML = `
     <div class="hub-top"><span class="hub-top-coins">${ocoinsPill()}</span>${nameBox()}<span class="hub-top-me">${topBar()}</span></div>
     <h1>Games by Owen</h1>
@@ -280,7 +281,7 @@ function launcher() {
   let code = '';
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
-    // Searching looks through the rows by kind, which have every game, so nothing shows up twice.
+    // Searching looks through the list below the top rows, which has every game, so nothing shows up twice.
     topRowsEl.hidden = !!q;
     // Tim's codes: 32123 shows how many devices are on the games right now, 424 shows every game's comments
     const secret = q === SECRET_CODE || q === COMMENTS_CODE ? q : '';

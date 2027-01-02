@@ -149,7 +149,7 @@
   .card-stars small { font-size: 10px; }
 }
 
-/* Owen's page: games grouped by kind. The two top rows (liked, played) scroll sideways with an arrow at the end. */
+/* Owen's page: games grouped by kind (off for now: SHOW_KINDS in launcher/rows.ts). The two top rows (liked, played) scroll sideways with an arrow at the end. */
 .hub-cat[hidden] { display: none; }
 .hub-cat + .hub-cat { margin-top: 28px; }
 .hub-cat h3 { margin: 0 0 8px; color: #ffe3a0; font-size: 20px; text-shadow: 0 2px 0 #3a2416; }

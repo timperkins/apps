@@ -1,6 +1,7 @@
 // Tim's handwritten page: music for picking a game and for each kind of game. Tim liked both samples of every idea:
 // "play one then go in a transition to the other, then repeat". So each place has two tracks that take turns forever,
-// each one fading into the next. Which games get which pair comes from the rows on the game picker (launcher/rows.ts).
+// each one fading into the next. Which games get which pair comes from the game's kind in launcher/rows.ts,
+// whether or not the picker shows the kinds.
 import { ROWS } from '../launcher/rows';
 import { onOwnMusic, ownMusic, ownMusicPlaying } from './ownmusic';
 
