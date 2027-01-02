@@ -7,10 +7,11 @@ import { recordBest, recordStat } from '../../hub/account';
 import { onCharacterChange } from '../../hub/character';
 import { advanced, gameEvent, modOn, offerCards, perk, resetPerks, type Card } from '../../hub/mods/state';
 import { hasWebGL2, showNo3D } from '../../hub/webgl';
+import { giftBox } from '../../net/gifts';
 import { onBoost, pile } from '../../hub/boosts';
 import { together } from '../../net/together';
 import { makeAudio } from './audio';
-import { BUILD, BUILDS, fmt, STANDS, TOWNS, UPS, type BuildId, type UpId } from './data';
+import { BUILD, BUILDS, CREW, fmt, STANDS, TOWNS, UPS, type BuildId, type UpId } from './data';
 import { Render, type Guest } from './render';
 import { padPos, Sim, type PadKey, type Save } from './sim';
 
@@ -60,6 +61,17 @@ const game: GameModule = {
     const friends = together<Seen>(root, { game: ID, unit: '', format: (n) => `$${fmt(n)}`, onChange: () => { if (playing) friends.playing(true); } }); // a new room: say again that you're playing, on its course
     friends.listen<number>('crowd', (from) => { sim.crowd(4); friends.say(`🥤 ${from.name} sent you 4 customers!`); });
     friends.listen<string>('built', (from, id) => { const b = BUILD[id as BuildId]; if (b) friends.say(`${b.icon} ${from.name} got: ${b.name}!`); });
+    const stopGifts = giftBox(friends, root, {
+      money: 'dollars', fmt: (n) => `$${fmt(n)}`, have: () => sim.money, addMoney: (n) => { sim.money = Math.max(0, sim.money + n); }, perSec: () => sim.rate,
+      things: [
+        { id: 'lemons', name: 'Lemons', icon: '🍋', own: () => Math.floor(sim.me.carry), add: (n) => { sim.me.carry = Math.max(0, sim.me.carry + n); }, full: (n) => (sim.me.carry + n > sim.bag ? 'has a full basket' : '') },
+        ...BUILDS.map((b) => ({ id: b.id as string, name: CREW[b.id] ? `${CREW[b.id]} (${b.name.replace('Hire a ', '')})` : b.name, icon: b.icon, own: () => (sim.has(b.id) ? 1 : 0), add: () => {}, fixed: true })),
+      ],
+      upgrades: UPS, hasUpgrade: (id) => sim.up(id as UpId),
+      facts: () => { const T = TOWNS[sim.town % TOWNS.length]; return [['🚀 Town', `${sim.town + 1}: ${T.icon} ${T.name}`], ['🥤 Cups sold', fmt(sim.cupsSold)], ['📦 Crates sold', fmt(sim.crates)], ['Money made ever', `$${fmt(sim.earned)}`]]; },
+      changed: () => { if (page === 'ups') drawPage(); save(); },
+      closed: () => (playing ? '' : 'Press Play first.'),
+    });
     const helpers = new Map<string, number>();
     function guests(): Guest[] {
       helpers.clear();
@@ -269,6 +281,7 @@ const game: GameModule = {
 
     return () => {
       cancelAnimationFrame(raf);
+      stopGifts();
       if (sim.earned > 5) save();
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', release);
       document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', save);

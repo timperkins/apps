@@ -156,6 +156,13 @@ const game: GameModule = {
       have: () => S.money, made: () => S.ever, perSec: () => G.rate(S, frenzy()), perTap: () => G.tapValue(S, frenzy(), storm()),
       earn: (n) => G.earn(S, n), lose: (n) => { S.money = Math.max(0, S.money - n); },
       tap: () => tapAt(scene.cx + (Math.random() - 0.5) * scene.R, scene.cy + (Math.random() - 0.5) * scene.R), fmt: (n) => money(n).replace('$', ''),
+      gifts: {
+        money: 'space bucks', fmt: (n) => money(n), have: () => S.money, addMoney: (n) => { S.money = Math.max(0, S.money + n); }, perSec: () => G.rate(S, frenzy()),
+        things: MACHINES.map((mc, m) => ({ id: mc.id, name: mc.name, icon: () => icon(m), own: () => S.owned[m], add: (n) => { S.owned[m] = Math.max(0, S.owned[m] + n); } })),
+        upgrades: G.UPGRADES, hasUpgrade: (id) => G.has(S, id),
+        facts: () => [['🌀 Warps', fmt(S.warps)], ['✨ Stardust', fmt(S.stardust)], ['🚀 Sector', SECTORS[S.sector].name], ['⭐ Golden Asteroid', S.golden ? 'Yes!' : 'Not yet'], ['Money made ever', money(S.ever)]],
+        changed: () => { refreshUI(); save(); },
+      },
     });
     const frenzy = () => (frenzyT > 0 ? 7 : 1) * boost.income();
     const storm = () => (stormT > 0 ? 25 : 1) * boost.tapPower();

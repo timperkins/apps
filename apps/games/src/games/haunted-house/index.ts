@@ -204,6 +204,16 @@ const game: GameModule = {
       have: () => S.coins, made: () => S.made, perSec: () => income(S) * pays(), perTap: () => booTip(),
       earn: (n) => { earn(n); }, lose: (n) => { S.coins = Math.max(0, S.coins - n); },
       tap: () => boo(HOUSE_X + (Math.random() - 0.5) * 140, GROUND - 40 - Math.random() * 90), fmt: (n) => fmt(n),
+      gifts: {
+        money: 'g.coins', fmt: (n) => fmt(n), have: () => S.coins, addMoney: (n) => { S.coins = Math.max(0, S.coins + n); }, perSec: () => income(S) * pays(),
+        things: ITEMS.map((it) => ({
+          id: it.id, name: it.name, icon: it.emoji, own: () => S.items[it.id] ?? 0, add: (n) => { S.items[it.id] = Math.max(0, (S.items[it.id] ?? 0) + n); },
+          full: () => (it.house > S.house ? `needs the ${HOUSES[it.house].name} first` : ''),
+        })),
+        upgrades: ADS, hasUpgrade: (id) => S.ads[id] ?? 0,
+        facts: () => [['🏠 House', HOUSES[S.house].name], ['🎟️ Ticket price', fmt(S.price)], ['👥 Visitors', fmt(S.visitors)], ['Coins made ever', fmt(S.made)]],
+        changed: () => { syncPrice(); render(true); save(); },
+      },
     });
     // every couple of minutes a full moon comes up and everybody pays triple for a while
     const MOON = { every: 100, lasts: 30, pays: 3 };

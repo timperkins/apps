@@ -3,6 +3,7 @@
 // chickens (up to 1 followed by 53 zeros). Merge pairs of the same kind into a better chicken. Chickens always cost the same.
 // When the belt can't carry eggs fast enough it switches to rainbow eggs, each one a bundle of many eggs.
 import { drawBlocky, stride, type BlockyLook } from '../../hub/blocky';
+import { giftBox } from '../../net/gifts';
 import { onBoost, pile } from '../../hub/boosts';
 import './style.css';
 import type { GameModule } from '../types';
@@ -688,6 +689,24 @@ const game: GameModule = {
     interface Seen { x: number; y: number; w: number; f: number; b: number; skin: string; shirt: string; pants: string; hat: number }
     const friends = together<Seen>(root, { game: 'bauk-bauk', format: (n) => fmt(n) });
     friends.playing(true);
+    const stopGifts = giftBox(friends, root, {
+      money: 'dollars', fmt: (n) => fmt(n), have: () => S?.money ?? 0, addMoney: (n) => { if (S) S.money = Math.max(0, S.money + n); },
+      things: LEVELS.map((l, i) => ({
+        id: `hen${i + 1}`, name: l.name, own: () => S?.counts[i] ?? 0, add: (n) => { if (S) { S.counts[i] = Math.max(0, S.counts[i] + n); squash[i] = 1; } },
+        full: (n) => (n > freeNests() ? 'has a full barn' : ''),
+        icon: () => {
+          const cv = document.createElement('canvas');
+          cv.width = cv.height = 72;
+          const k = cv.getContext('2d')!;
+          k.scale(2, 2);
+          drawChicken(k, 17, 27, i + 1, 0, 0, 0.55);
+          return cv;
+        },
+      })),
+      facts: () => (S ? [['🐔 Chickens', fmtN(total(S.counts))], ['🧺 Eggs in the basket', fmtN(S.basket.n)], ['📦 Eggs in the chest', fmtN(S.chest.n)], ['Money made ever', fmt(S.earned)]] : []),
+      changed: () => { hud(); if (overlay === 'shop') renderShop(); save(); },
+      closed: () => (!S || overlay === 'make' ? 'Make your farmer first.' : ''),
+    });
     let bestSale = 0, startEarned = NaN;
     friends.listen<number>('sold', (from, n) => {
       if (!S || overlay === 'make') return;
@@ -1468,6 +1487,7 @@ const game: GameModule = {
     el.focus();
 
     return () => {
+      stopGifts();
       save();
       friends.close();
       cancelAnimationFrame(raf);

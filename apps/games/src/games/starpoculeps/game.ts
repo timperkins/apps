@@ -73,7 +73,7 @@ export function clean(d: Partial<Save> | null | undefined): Save {
   if (!d || d.v !== 1) return s;
   const num = (v: unknown, def = 0) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : def);
   s.money = num(d.money);
-  s.run = Math.max(num(d.run), s.money);
+  s.run = num(d.run); // less than you have is fine: presents from friends don't count as earned (or they'd earn Stardust)
   s.ever = Math.max(num(d.ever), s.run);
   s.taps = Math.floor(num(d.taps));
   s.rocks = Math.floor(num(d.rocks));

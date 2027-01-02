@@ -141,6 +141,22 @@ const game: GameModule = {
       have: () => S.money, made: () => S.made, perSec: () => perSec * mult(), perTap: () => crankValue(S, perSec) * mult() * boost.tapPower(),
       earn: (n) => earn(n), lose: (n) => { S.money = Math.max(0, S.money - n); },
       tap: () => crank(0), fmt: (n) => money(n).replace('$', ''),
+      gifts: {
+        money: 'dollars', fmt: (n) => money(n), have: () => S.money, addMoney: (n) => { S.money = Math.max(0, S.money + n); }, perSec: () => perSec * mult(),
+        things: [
+          ...LINES.map((l, li) => ({
+            id: l.id as string, name: l.machine, icon: () => icon((c) => drawCandy(c, l.id, 22, 22, 14, li, 0)), own: () => S.machines[li],
+            // lanes open one after the other, so the last machine of a lane stays while the next lane is open
+            spare: () => S.machines[li] - (S.machines[li + 1] ? 1 : 0),
+            add: (n: number) => { S.machines[li] = Math.max(0, S.machines[li] + n); if (n > 0) bounce[li] = 1; },
+            full: () => (li && !S.machines[li - 1] ? `needs a ${LINES[li - 1].machine} first` : ''),
+          })),
+          ...WORKERS.map((w) => ({ id: w.id as string, name: w.name, icon: w.id === 'gnome' ? '🧙' : w.id === 'tester' ? '😋' : '🤖', own: () => S.workers[w.id], add: (n: number) => { S.workers[w.id] = Math.max(0, S.workers[w.id] + n); } })),
+        ],
+        upgrades: UPGRADES, hasUpgrade: (id) => S.ups.includes(id),
+        facts: () => [['🌙 Candy Moon', S.won ? 'Launched!' : 'Not yet'], ['Money made ever', money(S.made)]],
+        changed: () => { recompute(); syncWalkers(); layout(); render(true); save(); },
+      },
     });
     let perLine = lineIncome(S);
     let perSec = totalIncome(S);
