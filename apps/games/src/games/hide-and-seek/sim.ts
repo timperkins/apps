@@ -1,6 +1,6 @@
 // H&S rules. The host's game runs these (rounds, seekers, hearts, powers, bots) and sends everyone the result.
 // Each player moves themselves and tells the host where they are; the host decides hits and powers.
-import { Crowd, type Walker } from '../../hub/crowd';
+import { Crowd, type Place, type Walker } from '../../hub/crowd';
 import {
   BLOCKS, BLOCK_NAMES, canSee, isBlock, makeLobby, makeVillage, move, path, rng, tileAt, type GameMap,
 } from './map';
@@ -132,12 +132,17 @@ export class Host {
   lobby = makeLobby();
   village: GameMap = makeVillage(1);
   private bots = new Map<number, Bot>();
-  /** Tim: always 20 computer players strolling around the lobby. Ids from WALKERS up, and never in `players`, so they don't count as playing. */
+  /** Tim: 17 to 20 computer players (28 to 33 when there is no school) strolling around the lobby. Ids from WALKERS up, and never in `players`, so they don't count as playing. */
   readonly strollers = new Map<number, P>();
   private nextWalker = WALKERS;
   readonly crowd: Crowd<number> = new Crowd<number>({
-    near: 0.35, id: () => this.nextWalker++, look: () => Math.floor(Math.random() * CHARACTERS.length), names: () => [...this.players.values()].map((p) => p.name),
+    near: 0.35, gap: 0.8, id: () => this.nextWalker++, look: () => Math.floor(Math.random() * CHARACTERS.length), names: () => [...this.players.values()].map((p) => p.name),
     spot: () => { const i = this.lobby.open[Math.floor(Math.random() * this.lobby.open.length)]; return [(i % this.lobby.w) + 0.5, Math.floor(i / this.lobby.w) + 0.5]; },
+    // the pads, and the good hiding places: everybody has a look at those
+    places: () => (this.sights ??= [...this.lobby.pads.map((p): Place => ({ x: p.x + 0.5, y: p.y + 0.5, r: 1.3, from: [0.2, Math.PI - 0.2], kind: 'shop' })),
+      ...[...this.lobby.tiles].flatMap((t, i): Place[] => (isBlock(t) ? [{ x: (i % this.lobby.w) + 0.5, y: Math.floor(i / this.lobby.w) + 0.5, r: 1.3 }] : []))]),
+    free: (x, y) => !blockedAt(this.lobby, x, y),
+    reach: 1, who: (id) => this.players.get(id) ?? null,
     door: () => { const s = this.spawnSpot(this.lobby, 3); return [s.x, s.y]; },
     gates: () => this.lobby.pads.map((p) => ({ x: p.x + 0.5, y: p.y + 0.5, r: 0.5 })),
     // stepping on a pad changes who they are, like it does for you
@@ -145,6 +150,7 @@ export class Host {
     born: (w) => { this.stroller(w); },
     left: (w) => { this.strollers.delete(w.id); this.rosterDirty = true; },
   });
+  private sights?: Place[];
   private nextId = 1;
   private nextDecoy = 1;
   private meSeq = new Map<number, number>();
@@ -207,9 +213,14 @@ export class Host {
     this.crowd.step(dt);
     for (const w of this.crowd.list) {
       const p = this.strollers.get(w.id);
-      if (!p || (!w.dx && !w.dy)) continue;
+      if (!p) continue;
+      p.role = w.down ? WATCH : LOBBY;
+      if (!w.down && p.hp <= 0) { p.hp = HIDER_HEARTS; p.x = w.x; p.y = w.y; p.tp++; }
+      if (w.face) p.f = Math.atan2(w.face.y - p.y, w.face.x - p.x);
+      if (w.foe >= 0 && w.face && Math.hypot(w.face.x - p.x, w.face.y - p.y) < 1.5 && Math.random() < dt) this.bonk(p, p.x, p.y, p.f, this.now());
+      if (!w.dx && !w.dy) continue;
       const sp = HIDER_SPEED * (0.45 + (w.id % 5) * 0.06), n = move(this.lobby, p.x, p.y, w.dx * sp * dt, w.dy * sp * dt, RADIUS);
-      p.f = Math.atan2(w.dy, w.dx); p.x = w.x = n.x; p.y = w.y = n.y;
+      if (!w.face) p.f = Math.atan2(w.dy, w.dx); p.x = w.x = n.x; p.y = w.y = n.y;
     }
   }
 
@@ -293,7 +304,27 @@ export class Host {
     }
   }
 
+  /** Waiting in the lobby, everybody has a bat. Only for fun: after your last heart you start again in the middle. */
+  private bonk(p: P, x: number, y: number, f: number, t: number) {
+    if (t - p.swing < BAT_COOLDOWN - 0.05) return;
+    p.swing = t; p.f = f;
+    this.fx.push({ k: 'swing', x, y, id: p.id });
+    for (const h of [...this.players.values(), ...this.strollers.values()]) {
+      const d = Math.hypot(h.x - x, h.y - y), w = h.id >= WALKERS ? this.crowd.list.find((q) => q.id === h.id) : undefined;
+      if (h === p || t < h.hurt || h.hp <= 0 || w?.down || d > BAT_RANGE + 0.3 || (d > 0.6 && angDiff(Math.atan2(h.y - y, h.x - x), f) > 1.05)) continue;
+      h.hp--; h.hurt = t + 0.8;
+      this.fx.push({ k: 'hit', x: h.x, y: h.y, id: h.id });
+      if (w) this.crowd.provoke(w, p.id);
+      if (h.hp > 0) continue;
+      this.fx.push({ k: 'pop', x: h.x, y: h.y });
+      if (w) { this.crowd.knock(w); continue; }
+      const s = this.spawnSpot(this.lobby, 3); h.x = s.x; h.y = s.y; h.tp++; h.hp = HIDER_HEARTS;
+      if (!h.bot) this.toast(`Bonk! ${p.name} got you. It's only practice!`, h.id);
+    }
+  }
+
   private swing(p: P, x: number, y: number, f: number, t: number) {
+    if (this.phase === 'lobby') return this.bonk(p, x, y, f, t);
     if (p.role !== SEEKER || this.phase !== 'seek' || t - p.swing < BAT_COOLDOWN - 0.05) return;
     p.swing = t; p.f = f;
     const range = BAT_RANGE * (p.id === this.me ? (modOn('reach') ? 2 : 1) * (1 + 0.2 * perk('reach')) : 1);

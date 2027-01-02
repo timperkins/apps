@@ -22,7 +22,7 @@ export interface HallPlan {
   choices: Choice[];
   /** Things standing around in the lobby. */
   things: string;
-  /** Nobody else can play this one, so nobody walks around in it. */
+  /** Nobody else can play this one, so friends don't meet in its lobby. The strollers are there. */
   solo?: boolean;
 }
 

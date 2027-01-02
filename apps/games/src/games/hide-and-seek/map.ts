@@ -77,7 +77,7 @@ function finish(m: GameMap) {
 
 /** The waiting courtyard: walk around, step on a pad to pick your character. */
 export function makeLobby(): GameMap {
-  const w = 26, h = 17, m = blank(w, h, PLAZA);
+  const w = 37, h = 24, m = blank(w, h, PLAZA);
   for (let x = 0; x < w; x++) { m.tiles[x] = FENCE; m.tiles[(h - 1) * w + x] = FENCE; }
   for (let y = 0; y < h; y++) { m.tiles[y * w] = FENCE; m.tiles[y * w + w - 1] = FENCE; }
   // grass edges with flowers
@@ -85,15 +85,15 @@ export function makeLobby(): GameMap {
     if (x < 3 || x > w - 4 || y > h - 4) m.tiles[y * w + x] = (x * 7 + y * 3) % 5 === 0 ? FLOWERS : GRASS;
   }
   // four character pads along the top
-  const padX = [5, 10, 15, 20];
+  const padX = [7, 14, 21, 28];
   padX.forEach((x, ch) => { m.tiles[3 * w + x] = PAD; m.pads.push({ x, y: 3, ch }); });
   // something to play around while you wait
   const put = (x: number, y: number, t: number) => { m.tiles[y * w + x] = t; };
   put(2, 2, TREE); put(w - 3, 2, TREE); put(2, h - 3, TREE); put(w - 3, h - 3, TREE);
-  put(6, 9, CRATE); put(7, 9, CRATE); put(6, 10, BARREL);
-  put(19, 9, HAY); put(19, 10, HAY); put(20, 10, PUMPKIN);
-  put(12, 12, BUSH); put(13, 12, STONE); put(4, 13, LOG); put(22, 13, PUMPKIN);
-  m.spawn = { x: 13, y: 7.5 };
+  put(8, 12, CRATE); put(9, 12, CRATE); put(8, 13, BARREL);
+  put(27, 12, HAY); put(27, 13, HAY); put(28, 13, PUMPKIN);
+  put(17, 17, BUSH); put(18, 17, STONE); put(6, 19, LOG); put(31, 18, PUMPKIN); put(12, 8, LOG); put(24, 8, BARREL);
+  m.spawn = { x: 18.5, y: 11 };
   return finish(m);
 }
 

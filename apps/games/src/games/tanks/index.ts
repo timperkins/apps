@@ -539,7 +539,7 @@ const game: GameModule = {
       diaEl.textContent = `💎 ${save.diamonds}`;
       const arena = isArena(zone), i = meInfo;
       infoEl.innerHTML = !arena
-        ? `<b>🚀 Space</b>${code ? ` · Code <b class="tk-codetag">${code}</b>` : ''}<small>Drive into a portal</small>`
+        ? `<b>🚀 Space</b>${code ? ` · Code <b class="tk-codetag">${code}</b>` : ''}<small>Drive into a portal, or practice shooting</small>`
         : `<b>${zone === FFA ? '1 Player' : `Team <span style="color:${TEAM_COLORS[i?.team ?? 0]}">${TEAM_NAMES[i?.team ?? 0]}</span>`}</b>${code ? ` · <b class="tk-codetag">${code}</b>` : ''}<small>💥 ${i?.kills ?? 0} destroyed · 🗼 ${towers.filter((w) => i && w[0] === sideKey(i.team, myId)).length}/${towers.length}</small>`;
       xpEl.hidden = !arena || !i;
       if (arena && i) {
@@ -863,7 +863,7 @@ const game: GameModule = {
       zone = LOBBY; me.tp = -1; meInfo = null;
       upsKey = superKey = boardKey = deadKey = '';
       banner('Welcome to space! 🚀', 2);
-      toast('Drive into a portal: 1 Player, Team, or the Shop.');
+      toast('Drive into a portal: 1 Player, Team, or the Shop. You can shoot here too, just for practice!');
       // Owen's page: "cooper" or "Cooper" gets this for 30 seconds
       if (nameCode(savedName) === 'wrong') toast(WRONG_NAME_TEXT, WRONG_NAME_SECS);
       if (host && code) setTimeout(() => void showInvite(), 300);
@@ -894,7 +894,7 @@ const game: GameModule = {
       if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!playing) {
-        cam.x = LOBBY_SPAWN.x + 200 + Math.sin(t * 0.2) * 200; cam.y = LOBBY_SPAWN.y + Math.cos(t * 0.15) * 60;
+        cam.x = LOBBY_SPAWN.x + 300 + Math.sin(t * 0.2) * 260; cam.y = LOBBY_SPAWN.y + Math.cos(t * 0.15) * 60;
         draw(ctx, W, H, { map: lobbyMap, cam, tanks: [], bullets: [], myId: -1, time: t, particles: [], counts: [] });
         return;
       }
@@ -934,7 +934,7 @@ const game: GameModule = {
 
       const m = curMap();
       const i = meInfo;
-      const alive = !!i && (i.alive || zone === LOBBY);
+      const alive = !!i?.alive;
       const blocked = !shopEl.hidden || !pauseEl.hidden;
       // drive
       let mx = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0) + joy.x;
@@ -952,7 +952,7 @@ const game: GameModule = {
       if (aim.id !== -1 && Math.hypot(aim.x, aim.y) > 0.15) me.ta = aim.a;
       else if (!touchMode && t - mouseAt < 4) me.ta = Math.atan2((mouse.y - H / 2) / S + cam.y - me.y, (mouse.x - W / 2) / S + cam.x - me.x);
       else if (len > 0.15) me.ta += angTo(me.ta, me.a) * Math.min(1, dt * 10);
-      firing = alive && !blocked && isArena(zone) && (keys.has(' ') || mouseDown || (aim.id !== -1 && Math.hypot(aim.x, aim.y) > 0.3));
+      firing = alive && !blocked && (keys.has(' ') || mouseDown || (aim.id !== -1 && Math.hypot(aim.x, aim.y) > 0.3));
       if (friend && t - lastSent > 0.05) {
         lastSent = t;
         friend.sendFast({ t: 'me', x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, a: Math.round(me.a * 100) / 100, ta: Math.round(me.ta * 100) / 100, f: firing ? 1 : 0, tp: me.tp });
@@ -1002,7 +1002,7 @@ const game: GameModule = {
         const d = shown.get(tk.id);
         return d ? { ...tk, x: d.x, y: d.y, a: d.a, ta: d.ta } : tk;
       });
-      if (i && !i.alive && isArena(zone)) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
+      if (i && !i.alive) for (const d of drawn) if (d.id === myId) d.bits |= F_DEAD;
       const view = {
         map: m, cam, tanks: drawn, myId, time: t, particles, counts, beams, towers, turrets, tracker: activePerks().includes('tracker'),
         bullets: age ? bullets.map((b) => ({ ...b, x: b.x + b.vx * age, y: b.y + b.vy * age })) : bullets,
@@ -1020,7 +1020,6 @@ const game: GameModule = {
     const stopAim = aimAt(() => {
       const W = canvas.clientWidth, H = canvas.clientHeight, S = scaleFor(W, H), r = canvas.getBoundingClientRect();
       const mine = tanks.find((x) => x.id === myId);
-      if (!isArena(zone)) return [];
       return tanks.filter((x) => x.id !== myId && !(x.bits & F_DEAD) && (!mine || mine.team < 0 || x.team !== mine.team)).map((x) => {
         const d = shown.get(x.id) ?? x;
         return { x: r.left + W / 2 + (d.x - cam.x) * S, y: r.top + H / 2 + (d.y - cam.y) * S };

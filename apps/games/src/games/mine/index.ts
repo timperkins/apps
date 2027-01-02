@@ -535,7 +535,7 @@ const game: GameModule = {
           html = `🌀 Portal ${mine + 1}<small>Starting in ${left}… (${pads[mine][0]} in)</small>`;
           if (left !== lastCount && left > 0 && left <= 3) sound('tick');
           lastCount = left;
-        } else html = '🏠 Lobby<small>Step into a portal to start a round</small>';
+        } else html = '🏠 Lobby<small>Step into a portal to start a round. You can fight here for practice!</small>';
       } else if (round.over) html = `${round.winner ? `🏆 ${esc(round.winner)}` : 'Round over'}<small>Back to the lobby soon</small>`;
       else {
         const size = Math.round(round.border * 2);
@@ -830,6 +830,13 @@ const game: GameModule = {
     function attackOrDig(dt: number) {
       const it = selItem();
       const t = now();
+      if (where === 'lobby') {
+        // only practice here: no digging, just friendly bonks
+        if (t < hitCd) return;
+        const q = targetPerson(HIT_REACH);
+        hitCd = t + 0.42; view.swingT = 0; sound('swing'); send(q ? { t: 'hit', id: q.id } : { t: 'swing' });
+        return;
+      }
       if (it?.kind === 'bow') { if ((items.arrows ?? 0) > 0) charge = Math.min(1, charge + dt); else if (charge === 0 && t > hitCd) { toast('No arrows! Buy some in the shop (B).'); hitCd = t + 2; } return; }
       if (it?.kind === 'food') {
         if (myHp >= HP_MAX) { if (t > hitCd) { toast('You’re already full of health.'); hitCd = t + 2; } return; }
@@ -1078,7 +1085,7 @@ const game: GameModule = {
           if (body.y < -20 && where !== 'arena') { const s = where === 'lobby' ? LOBBY.spawn : ROOM.spawn; body = { x: s[0], y: s[1], z: s[2], vy: 0, ground: false, fallFrom: s[1] }; }
         } else w.ensure(body.x, body.z);
         // digging, hitting, shooting
-        if (where === 'arena' && !blocked && atkHeld && !round.over) attackOrDig(dt);
+        if ((where === 'lobby' || (where === 'arena' && !round.over)) && !blocked && atkHeld) attackOrDig(dt);
         else if (!atkHeld) { digT = 0; }
         const hit = where === 'arena' && !blocked ? targetBlock() : null;
         const tm = hit ? breakTime(hit.block, best(items, 'pick')) : Infinity;
@@ -1161,7 +1168,7 @@ const game: GameModule = {
           const outside = where === 'arena' && Math.max(Math.abs(body.x - ARENA / 2), Math.abs(body.z - ARENA / 2)) > round.border;
           el.classList.toggle('in-storm', outside);
           if (outside && t - lastStormMsg > 6) { lastStormMsg = t; toast('🟥 You’re outside the border! Get back in!'); }
-          hpEl.hidden = where !== 'arena';
+          hpEl.hidden = where !== 'arena' && !(where === 'lobby' && myHp < HP_MAX);
         }
         hpEl.querySelector<HTMLElement>('i')!.style.width = `${Math.max(0, (myHp / HP_MAX) * 100)}%`;
         hpEl.querySelector('span')!.textContent = `❤️ ${Math.max(0, myHp)} / ${HP_MAX}`;
@@ -1172,7 +1179,7 @@ const game: GameModule = {
         lobbyStage.setPeople([], dt, true);
         view.setHand(-1, getCharacter(), false);
         view.setTarget(null, 0);
-        view.frame(dt, { x: LOBBY.sx / 2 + Math.sin(t * 0.15) * 8, y: 5, z: 24, yaw: Math.PI + Math.sin(t * 0.15) * 0.4, pitch: 0.1 }, { underground: 0, third: false, tv: false });
+        view.frame(dt, { x: LOBBY.sx / 2 + Math.sin(t * 0.15) * 8, y: 5, z: LOBBY.sz - 9, yaw: Math.PI + Math.sin(t * 0.15) * 0.4, pitch: 0.1 }, { underground: 0, third: false, tv: false });
       }
     }
     let lastStormMsg = 0;

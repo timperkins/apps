@@ -1,8 +1,8 @@
-// Keyboard Escape's computer players: always 20 in the training room, strolling around, looking at the shop and going through
+// Keyboard Escape's computer players: 17 to 20 in the training room (28 to 33 when there is no school), looking at the shop, the signs and each other, and going through
 // the START arch. Some of those really run the course; the others only have a look. The player whose room it is moves them
 // and tells friends where they are, so everybody sees the same people. No DOM.
 import { randomCharacter, type Character } from '../../hub/character';
-import { Crowd } from '../../hub/crowd';
+import { Crowd, type Place } from '../../hub/crowd';
 import { PEOPLE } from '../../hub/people';
 import { fresh, LOBBY, metersOf, needFor, Sim } from './sim';
 import { crushY, slideX, spikeUp, spinAngle, type Block } from './world';
@@ -45,13 +45,20 @@ export const FIRST = 1000;
 /** Things in the training room to walk around: x, d, how far. */
 const THINGS = [[LOBBY.shop.x, LOBBY.shop.d + 2.6, 2.4], [LOBBY.speeds.x, LOBBY.speeds.d + 2.2, 1.9], [LOBBY.mill.x, LOBBY.mill.d, 3], [LOBBY.tramp.x, LOBBY.tramp.d, 3.3]];
 
+const SIGHTS: Place[] = [
+  { x: LOBBY.shop.x, y: LOBBY.shop.d + 2.6, r: 4.6, from: [-2.4, -0.7], kind: 'shop' }, { x: LOBBY.speeds.x, y: LOBBY.speeds.d + 2.2, r: 4, from: [-2.4, -0.7] },
+  { x: LOBBY.mill.x, y: LOBBY.mill.d, r: 4.2 }, { x: LOBBY.tramp.x, y: LOBBY.tramp.d, r: 4.4 }, { x: 0, y: 0, r: 7, from: [-2.5, -0.6] },
+];
+const clear = (x: number, d: number) => Math.abs(x) < 20.5 && d > -57.5 && d < -2.5 && THINGS.every((o) => Math.hypot(o[0] - x, o[1] - d) > o[2] + 0.3);
+
 export class Crew {
   runners: Runner[] = []; started = 0; private next = FIRST; private t = 0; private turn = new Map<number, number>();
   /** What the host said, when this isn't the host. */
   private told: number[] = []; private was: Map<number, number[]> = new Map(); private gap = 0.2; private age = 99;
   crowd: Crowd<number> = new Crowd<number>({
-    near: 0.5, id: () => this.next++, look: () => Math.floor(Math.random() * 10000), names: () => this.runners.map((r) => r.name),
-    spot: () => { for (;;) { const x = (Math.random() - 0.5) * 24, d = -44 + Math.random() * 41; if (THINGS.every((o) => Math.hypot(o[0] - x, o[1] - d) > o[2] + 0.6)) return [x, d]; } },
+    near: 0.5, gap: 1.1, id: () => this.next++, look: () => Math.floor(Math.random() * 10000), names: () => this.runners.map((r) => r.name),
+    spot: () => { for (;;) { const x = (Math.random() - 0.5) * 40, d = -57 + Math.random() * 53; if (THINGS.every((o) => Math.hypot(o[0] - x, o[1] - d) > o[2] + 0.6)) return [x, d]; } },
+    places: () => SIGHTS, free: clear,
     door: () => [LOBBY.spawn.x + (Math.random() - 0.5) * 8, LOBBY.spawn.d - Math.random() * 5],
     gates: () => [{ x: 0, y: -1.3, r: 2 }, { x: LOBBY.shop.x, y: LOBBY.shop.d - 0.8, r: 1.4 }, { x: LOBBY.speeds.x, y: LOBBY.speeds.d - 0.8, r: 1.2 }],
     enter: (w, i) => {
@@ -66,6 +73,7 @@ export class Crew {
   walk(dt: number, t: number) {
     this.t = t; this.age += dt; this.crowd.step(dt);
     for (const w of this.crowd.list) {
+      if (w.face && !w.dx && !w.dy) this.turn.set(w.id, Math.atan2(w.face.x - w.x, w.y - w.face.y));
       if (!w.dx && !w.dy) continue; const v = 4 + (w.id % 5) * 0.5;
       w.x += w.dx * v * dt; w.y += w.dy * v * dt; this.turn.set(w.id, Math.atan2(w.dx, -w.dy));
       // around things: pushed out, and a little sideways so nobody gets stuck in front
@@ -94,7 +102,7 @@ export class Crew {
   }
   /** Where the host says everybody is. gap: seconds between messages. */
   hear(m: unknown, gap: number) {
-    if (!Array.isArray(m) || m.length % N || m.length > N * 30 || !m.every(Number.isFinite)) return;
+    if (!Array.isArray(m) || m.length % N || m.length > N * 45 || !m.every(Number.isFinite)) return;
     const now = new Map<number, number[]>(); for (let i = 0; i < this.told.length; i += N) now.set(this.told[i], this.told.slice(i, i + N)); this.was = now; this.told = m; this.age = 0; this.gap = gap;
   }
   /** Everybody to draw: what the host said, or your own when nobody says anything. */

@@ -2,7 +2,7 @@
 // tanks with googly eyes. All of it is drawn in code on a 2D canvas.
 import { LOBBY, SHAPES, SHOTS, SUPERS, TANK_R, TEAM_COLORS, TEAM_DARK, TOWER_CAP, TOWER_R, TS, sideKey, type GunStyle } from './data';
 import { PAINTS, drawHat, drawPattern, treadColors, unpackLook } from './look';
-import { blocksNear, type GameMap } from './map';
+import { LOBBY_RING, blocksNear, type GameMap } from './map';
 import { F_BUBBLE, F_BURN, F_CRUSH, F_DEAD, F_GOLD, F_GUARD, F_ICE, F_POISON, F_SHIELD, F_SHOWER, F_STUN } from './sim';
 
 export interface RTank { id: number; x: number; y: number; a: number; ta: number; hp: number; maxHp: number; lv: number; team: number; bits: number; count: number; name: string; gun: number; look: number }
@@ -117,6 +117,7 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, v: Vie
   m.towers.forEach((p, i) => { if (Math.abs(p.x - v.cam.x) < hw + TOWER_CAP + 20 && Math.abs(p.y - v.cam.y) < hh + TOWER_CAP + 20) tower(ctx, p.x, p.y, v.towers?.[i], v); });
   for (const u of v.turrets ?? []) turret(ctx, u, v.myId);
 
+  if (lobby) ring(ctx);
   if (lobby) for (const p of m.portals) portal(ctx, p.x, p.y, p.r, p.color, p.label, v.time, portalNote(p.k, v.counts));
 
   // bullets
@@ -742,6 +743,15 @@ function gun(ctx: CanvasRenderingContext2D, style: GunStyle, accent: string, tim
   }
 }
 
+/** The practice ring on the floor of space. */
+function ring(ctx: CanvasRenderingContext2D) {
+  const { x, y, r } = LOBBY_RING;
+  ctx.fillStyle = 'rgba(255, 120, 90, .13)'; ctx.strokeStyle = '#ff8a6a'; ctx.lineWidth = 5; ctx.setLineDash([22, 14]);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = '900 20px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffc9b8';
+  ctx.fillText('⚔️ PRACTICE RING', x, y - r + 30);
+}
+
 function label(ctx: CanvasRenderingContext2D, t: RTank, mine: boolean, lobby: boolean) {
   const R = TANK_R;
   ctx.textAlign = 'center';
@@ -753,7 +763,7 @@ function label(ctx: CanvasRenderingContext2D, t: RTank, mine: boolean, lobby: bo
   ctx.strokeText(text, t.x, ly);
   ctx.fillStyle = '#fff';
   ctx.fillText(text, t.x, ly);
-  if (lobby || t.hp >= t.maxHp) return;
+  if (t.hp >= t.maxHp) return;
   const w = R * 2.2;
   ctx.fillStyle = 'rgba(0,0,0,.5)';
   ctx.beginPath(); ctx.roundRect(t.x - w / 2, t.y + R * 1.35, w, 6, 3); ctx.fill();

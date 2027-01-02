@@ -9,11 +9,11 @@ import {
   type Build, type GadgetKey, type Mode, type NameCode, type PerkKey, type StatKey, type SuperKey, type TankStats, type Zone,
 } from './data';
 import {
-  LOBBY_H, LOBBY_SPAWN, TEAMROOM_SPAWN, blocksNear, clearLine, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
+  LOBBY_H, LOBBY_RING, LOBBY_SPAWN, LOBBY_W, LOBBY_WALL, TEAMROOM_SPAWN, blocksNear, clearLine, findSpawn, isArena, makeArena, makeLobby, move, solidAt, spawnArea, type GameMap,
 } from './map';
 import { advanced, gameEvent, modOn, resetPerks } from '../../hub/mods/state';
 import { CARD_EVERY, TITAN_EVERY, tankCard, titan, tuned } from './advanced';
-import { Crowd, type Walker } from '../../hub/crowd';
+import { Crowd, type Place, type Walker } from '../../hub/crowd';
 import { personName } from '../../hub/people';
 import { packLook, randomLook, unpackLook } from './look';
 
@@ -140,7 +140,7 @@ export class Host {
   private fx: Fx[] = [];
   private nextId = 1;
   private nextWalker = 5000;
-  /** Tim: always 20 computer players driving around in space and into the portals. */
+  /** Tim: 17 to 20 computer players in space all the time (28 to 33 when there is no school), who look at the shop, chat, practice and go into the portals. */
   readonly crowd: Crowd<number>;
   private nextBullet = 1;
   private fillAt = 0;
@@ -149,14 +149,20 @@ export class Host {
   constructor(opts?: { mode?: Mode; bots?: number }) {
     if (opts?.mode) this.mode = opts.mode;
     if (opts?.bots != null) this.botCount = Math.max(0, Math.min(MAX_BOTS, Math.round(opts.bots)));
-    const wall = 42 * TS, room = (w: Walker<number> | null) => !!w && w.x > wall;
+    const wall = LOBBY_WALL * TS, room = (w: Walker<number> | null) => !!w && w.x > wall;
     this.crowd = new Crowd<number>({
-      near: 14, id: () => this.nextWalker++, look: randomLook, names: () => [...this.tanks.values()].map((t) => t.name),
-      spot: (w) => [(room(w) ? 44 + Math.random() * 18 : 2 + Math.random() * 38) * TS, (2 + Math.random() * (LOBBY_H - 4)) * TS],
+      near: 14, gap: 62, id: () => this.nextWalker++, look: randomLook, names: () => [...this.tanks.values()].map((t) => t.name),
+      spot: (w) => [(room(w) ? LOBBY_WALL + 2 + Math.random() * (LOBBY_W - LOBBY_WALL - 4) : 2 + Math.random() * (LOBBY_WALL - 4)) * TS, (2 + Math.random() * (LOBBY_H - 4)) * TS],
       door: () => [LOBBY_SPAWN.x + (Math.random() - 0.5) * 120, LOBBY_SPAWN.y + (Math.random() - 0.5) * 120],
       gates: (w) => (room(w) ? this.lobby.portals.slice(3) : this.lobby.portals.slice(0, 3)),
       born: (w) => { const t = this.newTank(w.name, true, w.id); t.look = w.look; t.x = w.x; t.y = w.y; },
       left: (w) => { if (this.tanks.get(w.id)?.zone === LOBBY) { this.tanks.delete(w.id); this.rosterDirty = true; } },
+      places: (w) => {
+        const all: Place[] = this.lobby.portals.slice(...(room(w) ? [3] : [0, 3])).map((p) => ({ x: p.x, y: p.y, r: p.r + 46, kind: p.k === 'shop' ? 'shop' : 'look' }));
+        return room(w) ? all : [...all, { ...LOBBY_RING, r: LOBBY_RING.r * 0.6, kind: 'ring' }];
+      },
+      free: (x, y) => x > 40 && y > 40 && x < LOBBY_W * TS - 40 && y < LOBBY_H * TS - 40 && Math.abs(x - wall) > 50,
+      reach: 170, who: (id) => { const t = this.tanks.get(id); return t && t.zone === LOBBY && t.alive ? t : null; },
       enter: (w, i) => {
         const t = this.tanks.get(w.id)!, k = this.lobby.portals[i + (room(w) ? 3 : 0)].k;
         if (k === 'shop') return 'stay';
@@ -187,13 +193,19 @@ export class Host {
     for (const w of this.crowd.list) {
       const t = this.tanks.get(w.id);
       if (!t) continue;
+      t.firing = false;
+      if (!t.alive) { if (!w.down) { t.alive = true; t.hp = t.st.maxHp; t.x = w.x; t.y = w.y; t.tp++; } continue; }
       if (w.dx || w.dy) {
         const a = Math.atan2(w.dy, w.dx), sp = 150 + (w.id % 5) * 15;
         t.a += angTo(t.a, a) * Math.min(1, dt * 6);
         const p = move(this.lobby, t.x, t.y, Math.cos(t.a) * sp * dt, Math.sin(t.a) * sp * dt, TANK_R);
         t.x = w.x = p.x; t.y = w.y = p.y;
       }
-      t.ta += angTo(t.ta, t.a + Math.sin(this.time * 0.7 + w.id) * 0.6) * Math.min(1, dt * 3);
+      const look = w.face ? Math.atan2(w.face.y - t.y, w.face.x - t.x) : null;
+      if (look !== null && !w.dx && !w.dy && w.foe < 0) t.a += angTo(t.a, look) * Math.min(1, dt * 4);
+      t.ta += angTo(t.ta, look ?? t.a) * Math.min(1, dt * 5);
+      // a practice fight: a shot now and then, not all the time
+      t.firing = w.foe >= 0 && look !== null && Math.abs(angTo(t.ta, look)) < 0.25 && Math.sin(this.time * 1.7 + w.id * 2) > -0.2;
     }
   }
 
@@ -204,7 +216,7 @@ export class Host {
 
   arena(z: Zone): Arena {
     let a = this.arenas.get(z);
-    if (!a) { const map = makeArena(z, this.seedOf(z)); a = { map, turrets: [], towers: map.towers.map(() => ({ own: 0, by: 0, prog: 0, who: -1, ta: 0, next: 0, pay: 0 })), changed: new Set(), dirty: [], respawn: [], burning: [] }; this.arenas.set(z, a); }
+    if (!a) { const map = z === LOBBY ? this.lobby : makeArena(z, this.seedOf(z)); a = { map, turrets: [], towers: map.towers.map(() => ({ own: 0, by: 0, prog: 0, who: -1, ta: 0, next: 0, pay: 0 })), changed: new Set(), dirty: [], respawn: [], burning: [] }; this.arenas.set(z, a); }
     return a;
   }
 
@@ -449,7 +461,7 @@ export class Host {
         if (Number.isFinite(m.x) && Number.isFinite(m.y)) { t.x = m.x; t.y = m.y; }
         if (Number.isFinite(m.a)) t.a = m.a;
         if (Number.isFinite(m.ta)) t.ta = m.ta;
-        t.firing = m.f === 1 && t.alive && isArena(t.zone);
+        t.firing = m.f === 1 && t.alive;
         break;
       case 'go': this.go(t, m.z === FFA || m.z === TEAMS ? m.z : LOBBY, m.team); break;
       case 'up': if (t.alive) this.upgrade(t, m.k); break;
@@ -473,7 +485,7 @@ export class Host {
       l.push(t);
     }
     for (const t of this.tanks.values()) {
-      if (!isArena(t.zone)) continue;
+      if (t.zone === LOBBY) { this.practice(t, byZone.get(LOBBY)!); continue; }
       if (!t.alive) {
         if (t.titan) { this.tanks.delete(t.id); this.rosterDirty = true; continue; }
         if (t.bot && now - t.diedAt > 3) this.spawn(t);
@@ -765,7 +777,6 @@ export class Host {
     const list = this.bullets;
     this.bullets = extra; // bullets made while moving (cluster bursts) land here
     for (const b of list) {
-      if (!isArena(b.zone)) continue;
       const a = this.arena(b.zone), m = a.map, st = b.st;
       const tanks = byZone.get(b.zone) ?? [];
       b.age += dt;
@@ -887,6 +898,15 @@ export class Host {
     } else a.dirty.push(i, r1(m.bhp[i]));
   }
 
+  /** Tim: "in waiting rooms you can fight if it is about a way of fighting". Everybody can shoot in space. It's only practice: no XP, no diamonds, and you're back in a moment. */
+  private practice(t: Tank, near: Tank[]) {
+    const now = this.time;
+    if (!t.alive) { if (!t.bot && now - t.diedAt > 2) this.go(t, LOBBY, -1, false); return; }
+    if (now - t.lastHurt > 5) t.hp = t.st.maxHp;
+    if (now < t.burnUntil) this.hurt(t, t.burnDps * 0.05, null, false);
+    if (t.firing && t.alive && now >= t.nextShot) { t.nextShot = now + t.st.reload * (t.bot ? 1.6 : 1); this.shoot(t, near); }
+  }
+
   private hurt(v: Tank, dmg: number, by: Tank | null, show: boolean, thorns = true) {
     if (!v.alive || this.time < v.bubbleUntil || (v.id === 1 && modOn('god'))) return;
     if (v.st.shield) dmg *= 0.5; // the Shield from the shop blocks 50% of damage
@@ -895,10 +915,14 @@ export class Host {
     if (show) { v.lastHurt = this.time; this.emit({ k: 'hit', z: v.zone, x: v.x, y: v.y, n: Math.round(dmg) }); }
     // Thorns: whoever hit you gets some of it back
     if (thorns && show && v.st.thorns && by && by !== v && by.alive) this.hurt(by, dmg * v.st.thorns, v, false, false);
+    const w = v.zone === LOBBY && v.bot ? this.crowd.list.find((q) => q.id === v.id) : undefined;
+    if (w && by && by !== v) this.crowd.provoke(w, by.id);
     if (v.hp > 0) return;
     v.hp = 0; v.alive = false; v.diedAt = this.time; v.firing = false;
     v.killer = by && by !== v ? by.name : v.burnKind === 1 ? 'poison' : 'fire';
     this.emit({ k: 'boom', z: v.zone, x: v.x, y: v.y });
+    if (w) this.crowd.knock(w);
+    if (v.zone === LOBBY) return;
     if (by && by !== v && by.zone === v.zone) {
       by.kills++;
       if (by.id === 1) { gameEvent('ko'); if (by.kills % CARD_EVERY === 0) tankCard(by.kills, () => this.retune()); }

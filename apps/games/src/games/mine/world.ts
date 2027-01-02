@@ -29,8 +29,11 @@ function noise3(x: number, y: number, z: number, s: number) {
 }
 
 /** Where the 3 portal pads are in the lobby (x, z of the pad's corner; pads are 5 × 5). */
-export const LOBBY = { sx: 41, sy: 14, sz: 32, floor: 1, spawn: [20.5, 2, 25.5] as [number, number, number] };
-export const PADS: [number, number][] = [[5, 6], [18, 6], [31, 6]];
+export const LOBBY = { sx: 58, sy: 14, sz: 46, floor: 1, spawn: [29, 2, 38] as [number, number, number] };
+export const PADS: [number, number][] = [[9, 7], [26, 7], [43, 7]];
+/** Things to do while you wait: an ore stand to look at, and a ring to practice fighting in (x, z of the middle). */
+export const ORE_STAND = { x: 10, z: 30 };
+export const RING = { x: 46.5, z: 29.5, r: 5 };
 export const PAD = 5;
 export const padOf = (x: number, z: number) => PADS.findIndex(([px, pz]) => x >= px && x < px + PAD && z >= pz && z < pz + PAD);
 
@@ -208,8 +211,19 @@ export class World {
     this.fillBox(0, sy - 1, 0, sx - 1, sy - 1, sz - 1, B.planks);
     for (let z = 4; z < sz; z += 7) for (let x = 4; x < sx; x += 8) this.data[this.idx(x, sy - 1, z)] = B.lamp;
     // carpet path to the pads
-    this.fillBox(19, 0, 12, 21, 0, sz - 2, B.carpet);
-    this.fillBox(4, 0, 12, 36, 0, 13, B.carpet);
+    this.fillBox(27, 0, 14, 30, 0, sz - 2, B.carpet);
+    this.fillBox(8, 0, 14, 48, 0, 16, B.carpet);
+    // the ore stand: a counter with one of each ore on it, under a roof
+    const { x: ox, z: oz } = ORE_STAND;
+    this.fillBox(ox - 4, 1, oz - 1, ox + 4, 1, oz - 1, B.planks);
+    [B.coal, B.coal + 1, B.coal + 2, B.diamond].forEach((b, i) => this.fillBox(ox - 3 + i * 2, 2, oz - 1, ox - 3 + i * 2, 2, oz - 1, b));
+    for (const x of [ox - 5, ox + 5]) this.fillBox(x, 1, oz - 1, x, 4, oz - 1, B.planks);
+    this.fillBox(ox - 5, 5, oz - 2, ox + 5, 5, oz, B.carpet);
+    // the practice ring
+    for (let z = 0; z < sz; z++) for (let x = 0; x < sx; x++) {
+      const d = Math.hypot(x + 0.5 - RING.x, z + 0.5 - RING.z);
+      if (d < RING.r) this.data[this.idx(x, 0, z)] = d > RING.r - 1 ? B.obsidian : B.quartz;
+    }
     // the 3 portal pads: obsidian frame with a pillar at each corner and an arch on top
     for (const [px, pz] of PADS) {
       this.fillBox(px - 1, 0, pz - 1, px + PAD, 0, pz + PAD, B.frame);
