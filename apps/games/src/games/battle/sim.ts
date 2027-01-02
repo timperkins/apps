@@ -6,6 +6,7 @@
 // So ammo is one shared pool counted in boxes: one 📦 is 600 units, and each weapon's shot costs 600 ÷ (its shots
 // per box). Everyone starts each round with nothing; the last one standing wins. A storm ring closes in after a
 // while so rounds always end. No DOM here: the host's game is the real one and friends get snapshots.
+import { personName } from '../../hub/people';
 import { advanced, gameEvent, modOn, offerCards, perk, type Card } from '../../hub/mods/state';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import { MAPS, PLAYER_H, World, step, type Body } from './maps';
@@ -132,7 +133,6 @@ export interface P {
 interface Loot { id: number; type: number; w: number; x: number; y: number; z: number }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number }
 
-const BOT_NAMES = ['Blaze', 'Rex', 'Nova', 'Spike', 'Pixel', 'Ziggy', 'Bolt', 'Luna', 'Max', 'Jinx', 'Dash', 'Echo', 'Fang', 'Gizmo', 'Koda', 'Moxie'];
 const DEAD = { alive: 0, out: 1, watching: 2 } as const;
 
 function pick<T extends { ground: number; chest: number }>(list: T[], key: 'ground' | 'chest'): number {
@@ -273,13 +273,12 @@ export class Host {
     const humans = [...this.players.values()].filter((p) => !p.bot);
     for (const p of [...this.players.values()]) if (p.bot) this.players.delete(p.id);
     const want = Math.max(0, this.botFill - humans.length);
-    const used = new Set<string>();
+    const used = new Set(humans.map((p) => p.name));
     for (let i = 0; i < want; i++) {
-      let name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
-      while (used.has(name)) name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+      const name = personName(used);
       used.add(name);
       const id = this.nextBot++;
-      const p = this.makePlayer(id, `${name} 🤖`, randomCharacter(), true);
+      const p = this.makePlayer(id, name, randomCharacter(), true);
       // Advanced: from round 2 there's a champion, and bots shoot straighter every round
       if (advanced()) {
         p.ai!.err *= Math.max(0.5, 1 - this.round * 0.06);

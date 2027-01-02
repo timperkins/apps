@@ -1,7 +1,8 @@
 // Escape the Room rules. The host's game runs everything here (rooms, puzzles, traps, assassins, Crowe, bots)
 // and sends everyone a snapshot; friends send only the buttons they hold. No DOM, so it can run headless.
+import { personName } from '../../hub/people';
 import {
-  BOLT_DMG, BOLT_SPEED, BOLTS_PER, BOOM_R, BOT_NAMES, COLORS, FUSE, ITEM_INFO, LEVELS, MAX_HP, MAX_PLAYERS, RADIUS, SHIELD_SPEED,
+  BOLT_DMG, BOLT_SPEED, BOLTS_PER, BOOM_R, COLORS, FUSE, ITEM_INFO, LEVELS, MAX_HP, MAX_PLAYERS, RADIUS, SHIELD_SPEED,
   SPEED, STEP, T, TK_COST, TK_HOLD_DRAIN, TK_MAX, TK_RANGE, TK_REGEN, VILLAIN, itemKind,
   type AssassinKind, type Item, type ItemStr, type Level, type ThingDef,
 } from './data';
@@ -377,7 +378,7 @@ export class Host {
   addBot() {
     if (this.players.size >= MAX_PLAYERS) return;
     const used = new Set([...this.players.values()].map((p) => p.name));
-    this.add(BOT_NAMES.find((n) => !used.has(n)) ?? 'Agent Bot', true);
+    this.add(personName(used), true);
   }
   removeBot() {
     const bots = [...this.players.values()].filter((p) => p.bot);

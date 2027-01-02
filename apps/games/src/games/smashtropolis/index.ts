@@ -1,6 +1,7 @@
 // Smashtropolis: giant monsters smash the city while the army (tanks, helicopters, jets) fights back.
 // Up to 6 players: people on this device's keyboard/touch screen, friends who join with a QR code or code,
 // and bots in the empty places. Menus, lobby, HUD, controls and network links live here; the world is in game.ts.
+import { personName } from '../../hub/people';
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
@@ -24,7 +25,6 @@ import { cleanCode, hostRoom, joinGame, listMe, listOnline, type FriendLink, typ
 
 const GAME_ID = 'smashtropolis';
 const SAVE_KEY = 'smashtropolis-save-v1';
-const BOT_NAMES = ['Rexy', 'Crusher', 'Zappo', 'Major Boom', 'Captain Clank', 'Gnasher', 'Rumble', 'Sgt. Bolt', 'Chomp', 'Blitz'];
 
 interface Save { unlocked: number; best: Record<string, number>; monster: string; city: string; bots: number; name: string }
 
@@ -124,8 +124,8 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
     const id = freeId();
     if (id < 0) return;
     const used = new Set(slots.map((s) => s.name));
-    const nm = BOT_NAMES.find((n) => !used.has(`🤖 ${n}`)) ?? 'Bot';
-    slots.push({ id, name: `🤖 ${nm}`, role: botRole(), bot: true });
+    const nm = personName(used);
+    slots.push({ id, name: nm, role: botRole(), bot: true });
   }
   function removeBot() {
     for (let i = slots.length - 1; i >= 0; i--) if (slots[i].bot) { slots.splice(i, 1); return; }
@@ -367,7 +367,7 @@ const mount: GameModule['mount'] = (root, { onExit }) => {
       friendInputs.delete(id);
       // a friend who leaves in the middle of a round becomes a bot until it ends
       const u = world?.units.find((x) => x.id === id);
-      if (u) { u.bot = true; u.name = `🤖 ${u.name}`; }
+      if (u) { u.bot = true; }
       if (s) toast(`${s.name} left.`);
       broadcastLobby();
     });

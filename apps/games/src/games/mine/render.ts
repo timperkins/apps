@@ -445,7 +445,7 @@ export class Stage {
       seen.add(s.id);
       const key = JSON.stringify(s.look) + s.name;
       let v = this.people.get(s.id);
-      if (v && v.key !== key) { this.scene.remove(v.rig.root); this.people.delete(s.id); v = undefined; }
+      if (v && v.key !== key) { this.dropPerson(s.id); v = undefined; }
       if (!v) {
         const rig = bakeRig(stout(buildPerson(s.look)));
         const tag = s.me ? null : nameTag(s.name);
@@ -482,7 +482,17 @@ export class Stage {
       if (holding) { v.rig.arm[1].rotation.set(-0.9, 0, -0.1); v.rig.elbow[1].rotation.x = -0.9; }
       v.rig.root.visible = !(s.me && hideMe);
     }
-    for (const [id, v] of this.people) if (!seen.has(id)) { this.scene.remove(v.rig.root); this.people.delete(id); }
+    for (const id of [...this.people.keys()]) if (!seen.has(id)) this.dropPerson(id);
+  }
+  /** People come and go in the lobby all the time, so their shapes are given back. */
+  private dropPerson(id: number) {
+    const v = this.people.get(id);
+    if (!v) return;
+    v.item?.removeFromParent(); // held things are shared
+    this.scene.remove(v.rig.root);
+    v.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    for (const s of [v.tag, v.bar]) if (s) { (s.material as THREE.SpriteMaterial).map?.dispose(); s.material.dispose(); }
+    this.people.delete(id);
   }
 
   personAt(id: number) { return this.people.get(id)?.pos ?? null; }

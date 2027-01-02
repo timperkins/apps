@@ -5,6 +5,8 @@
 // that shows the round still going (whoever holds the remote picks what it shows; Shift steals the remote).
 //
 // No DOM here: the host's game is the real one and friends get snapshots. Bots fill the empty spots.
+import { Crowd, type Walker } from '../../hub/crowd';
+import { personName } from '../../hub/people';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import {
   ARENA, B, BLOCKS, BORDER_DPS, COUNTDOWN, FIST_DMG, HIT_REACH, HP_MAX, ITEM, ITEMS, ITEM_INDEX, MAX_PLAYERS, MIN_SIZE, ORES, ORE_BY_ID, OVER_SECS,
@@ -86,7 +88,6 @@ export interface Match {
   dirty: boolean;
 }
 
-const BOT_NAMES = ['Digger', 'Rocky', 'Pebbles', 'Flint', 'Gem', 'Nugget', 'Cobble', 'Slate', 'Ruby', 'Jasper', 'Onyx', 'Opal', 'Pyrite', 'Quartzy'];
 const START_ITEMS = () => ({ pick0: 1, apple: 2 } as Record<string, number>);
 const CENTER = ARENA / 2;
 
@@ -106,6 +107,19 @@ export class Host {
   private rosterDirty = false;
   private padsKey = '';
   private lastSlow = 0;
+  /** Tim: always 20 computer players walking around the lobby and into the portals. */
+  readonly crowd: Crowd<Character> = new Crowd<Character>({
+    near: 0.5, id: () => this.nextBot++, look: () => randomCharacter(), names: () => [...this.players.values()].map((p) => p.name),
+    // strolling stays off the pads
+    spot: () => [2 + Math.random() * (LOBBY.sx - 4), 12.5 + Math.random() * (LOBBY.sz - 14.5)],
+    door: () => [LOBBY.spawn[0] + (Math.random() - 0.5) * 6, LOBBY.spawn[2] + Math.random() * 3],
+    gates: () => PADS.map(([x, z]) => ({ x: x + PAD / 2, y: z + PAD / 2, r: PAD / 2 - 0.4 })),
+    hot: () => this.padAt.findIndex((at) => at > 0),
+    // while a round is about to start they wait on the pad; otherwise they're off through the portal
+    enter: (_, i) => (this.padAt[i] ? 'stay' : 'gone'),
+    born: (w) => { this.walker(w); },
+    left: (w) => { if (this.players.get(w.id)?.where === 'lobby') { this.players.delete(w.id); this.rosterDirty = true; } },
+  });
 
   now() { return (performance.now() - this.start) / 1000; }
   humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
@@ -145,12 +159,33 @@ export class Host {
     this.rosterDirty = true;
   }
 
-  private addBot(mt: Match): P {
-    const id = this.nextBot++;
-    const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Bot ${id}`;
+  private walker(w: Walker<Character>) {
+    this.players.set(w.id, {
+      id: w.id, name: w.name, look: w.look, bot: true, where: 'lobby', m: -1, q: 0,
+      x: w.x, y: LOBBY.floor, z: w.y, yaw: Math.random() * 6, pitch: 0, held: -1, swing: 0,
+      hp: HP_MAX, lastHurt: 0, regen: 0, hitCd: 0, lastBy: -1, items: {}, ores: {}, coins: 0, kills: 0,
+      body: { x: w.x, y: LOBBY.floor, z: w.y, vy: 0, ground: true, fallFrom: LOBBY.floor }, kx: 0, kz: 0, ai: null,
+    });
+    this.rosterDirty = true;
+  }
+
+  private walk(dt: number) {
+    this.crowd.step(dt);
+    for (const w of this.crowd.list) {
+      const p = this.players.get(w.id);
+      if (!p) continue;
+      const b = p.body, moving = !!(w.dx || w.dy);
+      step(this.lobby, b, w.dx, w.dy, moving && Math.random() < dt * 0.15, 3.2 + (w.id % 5) * 0.3, dt);
+      if (moving) p.yaw = Math.atan2(w.dx, w.dy);
+      else if (Math.random() < dt * 0.3) p.yaw += (Math.random() - 0.5) * 2;
+      p.x = w.x = b.x; p.y = b.y; p.z = w.y = b.z;
+    }
+  }
+
+  private addBot(mt: Match, who?: Walker<Character>): P {
+    const id = who?.id ?? this.nextBot++;
     const p: P = {
-      id, name, look: randomCharacter(), bot: true, where: 'arena', m: mt.m, q: 0,
+      id, name: who?.name ?? personName([...this.players.values()].map((p) => p.name)), look: who?.look ?? randomCharacter(), bot: true, where: 'arena', m: mt.m, q: 0,
       x: 0, y: 0, z: 0, yaw: 0, pitch: 0, held: ITEM_INDEX.pick0, swing: 0,
       hp: HP_MAX, lastHurt: 0, regen: 0, hitCd: 0, lastBy: -1,
       items: START_ITEMS(), ores: {}, coins: 0, kills: 0,
@@ -208,7 +243,10 @@ export class Host {
     this.matches[pad] = mt;
     const fighters = ids.map((id) => this.players.get(id)!).filter(Boolean);
     const bots = Math.max(0, Math.min(MAX_PLAYERS, this.botFill) - fighters.length);
-    for (let i = 0; i < bots; i++) fighters.push(this.addBot(mt));
+    // whoever is standing on the pad and really wants to play goes first; the rest stay behind
+    const keen = this.crowd.ready(pad).slice(0, bots);
+    for (const w of keen) this.crowd.drop(w);
+    for (let i = 0; i < bots; i++) fighters.push(this.addBot(mt, keen[i]));
     // spread everyone around a big circle, so you have time to mine before anyone finds you
     const a0 = Math.random() * Math.PI * 2;
     fighters.forEach((p, i) => {
@@ -519,6 +557,7 @@ export class Host {
   // ---------- every tick ----------
   tick(dt: number) {
     const t = this.now();
+    this.walk(dt);
     // the lobby pads
     for (let i = 0; i < PORTALS; i++) {
       const on = [...this.players.values()].filter((p) => !p.bot && p.where === 'lobby' && padOf(p.x, p.z) === i && p.y < 4);
@@ -535,7 +574,7 @@ export class Host {
     for (const mt of this.matches) if (mt) this.tickMatch(mt, t, dt);
     // the lobby's pad signs
     const pads = PADS.map((_, i): [number, number, number] => {
-      const on = [...this.players.values()].filter((p) => !p.bot && p.where === 'lobby' && padOf(p.x, p.z) === i && p.y < 4).length;
+      const on = [...this.players.values()].filter((p) => !p.bot && p.where === 'lobby' && padOf(p.x, p.z) === i && p.y < 4).length + (this.padAt[i] ? Math.min(this.botFill, this.crowd.ready(i).length) : 0);
       const mt = this.matches[i];
       return [on, this.padAt[i], mt ? (mt.over ? 0 : this.alive(mt).length) : -1];
     });

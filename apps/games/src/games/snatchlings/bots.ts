@@ -9,8 +9,6 @@ export function forgetBot(id: number) {
   brains.delete(id);
 }
 
-const BOT_NAMES = ['Sneaky Sal', 'Grabby Gus', 'Pocket Pip', 'Swipey Sue', 'Nabby Ned', 'Filch Fran', 'Pinchy Pete', 'Loot Lola'];
-export const botName = (i: number) => BOT_NAMES[i % BOT_NAMES.length];
 
 /** Picks where to walk next on the way to a spot: through the door of whichever base is in the way. */
 function waypoint(p: Player, tx: number, ty: number) {

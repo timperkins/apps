@@ -1,7 +1,8 @@
 // War: the battle itself (no DOM, so it runs the same on the host's screen and in tests). The host's game is the
 // real one: friends send what they buy and where their hero goes, and draw the snapshots the host sends back.
+import { personName } from '../../hub/people';
 import {
-  BANNERS, BASE_INCOME, BOT_NAMES, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
+  BANNERS, BASE_INCOME, CASTLE_COST, CASTLE_HP, CASTLE_MAX, CRY_CD, CRY_R, CRY_TIME, DIFFS, DRILL_COST, DRILL_MAX,
   EMBLEMS, EXT_INCOME, HERO_CD, HERO_DMG, HERO_HP, HERO_MAX, HERO_RANGE, LINE_MAX, LINE_SPEED, MAX_PLAYERS, MOUNTS,
   COMEBACK, OVERTIME, REPAIR_CD, START_GOLD, THEMES, TOWERS, UNITS, BARRACKS_COST, BARRACKS_MAX, REINFORCE_CD, REINFORCE_N, SMITH_STEP, WAVE, drillMult, smithCost, extPrice, heroCost,
   lineStat, lineUpCost, reinforceCost, repairCost, towerSlots, ARMY_MAX, barracksSpeed, kindOf, spaceOf, squadLimit, CRAM, BLAST_HITS, BOTS_ONLY, FLAGS, MEND_WALLS, POISON, bannerV,
@@ -177,7 +178,7 @@ export class Host {
   addBot() {
     if (this.phase !== 'lobby' || this.players.size >= MAX_PLAYERS) return;
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Bot';
+    const name = personName(used);
     const p = this.newPlayer(name, true, Math.floor(Math.random() * 8)); // plain or the first row
     p.diff = this.set.diff;
   }
@@ -190,7 +191,7 @@ export class Host {
   remove(id: number) {
     const p = this.players.get(id);
     if (!p) return;
-    if (this.phase === 'war' && p.alive) { p.bot = true; p.diff = this.set.diff; p.name += ' 🤖'; return; }
+    if (this.phase === 'war' && p.alive) { p.bot = true; p.diff = this.set.diff; return; }
     this.players.delete(id);
   }
   rename(id: number, name: string, banner?: number) {

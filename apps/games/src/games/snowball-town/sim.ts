@@ -4,6 +4,7 @@
 // host moves the computer ones. Things that happen between snowballs go out as small messages (`out`) and come back in
 // through `hear`: whoever does something sends it, and whoever it happens to decides what it costs.
 // The clock `T` says everything else: which town it is, whether it's rolling, fighting or prizes, and where cars are.
+import { personName } from '../../hub/people';
 import {
   ARENA, BOTS, CYCLE, FIGHT, FILL, HALF, hurt, INTRO, KINDS, makeTown, manHp, manSize, mixSeed, place, ROLL, START, START_R, type Item,
 } from './data';
@@ -183,7 +184,7 @@ export class Sim {
     for (const b of this.balls.values()) if (b.bot) bots.push(b); else people++;
     const want = Math.max(0, FILL - people);
     if (bots.length < want && this.phase === 'roll') {
-      for (let i = 0; i < BOTS.length; i++) if (!this.balls.has(`b${i}`)) { this.fresh(this.make(`b${i}`, BOTS[i], true, true), this.t < 4); break; }
+      for (let i = 0; i < BOTS; i++) if (!this.balls.has(`b${i}`)) { this.fresh(this.make(`b${i}`, personName([...this.balls.values()].map((b) => b.name)), true, true), this.t < 4); break; }
     } else if (bots.length > want && this.phase === 'roll') {
       const b = bots.sort((x, y) => x.r - y.r)[0]; this.balls.delete(b.u); this.drop(b.u);
     }

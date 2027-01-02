@@ -4,6 +4,7 @@
 //
 // Five slots hold weapons, throwables and healing. Guns have a magazine; reloading takes from one shared ammo pool
 // counted in 📦 boxes, like Battle's. No DOM here: the host's game is the real one and friends get snapshots.
+import { personName } from '../../hub/people';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import { BASE_HEAL, FULL, KIND, MATS_MAX, MATS_START, MAX_PIECES, REACH, TILE, WALL_H, aim, costOf, inBase, type Piece, type Spec } from './builds';
 import { GLIDE_AT, FLING_UP, LOW, LOW_H, MODE, PLAYER_H, SKY_LOW, SKY_TOP, chute, fall, island, isLow, step, surfOff, surfer, type Body, type Surf, type World } from './world';
@@ -230,7 +231,6 @@ const mates = (a: P, b: P) => a.id !== b.id && a.team > 0 && a.team === b.team;
 interface Loot { id: number; type: number; w: number; r: number; n: number; x: number; y: number; z: number; from: number; at: number; /** Dropped or popped out of a chest, not lying at a loot spot. */ loose?: boolean }
 interface Proj { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; owner: number; dmg: number; splash: number; grav: number; w: number; done?: boolean }
 
-const BOT_NAMES = ['Biscuit', 'Noodle', 'Captain Sock', 'Waffles', 'Pickle', 'Sir Hops', 'Bonkers', 'Mango', 'Turbo Tim', 'Gravy', 'Zippy', 'Dr. Moo', 'Pebble', 'Flapjack', 'Ninja Nan', 'Beans', 'Comet', 'Wobble', 'Tofu', 'Rascal', 'Muffin', 'Yeti Betty', 'Sprocket', 'Kiwi', 'Bandit', 'Peanut', 'Doodle', 'Crumbs', 'Olive', 'Tank Tina', 'Jellybean', 'Socks'];
 const tall = (p: P) => (isLow(p.low) ? LOW_H : PLAYER_H);
 const DEAD = { alive: 0, out: 1, watching: 2 } as const;
 const rollRarity = (odds: number[]) => { let r = Math.random() * odds.reduce((a, b) => a + b, 0); for (let i = 0; i < odds.length; i++) { r -= odds[i]; if (r <= 0) return i; } return 0; };
@@ -412,9 +412,8 @@ export class Host {
     }
     // in 9 vs 1 there are always (at least) 9 on the team
     const nine = this.level === LEVEL.nine, bots = hunt ? HUNT_BOTS : Math.max((nine ? NINE + 1 : this.fill) - humans.length, humans.length < 2 ? 1 : 0);
-    const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     for (let i = 0; i < bots; i++) {
-      const b = this.makePlayer(this.nextBot++, names[i % names.length], randomCharacter(), true);
+      const b = this.makePlayer(this.nextBot++, personName([...this.players.values()].map((p) => p.name)), randomCharacter(), true);
       this.players.set(b.id, b);
     }
     if (nine) this.pickBoss();
@@ -474,8 +473,8 @@ export class Host {
     for (const p of all) if (p.bot) { if (!p.dead) bots++; else if (t > p.outAt + HUNT_BACK && !p.fallen) { this.players.delete(p.id); this.rosterDirty = true; } }
     const waiting = all.filter((p) => p.bot && p.dead && this.players.has(p.id)).length;
     for (let n = bots + waiting; n < HUNT_BOTS; n++) {
-      const used = new Set([...this.players.values()].map((p) => p.name)), names = BOT_NAMES.filter((x) => !used.has(x));
-      const b = this.makePlayer(this.nextBot++, names[Math.floor(Math.random() * names.length)] ?? 'Hunter', randomCharacter(), true);
+      const used = new Set([...this.players.values()].map((p) => p.name));
+      const b = this.makePlayer(this.nextBot++, personName(used), randomCharacter(), true);
       this.skyIn(b, Math.random() < 0.7);
       // it's late to go looking for a weapon, so they bring one
       b.slots[0] = this.roll(ODDS.ground, true); b.ammo = AMMO_BOX;

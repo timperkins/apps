@@ -4,6 +4,7 @@
 //
 // The story goes the same for everyone in the game: it's the host's save. Each player keeps their own level,
 // class, robe and beast on their own device.
+import { personName } from '../../hub/people';
 import { cleanCharacter, randomCharacter, type Character } from '../../hub/character';
 import {
   BEASTS, BEAT_LEN, CLASSES, CUP_GOAL, ENEMIES, EN, HOUSES, LESSONS, ROBES, STEP, STEPS, WIN_BONUS, Z, classOf, lvlBonus,
@@ -114,7 +115,6 @@ interface Hazard { x: number; z: number; r: number; at: number; dmg: number }
 interface Wave { x: number; z: number; r: number; from: number; dur: number; dmg: number; hit: Set<number> }
 interface Pet { owner: number; b: number; x: number; y: number; z: number; yaw: number; cd: number; act: number; target: number }
 
-const BOT_NAMES = ['Aria', 'Bram', 'Cleo', 'Dex', 'Elio', 'Fern', 'Gus', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lark'];
 const d2 = (ax: number, az: number, bx: number, bz: number) => (ax - bx) ** 2 + (az - bz) ** 2;
 const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
@@ -265,7 +265,7 @@ export class Host {
     while (bots.length > want) { const b = bots.pop()!; this.players.delete(b.id); this.pets.delete(b.id); }
     const used = new Set(bots.map((b) => b.name));
     for (let i = bots.length; i < want; i++) {
-      const name = BOT_NAMES.find((n) => !used.has(n)) ?? `Student ${i + 1}`;
+      const name = personName(used);
       used.add(name);
       this.join(name, null, { cls: Math.floor(Math.random() * CLASSES.length), robe: Math.floor(Math.random() * 8), lvl: 1 + Math.floor(Math.random() * 3) }, true);
     }

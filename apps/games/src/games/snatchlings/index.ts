@@ -12,7 +12,8 @@ import { advanced, gameEvent, offerCards, resetPerks } from '../../hub/mods/stat
 import { onBoost, pile } from '../../hub/boosts';
 import { CARDS, action, addPlayer, fromSnap, income, movePlayer, newState, priceFor, removePlayer, snapshot, step, type GameEvent, type Input, type Snap, type State } from './sim';
 import { InputQueue, InputSender, Predictor, SnapBuffer, lerp, type Stamped } from '../../net/smooth';
-import { botName, botStep, forgetBot } from './bots';
+import { personName } from '../../hub/people';
+import { botStep, forgetBot } from './bots';
 import { camera, draw, drawCreature, type Camera } from './render';
 import { MAX_PLAYERS, hostWorld, joinWorld, listHosts, type FriendSession, type HostInfo, type HostSession } from './net';
 import { isMuted, sfx, toggleMute } from './sound';
@@ -331,7 +332,7 @@ const game: GameModule = {
         for (const p of s.players) if (p.id === 0) { p.name = name; p.input = { mx: 0, my: 0, grab: 0, bonk: 0 }; p.seen = { grab: 0, bonk: 0 }; }
         s.events = [];
       } else addPlayer(s, 0, name, COLORS[0], false);
-      for (let i = 0; i < botCount; i++) addPlayer(s, 100 + i, botName(i), COLORS[(i + 1) % COLORS.length], true);
+      for (let i = 0; i < botCount; i++) addPlayer(s, 100 + i, personName(s.players.map((p) => p.name)), COLORS[(i + 1) % COLORS.length], true);
       if (!kept) resetPerks();
       onBoost('cash', () => { const p = s.players.find((x) => x.id === 0); if (!p || !alive) return false; p.cash += pile(200, p.cash * 5); });
       if (advanced() && botCount) {

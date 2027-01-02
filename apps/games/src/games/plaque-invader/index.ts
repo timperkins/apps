@@ -4,6 +4,7 @@
 //
 // Play solo against bots on either side, or host a room (PeerJS prefix trom-plaque-, see ../coop/net.ts) and
 // friends join with a code or QR code. The host runs the game and sends snapshots; friends send their input.
+import { personName } from '../../hub/people';
 import './style.css';
 import QRCode from 'qrcode';
 import type { GameModule } from '../types';
@@ -226,8 +227,7 @@ const game: GameModule = {
         : { id: brushPick, name: names.get(brushPick)!, bot: false };
       const plaqueM: Member[] = people.filter((p) => p.id !== brushM.id).slice(0, MAX_PLAQUE).map((p) => ({ ...p, bot: false }));
       const want = Math.min(MAX_PLAQUE, Math.max(MIN_PLAQUE, plaqueM.length + bots));
-      const botNames = ['Gunk', 'Slime', 'Crusty', 'Ick', 'Fuzz', 'Grime'];
-      for (let i = 0; plaqueM.length < want; i++) plaqueM.push({ id: 1000 + i, name: botNames[i % botNames.length], bot: true });
+      for (let i = 0; plaqueM.length < want; i++) plaqueM.push({ id: 1000 + i, name: personName(plaqueM.map((p) => p.name)), bot: true });
       sim = new Game(brushM, plaqueM);
       sim.botSkill = SKILL[level];
       resetPerks(); cardT = 30; rushT = 25;
@@ -266,7 +266,7 @@ const game: GameModule = {
             // they left: a bot takes over
             if (sim.brush.id === id) { sim.brush.bot = true; sim.brush.name = 'Toothbrush Bot'; }
             const p = sim.plaque(id);
-            if (p) { p.bot = true; p.name += ' (bot)'; p.mx = p.my = 0; }
+            if (p) { p.bot = true; p.mx = p.my = 0; }
             roster = rosterOf(sim);
             toFriends({ t: 'roster', roster });
           }

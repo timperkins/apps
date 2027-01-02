@@ -437,7 +437,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Seen, look: Look, me: bool
   }
   ctx.font = '700 11px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
-  const label = look.name + (look.bot ? ' 🤖' : '');
+  const label = look.name;
   ctx.strokeText(label, p.x, p.y - 32); ctx.fillStyle = '#fff'; ctx.fillText(label, p.x, p.y - 32); ctx.lineWidth = 1;
   if (!me && p.hp < 5) { for (let k = 0; k < 5; k++) { ctx.fillStyle = k < p.hp ? '#ff4d6d' : 'rgba(255,255,255,.25)'; ctx.fillRect(p.x - 12 + k * 5, p.y + 18, 4, 3); } }
   void TK_MAX;

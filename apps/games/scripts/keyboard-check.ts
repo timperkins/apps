@@ -2,32 +2,14 @@
 // 1. A careful player has to get through every kind of stage, walking and running, with no upgrades but the speed the boulder asks for.
 // 2. Money: the first treadmill has to come quickly, and 25,000,000 speed has to be possible.
 import { buy, clean, jumpHeight, perBounce, costOf, fresh, metersOf, mostOf, needFor, perClick, Sim, slip, stagePay, under, LOBBY } from '../src/games/keyboard-escape/sim';
+import { careful, Crew } from '../src/games/keyboard-escape/bots';
 import { crushY, kindOf, slideX, spinAngle, spikeUp, startOf, HALF, type Block } from '../src/games/keyboard-escape/world';
 
 let bad = 0; const ok = (what: string, v: boolean) => { if (!v) { bad++; process.exitCode = 1; } console.log(`${v ? 'ok  ' : 'FAIL'} ${what}`); };
 const DT = 1 / 60;
 
-/** Somebody careful: looks at the next key, waits for traps, jumps at the edge. */
-let goal: Block | null = null;
-function play(s: Sim, run: boolean) {
-  const st = s.stage(s.at), flat = [...st.blocks, ...s.stage(s.at + 1).blocks].sort((a, b) => a.d - b.d);
-  const i = flat.findIndex((b) => s.d <= b.d + b.l / 2 + 0.2), here = flat[i] as Block, next = flat[i + 1];
-  const edge = here.d + here.l / 2, gap = next.d - next.l / 2 - edge, v = metersOf(s.points) * s.boost.speed, nx = (t: number) => slideX(next, t);
-  if (goal?.k === 'tramp' && !s.ground && s.vy > 11) goal = flat[flat.indexOf(goal) + 1];
-  s.in.run = run || !!st.chase; s.in.d = 1; s.in.x = 0;
-  const aim = s.ground ? (gap > 0.1 && s.d > here.d - 0.5 ? Math.max(here.x - here.w / 2 + 0.3, Math.min(here.x + here.w / 2 - 0.3, nx(s.t + 0.5))) : s.x) : goal ? slideX(goal, s.t + 0.1) : s.x, dx = aim - s.x; if (Math.abs(dx) > 0.3 && !(s.ground && here.k === 'floor')) s.in.x = Math.sign(dx) * Math.min(1, Math.abs(dx));
-  if (s.ground) {
-    if (here.k === 'slide') s.in.x = 0;
-    if (gap > 0.1 && here.k !== 'tramp' && s.d > edge - 0.9) {
-      const fly = 0.45 + gap / v * 0.3, off = Math.abs(nx(s.t + fly) - s.x), far = here.k === 'slide' || next.k === 'slide' ? next.w / 2 - 0.3 : next.w / 2 + 1.6;
-      if (off < far) { s.jump(); goal = next; } else s.in.d = s.d > edge - 0.5 ? -0.3 : 0;
-    }
-  } else if (goal && s.d > goal.d - goal.l / 2 + Math.min(0.5, goal.l * 0.25)) s.in.d = 0;
-  for (const c of st.crush) if (s.d < c.d - c.l / 2 && s.d > c.d - c.l / 2 - 1.8) { for (let t = 0; t < (c.l + 2.4) / v + 0.15; t += 0.04) if (crushY(c, s.t + t) < 4) { s.in.d = 0; break; } }
-  for (const p of st.spin) { const a = spinAngle(p, s.t + 0.12), dd = s.d - p.d; if (Math.hypot(s.x, dd) < 6.3 && s.ground && Math.abs(s.x * Math.sin(a) - dd * Math.cos(a)) < 1.3) { s.jump(); goal = s.d > edge - 5 ? next : null; } if (Math.abs(s.x - 3) > 0.4 && (s.d > p.d - 11)) s.in.x = Math.sign(3 - s.x); if (s.x < 2 && s.d > p.d - 7 && s.d < p.d) s.in.d = 0; }
-  for (const p of st.spikes) if (s.d < p.d - p.l / 2 && s.d > p.d - p.l / 2 - 1.6 && s.x * p.side >= 0) { const T = (p.l + 1.8) / v; if (spikeUp(p, s.t) > 0.1 || spikeUp(p, s.t + T) > 0.5) s.in.d = 0; }
-  if (st.spikes.length && Math.abs(s.x) < 1) s.in.x = 1;
-}
+const play = (s: Sim, run: boolean) => runner(s, run);
+let runner = careful();
 
 const LAST = 60, rows: string[] = [];
 for (const [run, jump] of [[false, 100], [true, 100], [true, 1e7]] as const) {
@@ -82,3 +64,17 @@ ok('a broken save still works', clean('x').max === 165 && clean({ max: 'a', slot
 ok('25,000,000 speed still moves in a way you can see', metersOf(25e6) > 150 && metersOf(25e6) < 260 && HALF === 6);
 const z = new Sim({ ...fresh(), max: 25e6 }); z.go(1); for (let i = 0; i < 3000; i++) { z.in.d = 1; z.in.run = true; if (i % 40 === 0) z.jump(); z.step(DT); } ok('going that fast doesn’t break anything', [z.x, z.y, z.d, z.save.caps].every(Number.isFinite));
 console.log(bad ? `${bad} failed` : 'all good');
+
+// 20 people in the training room, always. Some of the ones who go through the arch really run.
+{
+  const lead = new Sim(fresh()), c = new Crew(); let least = 99, ran = 0, far = 0, looked = 0, most = 0; const names = new Set<string>();
+  for (let f = 0; f < 60 * 240; f++) {
+    lead.step(DT); c.walk(DT, lead.t); c.run(DT);
+    least = Math.min(least, c.crowd.list.length); most = Math.max(most, c.runners.length); ran = Math.max(ran, c.started); looked += c.crowd.list.some((w) => w.inside && w.gate === 0) ? 1 : 0;
+    for (const r of c.runners) far = Math.max(far, r.sim.at); for (const v of c.seen()) names.add(v.name);
+  }
+  ok(`always 20 in the training room, ${ran} ran the course in 4 minutes (as far as stage ${far}), others only looked`, least === 20 && ran > 3 && far > 3 && looked > 0 && most <= 4);
+  const a = c.seen(), g = new Crew(); g.hear(JSON.parse(JSON.stringify(c.pack())), 1); g.hear(JSON.parse(JSON.stringify(c.pack())), 1); const b = g.seen();
+  ok('a friend sees the same people in the same places', a.length === b.length && a.every((v, i) => v.name === b[i].name && JSON.stringify(v.char) === JSON.stringify(b[i].char) && Math.abs(v.x - b[i].x) < 0.1 && Math.abs(v.d - b[i].d) < 0.1));
+  ok('no robots in the names', names.size > 20 && [...names].every((n) => !/🤖|bot/i.test(n) && n.length <= 14));
+}

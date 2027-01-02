@@ -12,7 +12,7 @@ import { playerName, recordBest, recordStat } from '../../hub/account';
 import { partyHosted, partyName, partyRoundOver, partyTicket } from '../../party/link';
 import { PAD, makeLobby, makeVillage, move, tileAt, type GameMap } from './map';
 import {
-  BAT_COOLDOWN, CHARACTERS, HIDE_TIME, HIDER, HIDER_HEARTS, Host, LOBBY, MAX_SEEKERS, MOSS, RADIUS, ROUND_CHOICES, SEEKER, WATCH,
+  BAT_COOLDOWN, CHARACTERS, HIDE_TIME, HIDER, HIDER_HEARTS, Host, LOBBY, MAX_SEEKERS, MOSS, RADIUS, ROUND_CHOICES, SEEKER, WALKERS, WATCH,
   CARDS, disguised, speedOf, unpackP, type Decoy, type Fx, type P, type Phase, type Settings, type ToFriend, type ToHost,
 } from './sim';
 import { RING_TIME, canSeePlayer, character, draw, drawNoises, tileSize, type Look, type Particle, type View } from './render';
@@ -437,11 +437,13 @@ const game: GameModule = {
 
     const fmt = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     let hudKey = '';
+    /** Everyone but the people who only stroll around the lobby. */
+    const party = () => [...players.values()].filter((p) => p.id < WALKERS);
     function hud() {
       const t = hostTime(), p = myP();
       const counts = { h: 0, s: 0 };
       for (const o of players.values()) { if (o.role === HIDER) counts.h++; else if (o.role === SEEKER) counts.s++; }
-      phaseEl.innerHTML = phase === 'lobby' ? `<b>Lobby</b> · ${players.size} here${code ? ` · Code <b class="hs-codetag">${code}</b>` : ''}`
+      phaseEl.innerHTML = phase === 'lobby' ? `<b>Lobby</b> · ${party().length} here${code ? ` · Code <b class="hs-codetag">${code}</b>` : ''}`
         : phase === 'hide' ? `<b>Hide!</b> ${fmt(end - t)} · 🙈 ${counts.h} · 🏏 ${counts.s}`
         : phase === 'seek' ? `<b>Seek</b> ${fmt(end - t)} · 🙈 ${counts.h} left · 🏏 ${counts.s}`
         : `<b>Round over</b> · back to the lobby in ${fmt(end - t)}`;
@@ -485,15 +487,15 @@ const game: GameModule = {
       if (phase !== 'lobby') { if (lobbyEl.innerHTML) { lobbyEl.innerHTML = ''; hudKey = ''; } return; }
       const p = myP();
       const bots = host ? [...host.players.values()].filter((o) => o.bot).length : 0;
-      const list = [...players.values()].map((o) => `${o.id}:${look(o.id).name}:${look(o.id).ch}:${look(o.id).color}`).join('|');
+      const list = party().map((o) => `${o.id}:${look(o.id).name}:${look(o.id).ch}:${look(o.id).color}`).join('|');
       const key = `${host?.prop}#${list}#${settings.seekers}#${settings.minutes}#${bots}#${p ? look(p.id).ch : -1}`;
       if (key === hudKey) return;
       hudKey = key;
       const c = p ? CHARACTERS[look(p.id).ch] : CHARACTERS[0];
-      const n = players.size;
+      const n = party().length;
       lobbyEl.innerHTML = `<div class="hs-card hs-lobbycard">
         <div class="hs-you">${p ? charIcon(look(p.id).ch, look(p.id).color) : ''}<div><b>${esc(c.name)}</b><small>${esc(c.power)}</small><small class="dim">Step on a pad at the top to change.</small></div></div>
-        <div class="hs-players">${[...players.values()].map((o) => `<span style="--c:${look(o.id).color}">${esc(look(o.id).name)}${o.id === myId ? ' (you)' : ''}</span>`).join('')}</div>
+        <div class="hs-players">${party().map((o) => `<span style="--c:${look(o.id).color}">${esc(look(o.id).name)}${o.id === myId ? ' (you)' : ''}</span>`).join('')}</div>
         ${host ? `<button class="hs-propbtn${host.prop ? ' on' : ''}" data-a="prop-flip">🎭 Prop Hunt: <b>${host.prop ? 'ON' : 'OFF'}</b><small>Everyone can turn into objects and animals</small></button>
         <div class="hs-set">
           <div><span>Seekers</span><button data-a="seek-">−</button><b>${settings.seekers}</b><button data-a="seek+">+</button></div>

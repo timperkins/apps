@@ -1,5 +1,6 @@
 // Tic Tac Toe for 4: a 6 x 6 board with four marks, and three in a row still wins. With friends, the host's
 // device keeps the board (net/together.ts) and bots play the empty spots; on one device, four people take turns.
+import { PEOPLE } from '../../hub/people';
 import type { Together } from '../../net/together';
 
 const N = 6;
@@ -91,7 +92,7 @@ export function bigGame(el: HTMLElement, net: Together<object>, online: boolean,
     if (!online) return `Player ${s + 1}`;
     const id = w.seats[s];
     if (id === net.me) return 'You';
-    return net.others().find((o) => o.id === id)?.name ?? '🤖 Bot';
+    return net.others().find((o) => o.id === id)?.name ?? PEOPLE[(s * 17 + 5) % PEOPLE.length];
   };
 
   function draw() {

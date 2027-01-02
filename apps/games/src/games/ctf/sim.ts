@@ -1,5 +1,6 @@
 // CTF rules. The host's game runs these (flags, the bat, jail, specials, sky items, bots) and sends everyone
 // the result. Each player moves themselves and tells the host where they are; the host decides the rest.
+import { personName } from '../../hub/people';
 import {
   BLUE, BUSH, RED, clampTo, inRect, makeField, move, path, sideOf, tileAt, type Field, type Team,
 } from './map';
@@ -145,7 +146,6 @@ export function hiddenness(m: Field, p: P, time: number) {
 
 interface Bot { job: 'attack' | 'defend'; path: { x: number; y: number }[]; goalKey: string; think: number; wander: number; guard: { x: number; y: number } | null; tiptoe: boolean; }
 
-const BOT_NAMES = ['Bonky', 'Pickle', 'Waffles', 'Noodle', 'Biscuit', 'Sprout', 'Turnip', 'Jellybean', 'Muffin', 'Pebble', 'Sock', 'Toast'];
 
 export class Host {
   players = new Map<number, P>();
@@ -205,8 +205,8 @@ export class Host {
 
   addBot() {
     const used = new Set([...this.players.values()].map((p) => p.name));
-    const name = BOT_NAMES.find((n) => !used.has(n + ' (bot)')) ?? 'Bot';
-    return this.add(name + ' (bot)', true);
+    const name = personName(used);
+    return this.add(name, true);
   }
 
   removeBot() {

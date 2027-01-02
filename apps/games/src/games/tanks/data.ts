@@ -360,7 +360,6 @@ export const WRONG_NAME_SECS = 30;
 /** 'remy' takes this much damage every second. */
 export const REMY_DPS = 1;
 
-export const BOT_NAMES = ['Rusty', 'Boomer', 'Clank', 'Tread', 'Sparky', 'Bolt', 'Dozer', 'Gizmo', 'Turbo', 'Chomp', 'Pickle', 'Biscuit', 'Nugget', 'Waffles', 'Blitz', 'Moose'];
 
 // ---------- power towers ----------
 /** Drive into a tower's circle and stay there to take it. It then shoots your enemies and gives you XP. */

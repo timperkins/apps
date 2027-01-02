@@ -488,7 +488,7 @@ const game: GameModule = {
           const mine = q.id === myId, col = renderer.color(q.id, myId, det);
           const tgt = p && p.target === q.id;
           return `<button class="${mine ? 'me' : ''} ${q.alive ? '' : 'out'} ${tgt ? 'tgt' : ''}" data-a="target" data-n="${q.id}" style="--c:${col}">
-            <span>${EMBLEMS[q.emblem]} ${esc(q.name)}${q.bot ? ' 🤖' : ''}${tgt ? ' ⚔️' : ''}</span>
+            <span>${EMBLEMS[q.emblem]} ${esc(q.name)}${tgt ? ' ⚔️' : ''}</span>
             <i><em style="width:${Math.max(0, Math.min(100, hp * 100))}%"></em></i></button>`;
         }).join('') + (p && p.alive ? `<button class="auto ${p.target < 0 ? 'tgt' : ''}" data-a="target" data-n="-1"><span>${p.target < 0 ? '⚔️ ' : ''}Attack: nearest</span></button>` : '');
       }

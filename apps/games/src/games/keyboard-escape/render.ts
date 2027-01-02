@@ -6,6 +6,7 @@ import { settings } from '../../hub/mods/state';
 import { animate, nameTag, type Rig } from '../zombie-invasion/models';
 import { mover } from '../squeeze-street/models';
 import { arch, boulder, Caps, coin, desk, ESC, forget, groundWord, letterPicture, PLAIN, shared, shop, signWord, spikes, spinner, trampoline, treadmill } from './models';
+import { FIRST } from './bots';
 import { LASER, LOBBY, needFor, RUN0, stagePay, TREADMILL, type Sim } from './sim';
 import { crushWarn, crushY, HALF, keyboardOf, LAVA, PER, seeded, slideX, spikeUp, spinAngle, type Block, type Stage } from './world';
 
@@ -173,7 +174,7 @@ export class Render {
     if (jog > 2 && sim.ground && sim.out <= 0 && (this.step += dt * Math.min(9, 3 + jog * 0.35)) > 1) { this.step = 0; this.onStep(); }
     const seen = new Set<number>();
     for (const f of friends) {
-      seen.add(f.id); let b = this.friends.get(f.id); const key = JSON.stringify(f.char) + f.name; if (b && b.key !== key) { this.drop(b); b = undefined; } if (!b) { b = this.body(f.char, f.name, f.color); this.friends.set(f.id, b); b.x = f.x; b.d = f.d; }
+      seen.add(f.id); let b = this.friends.get(f.id); const key = JSON.stringify(f.char) + f.name; if (b && b.key !== key) { this.drop(b); b = undefined; } if (!b) { b = this.body(f.char, f.name, f.color); if (f.id >= FIRST) b.rig.root.traverse((o) => { o.castShadow = false; }); /* the crowd has round shadows only: quick on phones */ this.friends.set(f.id, b); b.x = f.x; b.d = f.d; }
       const near = Math.abs(f.d - d) < 200; b.rig.root.visible = b.trail.g.visible = b.shadow.visible = near; if (near) { this.place(b, dt, f.x, f.y, f.d, f.f, f.v, f.g < 0.5); b.trail.step(dt, this.t, f.p, f.x, f.y, -f.d, b.x, -b.d, f.f, f.g > 0.5); } b.x = f.x; b.d = f.d;
     }
     for (const [id, b] of this.friends) if (!seen.has(id)) { this.drop(b); this.friends.delete(id); }
