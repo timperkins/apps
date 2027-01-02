@@ -37,6 +37,9 @@ const ENDS: Record<string, [end: RegExp, win?: RegExp]> = {
 };
 
 let game = '', secs = 0, wins = 0, touched = 0;
+let waiting = false;
+/** Standing in the lobby before a game isn't playing yet, so it pays nothing. */
+export function payWaits(v: boolean) { waiting = v; }
 let over: (Over & { timer: number }) | null = null;
 
 /** O&D is another site's page, so its clicks can't be seen: it counts while it has the keyboard. */
@@ -80,7 +83,7 @@ export function startPay() {
   const now = () => { touched = realNow(); };
   onPress(now); onMove(now); onKey(now);
   setInterval(() => {
-    if (!game || document.hidden || isPaused()) return;
+    if (!game || waiting || document.hidden || isPaused()) return;
     if (realNow() - touched < 60_000 || inOtherSite()) secs++;
   }, 1000);
   onGameEvent((k) => { if (k === 'win') wins++; });
@@ -104,7 +107,7 @@ export function startPay() {
   window.addEventListener('pagehide', (e) => { if (e.isTrusted && game) { settle(); pay(null, true); } });
 }
 
-export function payOpen(id: string) { game = id; secs = wins = 0; touched = realNow(); }
+export function payOpen(id: string) { game = id; waiting = false; secs = wins = 0; touched = realNow(); }
 export function payClose() {
   if (!game) return;
   settle();

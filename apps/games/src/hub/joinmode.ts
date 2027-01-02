@@ -7,7 +7,12 @@ export type JoinMode = 'auto' | 'lobby';
 
 const KEY = 'hub.joinMode';
 
+/** What was picked in the lobby (hub/halls) for the game that's open now. It goes before the setting. */
+let once: JoinMode | null = null;
+export function joinThisTime(m: JoinMode | null) { once = m; }
+
 export function getJoinMode(): JoinMode {
+  if (once) return once;
   try { return localStorage.getItem(KEY) === 'lobby' ? 'lobby' : 'auto'; } catch { return 'auto'; }
 }
 

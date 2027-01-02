@@ -42,6 +42,10 @@ export function setRulesOpener(fn: () => void) {
   openRulesFn = fn;
 }
 
+/** Back to the walk-around lobby of this game (null while you're in it, or when the game has its own). */
+let toLobby: (() => void) | null = null;
+export function setLobbyWay(fn: (() => void) | null) { toLobby = fn; }
+
 export function closeEscMenu() {
   box?.remove();
   box = null;
@@ -82,6 +86,7 @@ export function openEscMenu(entry: GameEntry, from: Window) {
       <button class="hub-btn ghost" data-a="save">💾 Save</button>
       ${musicFor(entry.id) ? `<button class="hub-btn ghost" data-a="music">${musicLabel()}</button>` : ''}
       <button class="hub-btn ghost" data-a="game">⚙️ Game's own menu</button>
+      ${toLobby ? '<button class="hub-btn ghost" data-a="lobby">🌀 Back to the lobby</button>' : ''}
       <button class="hub-btn ghost esc-quit" data-a="quit">🚪 Quit to games</button>
     </div>
     <p class="esc-note" hidden></p>
@@ -99,7 +104,12 @@ export function openEscMenu(entry: GameEntry, from: Window) {
     else if (a === 'comments') { closeEscMenu(); openComments(entry.id, entry.title); }
     else if (a === 'music') { setMusicOn(!musicOn()); t.closest('button')!.textContent = musicLabel(); }
     else if (a === 'game') { closeEscMenu(); forwardEsc(); }
-    else if (a === 'quit') {
+    else if (a === 'lobby') {
+      const go = toLobby;
+      try { gameWin.dispatchEvent(new Event('pagehide')); } catch { /* ignore */ }
+      closeEscMenu();
+      go?.();
+    } else if (a === 'quit') {
       // let the game save on its way out, like when the page closes
       try { gameWin.dispatchEvent(new Event('pagehide')); } catch { /* ignore */ }
       closeEscMenu();

@@ -1,0 +1,17 @@
+.hall { position: absolute; inset: 0; overflow: hidden; background: #1b1430; font-family: ui-rounded, system-ui, sans-serif; color: #fff; transition: opacity .25s; z-index: 50; }
+.hall.gone { opacity: 0; pointer-events: none; }
+.hall canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; cursor: pointer; }
+.hall-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); pointer-events: none; }
+.hall-top button { pointer-events: auto; }
+.hall-btn { border: 0; border-radius: 999px; padding: 10px 16px; min-height: 44px; font: 800 15px/1.2 inherit; font-family: inherit; color: #fff; background: rgba(20, 14, 38, .78); cursor: pointer; }
+.hall-btn.go { background: #ffcf33; color: #2b1c00; }
+.hall-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.hall-tip { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 92vw; padding: 8px 16px; border-radius: 999px; background: rgba(20, 14, 38, .78); font: 700 15px/1.3 inherit; font-family: inherit; text-align: center; pointer-events: none; transition: opacity .4s; }
+.hall-say { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: rgba(20, 14, 38, .88); font-weight: 800; pointer-events: none; white-space: nowrap; }
+.hall-stick { position: absolute; width: 110px; height: 110px; margin: -55px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12); pointer-events: none; }
+.hall-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(255, 255, 255, .75); }
+.hall-veil { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; background: radial-gradient(circle, var(--c, #8a5cff), #140d26 75%); font: 900 24px/1.2 inherit; font-family: inherit; text-align: center; }
+.hall-veil b { font-size: 76px; animation: hall-spin .9s ease-in-out infinite alternate; }
+@keyframes hall-spin { to { transform: scale(1.15) rotate(8deg); } }
+.hall [hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .hall-veil b { animation: none; } }
