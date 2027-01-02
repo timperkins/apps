@@ -39,7 +39,7 @@ function load(): SaveData {
     const s = fresh();
     const num = (v: unknown, def = 0) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : def);
     s.cookies = num(d.cookies);
-    s.baked = Math.max(num(d.baked), s.cookies);
+    s.baked = num(d.baked); // can be less than you have: presents don't count as baked
     s.handmade = num(d.handmade);
     s.clicks = num(d.clicks);
     if (Array.isArray(d.owned)) s.owned = PRODUCERS.map((_, i) => Math.floor(num(d.owned![i])));
@@ -175,6 +175,16 @@ const game: GameModule = {
       have: () => S.cookies, made: () => S.baked, perSec: () => cps, perTap: () => clickPower,
       earn: (n) => addCookies(n), lose: (n) => { S.cookies = Math.max(0, S.cookies - n); },
       tap: () => clickCookie(L.cx + (Math.random() - 0.5) * L.r, L.cy + (Math.random() - 0.5) * L.r), fmt: (n) => fmt(n), changed: () => recompute(),
+      gifts: {
+        money: 'cookies', fmt: (n) => `🍪 ${fmt(n)}`, have: () => S.cookies, addMoney: (n) => { S.cookies = Math.max(0, S.cookies + n); }, perSec: () => cps,
+        things: PRODUCERS.map((p, i) => ({
+          id: p.kind, name: p.name, icon: () => iconCanvas(p.kind, 36), own: () => S.owned[i],
+          add: (n) => { S.owned[i] = Math.max(0, S.owned[i] + n); if (n > 0) { S.seen = Math.max(S.seen, i + 1); boxPop[i] = 1; } },
+        })),
+        upgrades: UPGRADES, hasUpgrade: (id) => S.ups.includes(id),
+        facts: () => [['Cookies baked ever', fmt(S.baked)], ['Cookies per click', fmt(clickPower, true)]],
+        changed: () => { recompute(); refreshUI(true); save(); },
+      },
     });
     const surprise = surprises({
       stage, made: () => S.baked, perSec: () => cps / surprise.mult(), perTap: () => clickPower / surprise.mult(), earn: (n) => addCookies(n), fmt: (n) => fmt(n),

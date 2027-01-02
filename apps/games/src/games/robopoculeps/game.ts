@@ -343,6 +343,19 @@ export class Game {
     return true;
   }
 
+  /** Presents from friends: a robot flies in, or one (the last you got) leaves. What it carried stays with you. */
+  addRobots(kind: OreId, n: number) {
+    for (let k = 0; k < n; k++) this.robots.push(this.newRobot(kind, SHOP_X + 0.5, 1.2));
+    for (let k = 0; k > n; k--) {
+      const r = this.robots.filter((b) => b.kind === kind).pop();
+      if (!r) return;
+      const rock = this.rocks.get(r.rock);
+      if (rock) rock.claims = Math.max(0, rock.claims - 1);
+      for (const o of r.carry) this.bag[o]++;
+      this.robots.splice(this.robots.indexOf(r), 1);
+    }
+  }
+
   private newRobot(kind: RobotKind, x: number, y: number): Robot {
     return { kind, x, y, state: 'seek', rock: -1, carry: [], t: Math.random(), phase: Math.random() * 6, face: 1 };
   }

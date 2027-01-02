@@ -3,13 +3,14 @@
 import './style.css';
 import type { GameModule } from '../types';
 import { BEACONS, ITEMS, RECIPES, SMELT, type ItemId } from './data';
-import { Game, RELICS, type Hero, type SaveData, type Snap } from './game';
+import { cleanStuff, giftPanel } from '../../net/gifts';
+import { Game, RELICS, type Hero, type Relic, type SaveData, type Snap } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
-import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
+import { PLAYER_COLORS, PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
 import { Renderer } from './render';
 import { icon } from './art';
 import { isMuted, setMuted, sfx, startMusic, stopMusic } from './audio';
-import { add, stockSum, take, type Machine } from './sim';
+import { add, stockSum, take, type Machine, type Stock } from './sim';
 import { gameFinished, gameStarted } from '../../lab';
 
 const SAVE_KEY = 'emberwild-save-v1';
@@ -30,7 +31,10 @@ type Act =
   | { a: 'machine'; x: number; y: number; d: Record<string, string> }
   | { a: 'beacon'; id: string }
   | { a: 'turn'; x: number; y: number }
-  | { a: 'dir'; x: number; y: number; dir: number };
+  | { a: 'dir'; x: number; y: number; dir: number }
+  | { a: 'gift'; to: number; id: ItemId; n: number };
+/** What a hero has, for the others to see: slot, things, relics, hearts. */
+type Bag = [number, Stock, Relic[], number];
 type ToHost =
   | { t: 'me'; x: number; y: number; face: number; moving: boolean; swimming: boolean; gliding: boolean; mine: { x: number; y: number } | null }
   | { t: 'act'; act: Act }
@@ -39,6 +43,7 @@ type ToFriend =
   | { t: 'init'; seed: number; diff: number[]; machines: Snap['machines'] }
   | { t: 's'; s: Snap; snd: string[] }
   | { t: 'msg'; text: string }
+  | { t: 'bags'; bags: Bag[] }
   | { t: 'loot'; got: string[] };
 
 /** A made-up id for this device, so a friend's world knows it's you again. */
@@ -274,6 +279,18 @@ const game: GameModule = {
           if (m?.kind === 'belt') m.dir = act.dir & 3;
           return;
         }
+        case 'gift': {
+          // the host holds everyone's bags, so a present just moves from one to the other
+          const from = g.active, to = g.heroes.find((h) => h.slot === act.to), n = Math.floor(Math.min(+act.n || 0, g.inv[act.id] ?? 0));
+          if (!to || to === from || !ITEMS[act.id] || n < 1) return;
+          g.use(act.id, n);
+          g.as(to, () => g.give(act.id, n));
+          const what = `${n > 1 ? `${n} × ` : ''}${ITEMS[act.id].name}`;
+          tellHero(from.slot, `🎁 You gave ${PLAYER_NAMES[to.slot]} ${what}!`);
+          tellHero(to.slot, `🎁 ${PLAYER_NAMES[from.slot]} gave you ${what}!`);
+          sendBags();
+          return;
+        }
       }
     }
     /** You did something: on your own or as the host it happens now; on a friend's game it goes to the host. */
@@ -281,6 +298,30 @@ const game: GameModule = {
       if (!isFriend()) return runAct(a);
       toHost({ t: 'act', act: a });
     }
+
+    // ---------- seeing each other's bags, and presents ----------
+    let bags: Bag[] = [];
+    const giftSide = document.createElement('div');
+    giftSide.className = 'gf-side';
+    el.appendChild(giftSide);
+    const gifts = giftPanel(root, giftSide, {
+      things: (Object.keys(ITEMS) as ItemId[]).map((id) => ({ id, name: ITEMS[id].name, icon: icon(id), own: () => g.inv[id] ?? 0 })),
+      upgrades: (Object.keys(RELICS) as Relic[]).map((id) => ({ id, name: RELICS[id].name })),
+      people: () => (net ? bags.filter((b) => b[0] !== g.me.slot).map(([slot, inv, relics, hearts]) => ({
+        id: slot, name: PLAYER_NAMES[slot], color: PLAYER_COLORS[slot],
+        stuff: cleanStuff({ t: inv, u: Object.fromEntries(relics.map((r) => [r, 1])), f: [['❤️ Most hearts', String(hearts)]] }),
+      })) : []),
+      give: (to, id, n) => { act({ a: 'gift', to: to.id, id: id as ItemId, n }); if (overlay === 'bag') bag(); },
+    });
+    function tellHero(slot: number, text: string) {
+      if (slot === g.me.slot) { if (!gifts.tell(text)) toast(text); } else if (net?.role === 'host') net.send(slot, { t: 'msg', text } satisfies ToFriend);
+    }
+    function sendBags() {
+      if (net?.role !== 'host') return;
+      bags = g.heroes.map((h) => g.as(h, () => [h.slot, { ...g.inv }, [...g.relics], g.maxHp] as Bag));
+      for (const slot of net.friends()) net.send(slot, { t: 'bags', bags } satisfies ToFriend);
+    }
+    const bagTimer = setInterval(() => { if (!net) bags = []; sendBags(); gifts.check(); }, 1000);
 
     function startHosting(s: HostSession) {
       net = s;
@@ -369,7 +410,8 @@ const game: GameModule = {
             bagKey = key;
             if (overlay === 'bag') bag();
           }
-        } else if (m.t === 'msg') toast(m.text);
+        } else if (m.t === 'bags') { if (Array.isArray(m.bags)) { bags = m.bags; gifts.check(); } }
+        else if (m.t === 'msg') { if (!gifts.tell(m.text)) toast(m.text); }
         else if (m.t === 'loot') lootPanel(m.got);
       });
       s.onClose(() => {
@@ -1220,6 +1262,8 @@ const game: GameModule = {
 
     return () => {
       if (playing) doSave(true);
+      clearInterval(bagTimer);
+      gifts.close();
       net?.close();
       cancelAnimationFrame(raf);
       clearTimeout(toastTimer);
