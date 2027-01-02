@@ -1,5 +1,5 @@
 // Checks what games pay in O-coins and that buying and using a boost works: npm run ocoins-check
-import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, dailyPresent, owned, shop, takeBoost, takeDouble, UPGRADES, withUpgrades } from '../src/hub/boosts';
+import { autoUse, setAutoUse, BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, dailyPresent, owned, shop, takeBoost, takeDouble, UPGRADES, withUpgrades } from '../src/hub/boosts';
 import { addOcoins, getOcoins, payFor } from '../src/hub/ocoins';
 import { loadFor } from '../src/hub/mods/state';
 import { readFileSync } from 'node:fs';
@@ -58,4 +58,5 @@ buyUpgrade(up('streak'));
 const wins = [true, true, true, undefined, true, false, true].map((w) => withUpgrades(20, true, w, 1).n);
 ok(`wins in a row pay more, a loss starts over (${wins})`, wins.join() === '30,32,34,30,36,30,30');
 ok('one present a day', buyUpgrade(up('present')) && dailyPresent('Mon') && !dailyPresent('Mon') && dailyPresent('Tue'));
+ok('auto-use is on until you turn it off, and stays off', autoUse() && (setAutoUse(false), !autoUse()) && (setAutoUse(true), autoUse()));
 if (bad) { console.error(`${bad} failed`); process.exit(1); }

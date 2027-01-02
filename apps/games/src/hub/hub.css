@@ -364,6 +364,9 @@
 .oc-card { max-width: 640px; }
 .oc-card h2 .ocoin { width: 32px; height: 32px; vertical-align: -6px; }
 .oc-how { margin: 0 0 8px; font-size: 14px; line-height: 1.4; color: #e8c9a6; }
+.oc-auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.oc-auto small { display: block; font-size: 13px; line-height: 1.35; color: #e8c9a6; }
+.oc-auto .hub-btn { flex: none; min-width: 64px; }
 .oc-pick { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 700; }
 .oc-pick select { font: inherit; flex: 1; min-width: 0; padding: 8px; border-radius: 10px; border: 2px solid #3a2416; background: #fff3d6; color: #3a2416; }
 .rules-card .oc-list { list-style: none; padding: 0; display: grid; gap: 8px; }
