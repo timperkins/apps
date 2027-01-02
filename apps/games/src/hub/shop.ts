@@ -1,7 +1,7 @@
 // The O-coin shop: upgrades and texture packs you keep, and boosts that are used up after one game. It opens from the O-coins on the
 // first page, and in a game from the Esc menu or the 🧩 page.
 import { GAMES } from '../games/registry';
-import { BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, DOUBLE, owned, priceOf, roomFor, upgrade, UPGRADES, type Boost } from './boosts';
+import { autoUse, BOOSTS, boostKey, boostsLeft, buyBoost, buyPack, buyUpgrade, DOUBLE, owned, priceOf, roomFor, setAutoUse, upgrade, UPGRADES, type Boost } from './boosts';
 import { holdGame, releaseGame } from './escmenu';
 import { onTap } from './mods/tap';
 import { getOcoins, OCOIN_NAME, OCOIN_SVG, onOcoins } from './ocoins';
@@ -47,6 +47,8 @@ export function openShop(gameId = '') {
           <span class="oc-buy">${full ? '<em>✓ Yours</em>' : `<button class="hub-btn small" data-up="${u.id}" ${coins < u.prices[n] ? 'disabled' : ''} aria-label="Buy ${u.name} for ${u.prices[n]} ${OCOIN_NAME}">${price(u.prices[n])}</button>`}</span></li>`;
       }).join('')}</ul>
       <h3>One-time boosts</h3>
+      <div class="oc-auto"><div><b>🤖 Auto-use</b><small>${autoUse() ? 'Extra boosts are used by themselves. Round boosts: one of each kind every round.' : 'Extra boosts are saved. One of each kind is used when you open a game or start a round.'}</small></div>
+        <button class="hub-btn small${autoUse() ? '' : ' ghost'}" data-a="auto" role="switch" aria-checked="${autoUse()}" aria-label="Auto-use boosts">${autoUse() ? 'On' : 'Off'}</button></div>
       ${gameId ? '' : `<label class="oc-pick">For <select>${games.map((g) => `<option value="${g.id}"${g.id === shown ? ' selected' : ''}>${esc(g.title)}</option>`).join('')}</select></label>`}
       <ul class="oc-list">${mine.map((b) => boostRow(b, shown)).join('')}${boostRow(DOUBLE, shown)}</ul>
       <h3>Texture packs</h3>
@@ -69,6 +71,7 @@ export function openShop(gameId = '') {
     if (!b || b.disabled) return;
     const d = b.dataset;
     if (d.a === 'close') { closeShop(); before?.focus?.(); return; }
+    if (d.a === 'auto') { setAutoUse(!autoUse()); draw(); box?.querySelector<HTMLElement>('[data-a="auto"]')?.focus(); return; }
     if (d.boost) {
       const it = [...(BOOSTS[d.game!] ?? []), DOUBLE].find((x) => x.id === d.boost);
       if (it) buyBoost(d.game!, it, Number(d.count));

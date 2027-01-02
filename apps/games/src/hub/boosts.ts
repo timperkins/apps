@@ -73,7 +73,7 @@ for (const list of Object.values(BOOSTS)) {
 
 // ---------- what you have ----------
 
-interface Shop { packs: string[]; pack: string; boosts: Record<string, number>; /** Upgrades you keep, see upgrades.ts. */ ups: Record<string, number>; streak: number; /** The day of your last present. */ day: string }
+interface Shop { packs: string[]; pack: string; boosts: Record<string, number>; /** Upgrades you keep, see upgrades.ts. */ ups: Record<string, number>; streak: number; /** The day of your last present. */ day: string; /** Use spare boosts without reopening the game. */ auto: boolean }
 const KEY = 'ocoin-shop-v1', MAX = 9;
 
 export function shop(): Shop {
@@ -84,11 +84,15 @@ export function shop(): Shop {
       pack: typeof s.pack === 'string' ? s.pack : '',
       boosts: s.boosts && typeof s.boosts === 'object' ? s.boosts : {},
       ups: s.ups && typeof s.ups === 'object' ? s.ups : {},
-      streak: Number(s.streak) || 0, day: typeof s.day === 'string' ? s.day : '',
+      streak: Number(s.streak) || 0, day: typeof s.day === 'string' ? s.day : '', auto: s.auto !== false,
     };
-  } catch { return { packs: [], pack: '', boosts: {}, ups: {}, streak: 0, day: '' }; }
+  } catch { return { packs: [], pack: '', boosts: {}, ups: {}, streak: 0, day: '', auto: true }; }
 }
 export function saveShop(s: Shop) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } }
+
+/** Auto-use (on unless you turn it off): boosts that work right away are used one after another until they're gone. */
+export const autoUse = () => shop().auto;
+export function setAutoUse(on: boolean) { const s = shop(); s.auto = on; saveShop(s); }
 
 export const owned = (pack: string) => shop().packs.includes(pack);
 export const boostKey = (game: string, id: string) => `${id === DOUBLE.id ? '*' : game}:${id}`;
@@ -183,10 +187,11 @@ let timer = 0;
 /** For games that keep going. `give` returns false when it can't be given yet (a menu is open): it's asked again soon. */
 export function onBoost(id: string, give: () => boolean | void) {
   if (typeof window === 'undefined') return;
-  waiting.set(id, { give, want: waiting.get(id)?.want ?? 1 }); // one each time you open the game, more if you buy them there
+  waiting.set(id, { give, want: waiting.get(id)?.want ?? 1 }); // without auto-use: one each time you open the game, more if you buy them there
   if (id === 'cash') waiting.set('huge', { give: () => { if (give() === false) return false; give(); give(); }, want: waiting.get('huge')?.want ?? 1 });
   timer ||= window.setInterval(() => {
-    for (const [i, w] of waiting) if (w.want > 0 && boostsLeft(boostKey(currentGame(), i)) && w.give() !== false) { w.want--; use(i); }
+    const auto = autoUse();
+    for (const [i, w] of waiting) if ((auto || w.want > 0) && boostsLeft(boostKey(currentGame(), i)) && w.give() !== false) { w.want = Math.max(0, w.want - 1); use(i); }
   }, 1000);
 }
 export function boostsClosed() { waiting.clear(); clearInterval(timer); timer = 0; }
