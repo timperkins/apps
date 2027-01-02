@@ -41,6 +41,9 @@ export function partyTicket(gameId: string): Ticket | null {
   return t;
 }
 
+/** Whether a game would get a ticket (only looks): then there's no time to stand in a lobby. */
+export const hasTicket = (gameId: string) => tickets.has(gameId);
+
 /** For games: you hosted from a Party ticket and got this code (or online-list id). */
 export function partyHosted(gameId: string, code: string) {
   if (active) call((h) => h.hosted(gameId, code));

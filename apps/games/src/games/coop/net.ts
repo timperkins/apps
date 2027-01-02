@@ -82,10 +82,10 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 export interface Host { code: string; onLink(cb: (link: Link) => void): void; close(): void; }
 
 // The game room this page is in right now (hosting or joined), so a Party can bring a friend into it
-// (Tim: "it pulls you into their game if they are in one"). The Party's own room isn't counted.
+// (Tim: "it pulls you into their game if they are in one"). The Party's own room and the lobbies aren't counted.
 let room: { prefix: string; code: string } | null = null;
 const PARTY_PREFIX = 'trom-party-';
-const noteRoom = (prefix: string, code: string) => { if (prefix !== PARTY_PREFIX) room = { prefix, code }; };
+const noteRoom = (prefix: string, code: string) => { if (prefix !== PARTY_PREFIX && !prefix.startsWith('trom-hall-')) room = { prefix, code }; };
 const dropRoom = (prefix: string, code: string) => { if (room && room.prefix === prefix && room.code === code) room = null; };
 /** The code of the game room this page is hosting or has joined, if any. */
 export const currentRoom = () => room;

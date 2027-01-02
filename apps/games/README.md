@@ -37,6 +37,18 @@ Tim: "there should always be 20 bots wandering around in all games that are mult
 - **Names** for every game's bots come from `personName()` in `src/hub/people.ts`. Never put 🤖 or "(bot)" by a name.
 - `npm run crowd-check` checks all of it headless. A new game with a lobby to walk around in should use `Crowd` too.
 
+## A lobby in front of every game
+
+Tim: "every game should have a waiting/choosing lobby like Ship Wars, Tanks 1 and 2 and more". Code in `src/hub/halls/`.
+
+- **The hall** (`hall.ts`): you walk around as My Character. The game's big picture is on the wall, the floor and wall take their colors from it, and a few things from the game stand around. Every choice is a portal; the 🛒 pad opens the O-coin shop and the 📜 pad the rules. ▶ Play now takes the first portal. The game's code loads meanwhile, but the game itself only starts after the portal.
+- **The portals** (`choices.ts`): one line per game with its choices. Going through one opens the game and presses those buttons on the game's own menu (`enter.ts`), so a game doesn't have to know about it. **If you rename or move a menu button, change its step here too.** A button that never shows up just leaves you at the game's menu (and a `[lobby]` warning in the console). `join` on a choice goes before the Auto-join setting for that visit (`joinThisTime`).
+- **A new game** needs a line in `HALLS`; `npm run halls-check` says so if it's missing (until then it gets one Play portal).
+- **Who is there**: 20 strollers (`Crowd`) in every game more than one person can play, and friends who opened the same game (`net.ts`, up to 8, room `trom-hall-<game>-HALL`). The host's strollers are the real ones.
+- **Straight into the game**, no lobby: a link with a join code (add a new game's code name to `CODE_LINKS` in `main.ts`), Party, Shift+click, and `?nolobby` for testing.
+- **Own lobbies**: Tanks, Tanks 2, Ship Wars, Mine, Keyboard Escape and Hide & Seek keep theirs (`OWN_LOBBY`).
+- Esc has **Back to the lobby**. Time in the lobby doesn't pay O-coins. `?halltest` puts the lobby in `window.__hall`.
+
 ## Mods, settings and Advanced mode (every game)
 
 From Tim's message: "make all games with better graphics and funner and settings with (at least) 30 mods and 1 can be aim assistant", then "add a mode for each game to be advanced". Code in `src/hub/mods/`. The 🧩 tab on the left edge of any game (or Esc → Mods) opens it. `gameOpened()` / `gameClosed()` in `index.ts` are called by `main.ts`.

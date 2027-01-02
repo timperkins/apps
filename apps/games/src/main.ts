@@ -18,15 +18,20 @@ import { readyPack } from './hub/packs';
 import * as gamestats from './hub/gamestats';
 import { setRulesGame, startRules } from './hub/rules';
 import { datesHtml, showUpdates } from './launcher/updates';
-import { partyRoute } from './party/link';
+import { hasTicket, inParty, partyRoute } from './party/link';
 import { showSettings } from './hub/settings';
-import { markForceHost, setOpenGame } from './hub/joinmode';
+import { hostAsked, joinThisTime, markForceHost, setOpenGame } from './hub/joinmode';
 import { applyNameToGames, hubName, NAME_MAX, setHubName } from './hub/name';
 import { countOnline, SECRET_CODE, setPresence, startPresence, type Online } from './hub/presence';
 import { composeTo, joinPlayer, startMessages } from './hub/messages';
 import { askForChange, COMMENTS_CODE, openComments, showAllComments } from './hub/comments';
 import { musicFor, setMusic, startMusic } from './hub/music';
 import { gameClosed, gameOpened, startMods } from './hub/mods';
+import { openHall } from './hub/halls/hall';
+import { NO_LOBBY, OWN_LOBBY, type Choice } from './hub/halls/choices';
+import { pressSteps } from './hub/halls/enter';
+import { payWaits } from './hub/ocoinpay';
+import { setLobbyWay } from './hub/escmenu';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let stopGame: (() => void) | null = null;
@@ -510,7 +515,20 @@ const RELOAD_KEY = 'hub.chunkReload';
 /** The game that's open, so leaving it can ask what you'd change. */
 let playing: GameEntry | null = null;
 
+/** Links with a join code (a friend's QR code) go straight into the game. Every game's own name for its code is here. */
+const CODE_LINKS = ['with', 'battle', 'santa', 'royale', 'cook', 'ctf', 'ds', 'emberwake', 'crowns', 'library', 'etr', 'mythmash', 'pi', 'popcorn', 'st', 'smw', 'war', 'zomby', 'tide', 'zombies'];
+/** Tim: "every game should have a waiting/choosing lobby". Not for games with their own, or when a friend is waiting for you inside. */
+function wantsLobby(id: string) {
+  if (OWN_LOBBY.has(id) || NO_LOBBY.has(id) || hasTicket(id) || inParty() || hostAsked(id)) return false;
+  const q = new URLSearchParams(location.search);
+  return !q.has('nolobby') && !CODE_LINKS.some((k) => q.has(k));
+}
+
+/** Goes up with every page change, so a lobby you already left can't open its game. */
+let trip = 0;
+
 async function route() {
+  const here = ++trip;
   try { stopGame?.(); } catch (err) { console.error(err); }
   stopOnline?.();
   stopOnline = null;
@@ -519,6 +537,8 @@ async function route() {
   playing = null;
   gameClosed();
   setRulesGame(null);
+  setLobbyWay(null);
+  joinThisTime(null);
   stopWeather?.();
   stopWeather = null;
   refresh = null;
@@ -546,43 +566,66 @@ async function route() {
   }
   document.title = entry.title;
   app.innerHTML = `<div class="loading">Loading ${entry.title}…</div>`;
-  let mod: Awaited<ReturnType<GameEntry['load']>>;
-  try {
-    [mod] = await Promise.all([entry.load(), readyPack()]);
-    sessionStorage.removeItem(RELOAD_KEY);
-  } catch (err) {
-    if (isStaleChunk(err) && !sessionStorage.getItem(RELOAD_KEY)) {
-      sessionStorage.setItem(RELOAD_KEY, '1');
-      location.reload();
-      return;
+  const lobby = wantsLobby(entry.id);
+  // the game loads while you walk around in the lobby
+  const loading = entry.load();
+  loading.catch(() => { /* looked at below */ });
+  const ready = async () => {
+    try {
+      const [mod] = await Promise.all([loading, readyPack()]);
+      sessionStorage.removeItem(RELOAD_KEY);
+      return mod;
+    } catch (err) {
+      if (here !== trip) return null;
+      if (isStaleChunk(err) && !sessionStorage.getItem(RELOAD_KEY)) {
+        sessionStorage.setItem(RELOAD_KEY, '1');
+        location.reload();
+      } else gameProblem(entry.title, err);
+      return null;
     }
-    if (location.hash.slice(1) === id) gameProblem(entry.title, err);
-    return;
-  }
-  if (location.hash.slice(1) !== id) return;
+  };
+  const first = lobby ? (await readyPack().catch(() => {}), null) : await ready();
+  if (here !== trip || (!lobby && !first)) return;
   app.innerHTML = '';
   applyNameToGames();
   const holder = document.createElement('div');
   holder.className = 'game-root';
   app.appendChild(holder);
-  // Before the game starts, so it can already ask which mods are on.
-  gameOpened(entry, holder, () => {
+  const again = () => {
     try { window.dispatchEvent(new Event('pagehide')); } catch { /* a game's save handler failed */ }
     void route();
-  });
-  try {
-    stopGame = mod.default.mount(holder, {
-      onExit: () => {
-        stopGame = null;
-        location.hash = '';
-      },
-    });
+  };
+  // Before the game starts, so it can already ask which mods are on.
+  gameOpened(entry, holder, again);
+  const quit = () => { stopGame = null; location.hash = ''; };
+  let hall: ReturnType<typeof openHall> | null = null, choice: Choice | null = null, mod = first;
+  if (lobby) {
     setRulesGame(entry);
+    payWaits(true);
+    hall = openHall(holder, entry, quit);
+    stopGame = hall.close;
+    choice = await hall.picked;
+    if (!choice || here !== trip) return;
+    mod = await ready();
+    if (!mod || here !== trip) return;
+    payWaits(false);
+    joinThisTime(choice.join ?? null);
+  }
+  try {
+    const stop = mod!.default.mount(holder, { onExit: quit });
+    stopGame = () => { hall?.close(); stop(); };
+    setRulesGame(entry);
+    if (lobby) setLobbyWay(() => void route());
     markPlayed(entry.id);
     if (entry.id !== 'my-character' && entry.id !== 'party') playing = entry; // pages, not games
     void gamestats.recordPlay(entry.id);
   } catch (err) {
     gameProblem(entry.title, err);
+    return;
+  }
+  if (hall && choice) {
+    if (!(await pressSteps(holder, choice.steps ?? [], () => here !== trip))) console.warn('[lobby] a button was missing', entry.id, choice.label);
+    if (here === trip) hall.done();
   }
 }
 
