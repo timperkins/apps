@@ -157,6 +157,28 @@ const game: GameModule = {
       have: () => S.goo, made: () => S.all, perSec: () => gps(), perTap: () => squishPower(),
       earn: (n) => earn(n), lose: (n) => { S.goo = Math.max(0, S.goo - n); },
       tap: () => { const c = farm.center(); squish(c.x + (Math.random() - 0.5) * 200, c.y + (Math.random() - 0.5) * 120, true); }, fmt: (n) => fmt(n),
+      gifts: {
+        money: 'goo', fmt: (n) => fmt(n), have: () => S.goo, addMoney: (n) => { S.goo = Math.max(0, S.goo + n); }, perSec: () => gps(),
+        things: [
+          ...SLIMES.map((s) => ({
+            id: s.id as string, name: s.name, icon: slimeIcon(s), own: () => S.owned[s.id], add: (n: number) => { S.owned[s.id] = Math.max(0, S.owned[s.id] + n); },
+            full: (n: number) => (n > space() ? 'needs more pens first' : ''),
+          })),
+          ...MIXES.map((m) => ({
+            id: m.id as string, name: m.name, icon: slimeIcon(m), own: () => S.mash[m.id] ?? 0,
+            add: (n: number) => {
+              const now = Math.max(0, (S.mash[m.id] ?? 0) + n);
+              if (now) S.mash[m.id] = now; else delete S.mash[m.id];
+              if (n > 0 && !S.book.includes(m.id)) S.book.push(m.id);
+            },
+            full: (n: number) => (n > space() ? 'needs more pens first' : ''),
+          })),
+          ...MACHINES.map((m) => ({ id: m.id as string, name: m.name, icon: m.icon, own: () => S.mach[m.id], add: (n: number) => { S.mach[m.id] = Math.max(0, S.mach[m.id] + n); } })),
+        ],
+        upgrades: UPGRADES, hasUpgrade: (id) => S.ups.includes(id),
+        facts: () => [['🚀 Rocket launches', fmt(S.launches)], ['⭐ Star Jelly', fmt(S.jelly)], ['📖 Mixes found', `${S.book.length} of ${MIXES.length}`], ['🪵 Pens', fmt(S.pens)], ['Goo made ever', fmt(S.all)]],
+        changed: () => { farm.sync(S.owned, S.mash, S.pens, roomPerPen()); update(true); save(); },
+      },
     });
     const has = (id: string) => S.ups.includes(id);
     const penUps = () => UPGRADES.filter((u) => u.id.startsWith('pen-') && has(u.id)).length;

@@ -61,7 +61,8 @@ function load(): SaveData {
     const s = fresh();
     const num = (v: unknown, def = 0) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : def);
     s.gold = num(d.gold);
-    s.earned = Math.max(num(d.earned), s.gold);
+    // less than you have is fine: presents from friends don't count as gathered (or they'd earn scales)
+    s.earned = num(d.earned);
     s.lifetime = Math.max(num(d.lifetime), s.earned);
     s.clicks = Math.floor(num(d.clicks));
     if (Array.isArray(d.owned)) s.owned = DRAGONS.map((_, i) => Math.floor(num(d.owned![i])));
@@ -220,7 +221,15 @@ const game: GameModule = {
       S.lifetime += n;
     }
     // friends' taps add gold here too, and a team meter pays everyone
-    const team = clickTeam({ game: GAME_ID, stage: root.querySelector<HTMLElement>('.hf-stage')!, made: () => S.lifetime, perSec: () => gps(), perTap: () => clickValue(), earn: addGold, fmt: (n) => fmt(n) });
+    const team = clickTeam({ game: GAME_ID, stage: root.querySelector<HTMLElement>('.hf-stage')!, made: () => S.lifetime, perSec: () => gps(), perTap: () => clickValue(), earn: addGold, fmt: (n) => fmt(n),
+      gifts: {
+        money: 'gold', fmt: (n) => fmt(n, true), have: () => S.gold, addMoney: (n) => { S.gold = Math.max(0, S.gold + n); }, perSec: () => gps(),
+        things: DRAGONS.map((d, i) => ({ id: d.id, name: d.name, icon: dragonIcon(d), own: () => S.owned[i], add: (n) => { S.owned[i] = Math.max(0, S.owned[i] + n); } })),
+        upgrades: UPGRADES, hasUpgrade: (id) => S.ups.includes(id),
+        facts: () => [['⛰️ Mountains flown to', fmt(S.moves)], ['🐉 Ancient Scales', fmt(S.scales)], ['Gold gathered ever', fmt(S.lifetime, true)]],
+        changed: () => { recompute(); refreshUI(true); save(); },
+      },
+    });
     onBoost('cash', () => addGold(Math.max(100, gps() * 300, clickValue() * 100)));
     const scalesGain = () => Math.max(0, scalesFor(S.lifetime) - S.scales);
 

@@ -6,6 +6,7 @@ import './style.css';
 import type { GameModule } from '../types';
 import { nameTag, together } from '../../net/together';
 import { recordBest, recordStat } from '../../hub/account';
+import { giftBox } from '../../net/gifts';
 import { onBoost } from '../../hub/boosts';
 import {
   ORES, N_ORES, ORE_WEIGHT, STATION_EMOJI, stationName, STAGE_MULT, STAGE_NAME, POLISHED, stationCost, TNT_TYPES, MAKER_SPEED,
@@ -331,6 +332,39 @@ const game: GameModule = {
     interface Seen { x: number; y: number; m: number }
     const friends = together<Seen>(root, { game: GAME_ID, format: money });
     friends.playing(true);
+    const counted = (list: number[], ore: number) => list.reduce((a, o) => a + (o === ore ? 1 : 0), 0);
+    /** An ore you carry, drawn as a little rock. */
+    const oreIcon = (i: number) => `<svg viewBox="0 0 36 36"><path d="M7 27l-3-9 7-10 13-2 8 10-3 12z" fill="${ORES[i].color}" stroke="${ORES[i].dark}" stroke-width="3" stroke-linejoin="round"/></svg>`;
+    const stopGifts = giftBox(friends, root, {
+      money: 'dollars', fmt: money, have: () => save.money, addMoney: (n) => { save.money = Math.max(0, save.money + n); },
+      things: [
+        { id: 'tnt', name: 'TNT', icon: '🧨', own: () => save.tntHeld, add: (n) => { save.tntHeld = Math.max(0, save.tntHeld + n); } },
+        ...ORES.map((o, i) => ({
+          id: `rock${i}`, name: `${o.name} rock`, icon: oreIcon(i), own: () => counted(save.carry, i),
+          add: (n: number) => { for (let k = 0; k < n; k++) save.carry.push(i); for (let k = 0; k > n; k--) { const at = save.carry.lastIndexOf(i); if (at >= 0) save.carry.splice(at, 1); } },
+          full: (n: number) => (save.carry.length + n > packCap() ? 'has a full backpack' : ''),
+        })),
+        ...ORES.flatMap((o, i) => STAGE_NAME.map((stage, lvl) => ({
+          id: `ore${i}-${lvl}`, name: `${stage} ${o.name}`, icon: STATION_EMOJI[lvl], own: () => save.bag[bagKey(i, lvl)] ?? 0,
+          add: (n: number) => { const k = bagKey(i, lvl), now = Math.max(0, (save.bag[k] ?? 0) + n); if (now) save.bag[k] = now; else delete save.bag[k]; },
+        }))),
+        ...[...ORES.map((o, i) => ({ i, name: `${o.name} statue` })), { i: -1, name: 'Rainbow statue' }].map(({ i, name }) => ({
+          id: `statue${i}`, name, icon: '🗿', own: () => save.statues.filter((s) => s.ore === i).length,
+          add: (n: number) => {
+            // a statue is worth more in a deeper mine, so it pays what one made in your own mine would
+            for (let k = 0; k < n; k++) save.statues.push({ ore: i, worth: statuePay(i) * mult() });
+            for (let k = 0; k > n; k--) { const low = save.statues.filter((s) => s.ore === i).sort((a, b) => a.worth - b.worth)[0]; if (low) save.statues.splice(save.statues.indexOf(low), 1); }
+          },
+          // a present of a hundred at a time at most, so the museum never has to draw thousands
+          full: (n: number) => (n > 100 || save.statues.length + n > 2000 ? 'has a full museum' : ''),
+        })),
+      ],
+      upgrades: [{ id: 'tnt', name: 'Better TNT' }, { id: 'maker', name: 'Faster TNT Maker' }, { id: 'store', name: 'Bigger TNT box' }, { id: 'pack', name: 'Bigger backpack' }, { id: 'boots', name: 'Fast boots' },
+        { id: 'helpers', name: 'Helpers' }, { id: 'helperTnt', name: 'Helper TNT' }, ...ORES.map((o, i) => ({ id: `line${i}`, name: `${o.name} line` }))],
+      hasUpgrade: (id) => (id.startsWith('line') ? save.lines[Number(id.slice(4))].lvl + 1 : save[id as 'tnt' | 'maker' | 'store' | 'pack' | 'boots' | 'helpers' | 'helperTnt']),
+      facts: () => [['⛏️ Mine', `${save.mine + 1}: ${MINE_NAMES[save.mine]}`], ['🗿 Statues', String(save.statues.length)], ['Money made ever', money(save.earned)]],
+      changed: () => { hud(); persist(); },
+    });
     const startEarned = save.earned;
     friends.listen<number>('boom', (from, s) => {
       const spot = SPOTS[Number(s)] === undefined ? 0 : Number(s);
@@ -1112,6 +1146,7 @@ const game: GameModule = {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(autoSave);
+      stopGifts();
       friends.close();
       ro.disconnect();
       window.removeEventListener('keydown', onKey);

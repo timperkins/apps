@@ -6,7 +6,7 @@ import type { GameModule } from '../types';
 import { recordBest, recordStat } from '../../hub/account';
 import { clicker } from '../../hub/mods/clicker';
 import {
-  BOMB_MAX_GAP, BOMB_MIN_GAP, ERUPT_MIN, OBSIDIAN_BONUS, PERKS, STAGES, WORKERS, type WorkerId,
+  BOMB_MAX_GAP, BOMB_MIN_GAP, ERUPT_MIN, OBSIDIAN_BONUS, PERKS, STAGES, UPGRADES, WORKERS, type WorkerId,
 } from './data';
 import { Game, costOf, fmt, type BuyAmount, type SaveData } from './game';
 import { Scene } from './render';
@@ -93,6 +93,13 @@ const game: GameModule = {
       earn: (n) => g.earn(n), lose: (n) => { g.s.lava = Math.max(0, g.s.lava - n); },
       tap: () => { const c = scene.crater(g); scoopAt(c.x + (Math.random() - 0.5) * c.base, c.y + (scene.ground - c.y) * (0.3 + Math.random() * 0.5)); },
       fmt: (n) => fmt(n), changed: () => drawPanel(),
+      gifts: {
+        money: 'lava', fmt: (n) => `🔥 ${fmt(n)}`, have: () => g.s.lava, addMoney: (n) => { g.s.lava = Math.max(0, g.s.lava + n); }, perSec: () => g.lps(),
+        things: WORKERS.map((w) => ({ id: w.id, name: w.name, icon: w.icon, own: () => g.s.owned[w.id], add: (n) => { g.s.owned[w.id] = Math.max(0, g.s.owned[w.id] + n); } })),
+        upgrades: UPGRADES, hasUpgrade: (id) => g.has(id),
+        facts: () => [['🌋 Mega Eruptions', fmt(g.s.eruptions)], ['🖤 Obsidian', fmt(g.s.obsidian)], ['Volcano', STAGES[g.stage()].name], ['Lava made ever', fmt(g.s.allLava)]],
+        changed: () => { drawPanel(); save(); },
+      },
     });
     g.income = boost.income;
     g.tapPower = boost.tapPower;

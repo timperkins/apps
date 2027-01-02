@@ -2,6 +2,7 @@
 // challenges. A game multiplies what it makes by income() and what a tap gives by tapPower(), calls tapped() on
 // every tap and step(dt) every frame. The mods themselves are listed as CLICKER in ./special.ts.
 import { clickTeam } from '../../net/clickteam';
+import type { GiftGame } from '../../net/gifts';
 import { onBoost } from '../boosts';
 import { advanced, currentGame, gameEvent, modOn, offerCards, onMods, perk, resetPerks, type Card } from './state';
 
@@ -23,6 +24,8 @@ export interface ClickerGame {
   fmt(n: number): string;
   /** Called when income() or tapPower() may have changed. */
   changed?(): void;
+  /** What friends can see in your game and give you. */
+  gifts: GiftGame;
 }
 
 const CARDS: Card[] = [
@@ -120,7 +123,7 @@ export function clicker(o: ClickerGame) {
     quizBar.style.width = `${(quiz.left / QUIZ_TIME) * 100}%`;
   }
 
-  const team = clickTeam({ game: currentGame(), stage: o.stage, made: o.made, perSec: o.perSec, perTap: o.perTap, earn: o.earn, fmt: o.fmt });
+  const team = clickTeam({ game: currentGame(), stage: o.stage, made: o.made, perSec: o.perSec, perTap: o.perTap, earn: o.earn, fmt: o.fmt, gifts: o.gifts });
   const stopMods = onMods(() => o.changed?.());
   return {
     /** Multiplies what everything makes. */

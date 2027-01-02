@@ -2,8 +2,10 @@
 // save. While you're together:
 //   - your friends' taps pop up on your screen in their colors, and each one gives you a quarter of one of your taps
 //   - everyone's taps fill one team meter; when it's full, everyone gets a minute of work
+//   - the 🎁 button shows what everyone has and sends presents (gifts.ts)
 //   - the scoreboard is a race: how much each of you made since you came in
 // The shared clicker() in ../hub/mods/clicker.ts uses this, so a game built on that needs nothing else.
+import { giftBox, type GiftGame } from './gifts';
 import { together } from './together';
 
 export interface ClickTeamOpts {
@@ -16,6 +18,8 @@ export interface ClickTeamOpts {
   perTap(): number;
   earn(n: number): void;
   fmt(n: number): string;
+  /** What friends can see and give you. */
+  gifts: GiftGame;
 }
 
 /** Taps a friend can send in a second: more than that is a robot. */
@@ -28,8 +32,10 @@ export function clickTeam(o: ClickTeamOpts) {
   o.stage.append(layer);
   let taps = 0, meter = 0, start = NaN, waiting = 0, last = { x: 0.5, y: 0.5 };
   const heard = new Map<number, { at: number; n: number }>();
-  const friends = together<object>(o.stage.closest<HTMLElement>('.game-root') ?? o.stage, { game: o.game, format: o.fmt, onChange: () => drawMeter() });
+  const root = o.stage.closest<HTMLElement>('.game-root') ?? o.stage;
+  const friends = together<object>(root, { game: o.game, format: o.fmt, onChange: () => drawMeter() });
   friends.playing(true);
+  const stopGifts = giftBox(friends, root, o.gifts);
   const bar = document.createElement('div');
   bar.className = 'tg-meter';
   bar.innerHTML = '<b></b><i><u></u></i>';
@@ -100,6 +106,6 @@ export function clickTeam(o: ClickTeamOpts) {
     friends,
     /** The player tapped the thing. */
     tapped() { taps++; },
-    stop() { clearInterval(timer); o.stage.removeEventListener('pointerdown', onDown, true); friends.close(); layer.remove(); },
+    stop() { clearInterval(timer); stopGifts(); o.stage.removeEventListener('pointerdown', onDown, true); friends.close(); layer.remove(); },
   };
 }

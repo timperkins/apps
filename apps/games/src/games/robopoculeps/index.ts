@@ -6,6 +6,8 @@ import { offerCards, resetPerks } from '../../hub/mods/state';
 import { CARDS, Game, type RobotKind, type SaveData, type Snap } from './game';
 import { coopBadge, coopMenu, every } from '../coop/ui';
 import { PLAYER_NAMES, type FriendSession, type HostSession, type Session } from '../coop/session';
+import { giftBox } from '../../net/gifts';
+import { together } from '../../net/together';
 import { Renderer } from './render';
 import { isMuted, setMuted, sfx } from './audio';
 import { getCoins, getMode, spendCoins } from '../../hub/account';
@@ -252,6 +254,7 @@ const game: GameModule = {
       toast(`Friends can join with the code ${s.code}: Join a friend on the title screen.`);
     }
     function startFriend(s: FriendSession) {
+      stopFriends();
       endNet();
       g = new Game();
       wire(g);
@@ -309,8 +312,36 @@ const game: GameModule = {
       });
     }
 
+    /** Friends with a mine of their own (the 👥 button): see what they have and send presents. Not while you're in somebody else's mine. */
+    let stopFriends = () => {};
+    function meetFriends() {
+      stopFriends();
+      const friends = together<object>(root, { game: 'robopoculeps', format: fmt }), start = g.earned;
+      friends.playing(true);
+      const stopGifts = giftBox(friends, root, {
+        money: 'dollars', fmt, have: () => g.money, addMoney: (n) => { g.money = Math.max(0, g.money + n); },
+        things: [
+          ...ORE_IDS.map((o) => ({
+            id: `robot-${o}`, name: `${ORES[o].name} robot`, icon: '🤖', own: () => g.robots.filter((r) => r.kind === o).length, add: (n: number) => g.addRobots(o, n),
+            full: (n: number) => (g.robots.length + n > AUTO_MAX_ROBOTS ? 'has too many robots' : ''),
+          })),
+          { id: 'king', name: 'Golden Robot King', icon: '👑', own: () => (g.golden ? 1 : 0), add: () => {}, fixed: true },
+          ...KINDS.map((k) => ({ id: k as string, name: KIND_INFO[k].name, icon: { belt: '➡️', grabber: '🦾', payer: '💵', crate: '📦', infa: '♾️' }[k], own: () => g.tools[k], add: (n: number) => { g.tools[k] = Math.max(0, g.tools[k] + n); } })),
+          { id: 'dynamite', name: 'Dynamite', icon: '🧨', own: () => g.tools.dynamite, add: (n) => { g.tools.dynamite = Math.max(0, g.tools.dynamite + n); }, full: () => (g.tools.dynamite || g.unlocked >= 4 ? 'has enough dynamite' : '') },
+          ...ORE_IDS.map((o) => ({ id: o as string, name: ORES[o].name, icon: oreDot(o), own: () => g.bag[o], add: (n: number) => { g.bag[o] = Math.max(0, g.bag[o] + n); } })),
+        ],
+        upgrades: [{ id: 'speed', name: 'Turbo propellers' }, { id: 'bag', name: 'Bigger bags' }, { id: 'auto', name: 'Auto buyer' }],
+        hasUpgrade: (id) => (id === 'speed' ? g.speed : id === 'bag' ? g.bagLv : g.autoOwned),
+        facts: () => [['⛏️ Cave', ZONES[g.unlocked].name], ['🤖 Robots', String(g.robots.length)], ['Money made ever', fmt(g.earned)]],
+        changed: () => { if (overlay === 'shop') renderShop(); renderBar(); writeSave(g.save()); },
+      });
+      const timer = setInterval(() => friends.score(g.earned - start), 500);
+      stopFriends = () => { stopFriends = () => {}; clearInterval(timer); stopGifts(); friends.close(); };
+    }
+
     // ---------- screens ----------
     function title() {
+      stopFriends();
       if (net) endNet();
       mode = 'title';
       overlay = 'none';
@@ -342,6 +373,7 @@ const game: GameModule = {
       wasNearShop = g.nearShop();
       renderBar();
       el.focus();
+      meetFriends();
       if (!save) toast('Hold E (or ⛏️) next to a rock to mine it. The shop is up in the wall.');
     }
 
@@ -900,6 +932,7 @@ const game: GameModule = {
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('touchstart', onTouch);
       if ('speechSynthesis' in window) speechSynthesis.cancel();
+      stopFriends();
       net?.close();
       el.remove();
     };
